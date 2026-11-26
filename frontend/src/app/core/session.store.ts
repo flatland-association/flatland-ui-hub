@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { finalize } from 'rxjs';
 import { ApiService, DirectorDivergence, DirectorStrategy } from './api.service';
 import {
+  DEFAULT_VISUAL_ENCODING,
   VISUAL_ENCODING_PRESETS,
   VisualEncoding,
   VisualEncodingPresetId,
@@ -9,9 +10,11 @@ import {
   matchingPresetId,
   saveVisualEncoding,
 } from './visual-encoding';
+import { PERSIST_SESSION_PREFERENCES } from './session-preferences';
 import {
   DECISION_LOG_CAP,
   DecisionAction,
+  DecisionConcern,
   DecisionLogEntry,
   DecisionOwner,
   DecisionValueAxis,
@@ -90,6 +93,11 @@ export interface ReflectionDraft {
   gut: string | null;
   missing: string[];
   tradeoff: string;
+  decisionConcerns?: DecisionConcern[];
+  hypothesisResponse?: 'yes' | 'no' | null;
+  remembersDecision?: 'yes' | 'no' | null;
+  makeRule?: boolean;
+  reviewStep?: number;
 }
 
 /**
@@ -679,7 +687,10 @@ export class SessionStore {
    * authorship yet (B1 what-if will be the first consumer). See
    * `visual-encoding.ts` + the `visual-encoding-registry` memory.
    */
-  readonly visualEncoding = signal<VisualEncoding>(loadVisualEncoding());
+  private readonly persistPreferences = inject(PERSIST_SESSION_PREFERENCES);
+  readonly visualEncoding = signal<VisualEncoding>(
+    this.persistPreferences ? loadVisualEncoding() : DEFAULT_VISUAL_ENCODING,
+  );
 
   /** Preset id matching the current encoding (for the settings radio). */
   readonly visualEncodingPreset = computed<VisualEncodingPresetId>(() =>
@@ -1386,6 +1397,30 @@ export class SessionStore {
     return strategyLabelForAction(pending.action, (key, params, fallback) => this.i18n.t(key, params, fallback), logged);
   }
 
+  reviewDecisionLabel(entry: DecisionLogEntry): string | null {
+    const snapshot = this.proposalSnapshots().get(entry.seq);
+    if (snapshot?.applied === 'plan') return this.i18n.t('log.reviewKeptPlan');
+    if (snapshot?.applied === 'ai' || (entry.origin === 'proposals' && entry.action === 'accept')) {
+      return this.i18n.t('log.reviewAcceptedAi');
+    }
+    if (snapshot?.applied === 'human' && snapshot.option) {
+      return this.reviewInitialOptionLabel(entry);
+    }
+    return null;
+  }
+
+  reviewInitialOptionLabel(entry: DecisionLogEntry): string | null {
+    const option = this.proposalSnapshots().get(entry.seq)?.option;
+    if (!option) return null;
+    const keys = {
+      hold: 'proposals.option.hold',
+      hold_until_clear: 'proposals.option.holdUntilClear',
+      proceed: 'proposals.option.proceed',
+      reroute: 'proposals.option.reroute',
+    } as const;
+    return this.i18n.t(keys[option]);
+  }
+
   /** Submit the rationale for the pending override: patch the matching
    *  CoLearningEntry (Co-Learning only) and DecisionLogEntry with the why +
    *  hypothesis + response, add a LearningRecord (confirmed → persisted; one-off
@@ -1398,6 +1433,7 @@ export class SessionStore {
     valueAxis?: DecisionValueAxis | null;
     /** Answers to guided reflection questions, when the capture surface asks them. */
     reflection?: Record<string, string>;
+    strategyLabel?: string;
   }): void {
     const pending = this.pendingRationale();
     if (!pending) return;
@@ -1406,7 +1442,7 @@ export class SessionStore {
     const t = (key: string, params?: Record<string, string>, fallback?: string) =>
       this.i18n.t(key, params, fallback);
     const logged = this.decisionLog().find((e) => e.seq === pending.decisionSeq)?.action;
-    const strategyLabel = this.rationaleLabel(pending);
+    const strategyLabel = payload.strategyLabel ?? this.rationaleLabel(pending);
     const hypothesis = buildPreferenceHypothesis(pending.context, strategyLabel, t);
 
     // Patch the CoLearningEntry this override produced (Co-Learning mode only).
@@ -1466,10 +1502,30 @@ export class SessionStore {
       this.learning.addRecord(record);
     }
 
-    // Answered: off the list; a decision that waited meanwhile is next.
-    this._closed.delete(pending.decisionSeq);
-    this.openReflections.update((list) => list.filter((r) => r.decisionSeq !== pending.decisionSeq));
-    this._reflectionDrafts.delete(pending.decisionSeq);
+    this.finishReflection(pending.decisionSeq);
+  }
+
+  /** Record an uncertain or unintended decision without creating preference evidence. */
+  submitDecisionConcerns(concerns: readonly [DecisionConcern, ...DecisionConcern[]]): void {
+    const pending = this.pendingRationale();
+    if (!pending) return;
+    this.decisionLog.update((list) =>
+      list.map((e) => e.seq === pending.decisionSeq
+        ? {
+            ...e,
+            reflection: { ...e.reflection, decisionConcern: concerns.join(',') },
+            reflectedAt: Date.now(),
+            reflectedAtStep: this.elapsedSteps(),
+          }
+        : e),
+    );
+    this.finishReflection(pending.decisionSeq);
+  }
+
+  private finishReflection(seq: number): void {
+    this._closed.delete(seq);
+    this.openReflections.update((list) => list.filter((r) => r.decisionSeq !== seq));
+    this._reflectionDrafts.delete(seq);
     this._shownSeq.set(this._nextWaiting());
   }
 
@@ -1703,7 +1759,7 @@ export class SessionStore {
 
     // Persist the Visual-Encoding registry to localStorage on every change.
     // `loadVisualEncoding()` ran at signal init; this keeps storage in sync.
-    effect(() => saveVisualEncoding(this.visualEncoding()));
+    if (this.persistPreferences) effect(() => saveVisualEncoding(this.visualEncoding()));
 
     // Apply severity/positive as `:root` CSS custom-property overrides so a
     // chosen preset actually re-colours the app (malfunction indicator,

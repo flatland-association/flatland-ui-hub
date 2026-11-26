@@ -113,6 +113,8 @@ export interface CoordinatedDecision {
   committed: boolean;
 }
 
+export type DecisionConcern = 'notRemembered' | 'notIntended';
+
 export interface DecisionLogEntry {
   /** Monotonic sequence number within the session (1-based). */
   seq: number;

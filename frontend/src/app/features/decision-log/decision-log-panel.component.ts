@@ -73,6 +73,7 @@ export function scrollIntoPanel(el: HTMLElement): void {
 })
 export class DecisionLogPanelComponent {
   @Input() embedded = false;
+  @Input() review = false;
 
   @HostBinding('class.embedded')
   get embeddedClass(): boolean {
@@ -103,6 +104,7 @@ export class DecisionLogPanelComponent {
   readonly entries = computed<DecisionLogEntry[]>(() =>
     [...this.store.decisionLog()].slice(-200).reverse(),
   );
+  readonly reviewEntries = computed<DecisionLogEntry[]>(() => [...this.store.decisionLog()]);
 
   /** Director: highlight that human interventions are the rare exception. */
   readonly humanCount = computed(() =>
@@ -224,13 +226,25 @@ export class DecisionLogPanelComponent {
   readonly viewed = computed(() => {
     const seq = this.viewedSeq();
     const decided = seq == null ? undefined : this.store.proposalSnapshots().get(seq);
-    const entry = decided ? this.entries().find((e) => e.seq === seq) : undefined;
+    const entry = decided ? this.store.decisionLog().find((e) => e.seq === seq) : undefined;
     return decided && entry ? { decided, step: entry.simStep } : null;
   });
 
   /** What «Handlungsoptionen» showed when this decision was taken there. */
   decidedFor(e: DecisionLogEntry) {
     return this.store.proposalSnapshots().get(e.seq) ?? null;
+  }
+
+  reviewOutcome(e: DecisionLogEntry): string {
+    const snapshot = this.decidedFor(e);
+    if (snapshot?.applied === 'plan') return this.i18n.t('log.reviewDecisionPlan');
+    if (snapshot?.applied === 'ai' || (e.origin === 'proposals' && e.action === 'accept')) {
+      return this.i18n.t('log.reviewDecisionAi', { description: this.i18n.t('proposals.aiSub') });
+    }
+    const option = snapshot?.applied === 'human' ? this.store.reviewInitialOptionLabel(e) : null;
+    return option
+      ? this.i18n.t('log.reviewDecisionHuman', { option })
+      : this.actionLabel(e.action);
   }
 
   /** «Ansehen» / «Ausblenden». Opening closes the shown reflection, as ×

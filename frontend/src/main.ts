@@ -1,3 +1,4 @@
+import { isDevMode } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { AppComponent } from './app/app.component';
@@ -30,5 +31,8 @@ import '@sbb-esta/lyne-elements/form-field.js';
 import '@sbb-esta/lyne-elements/expansion-panel.js';
 import '@sbb-esta/lyne-elements/title.js';
 
-bootstrapApplication(AppComponent, appConfig)
-  .catch((err) => console.error(err));
+const app = isDevMode() && window.location.pathname.replace(/\/$/, '') === '/decision-review-preview'
+  ? import('./app/features/decision-log/decision-review-preview.component').then(({ startPreview }) => startPreview())
+  : bootstrapApplication(AppComponent, appConfig);
+
+app.catch((err) => console.error(err));

@@ -1,0 +1,21 @@
+:host {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--app-surface-muted);
+  padding: 20px 24px 32px;
+}
+
+.decision-review__content {
+  max-width: 1100px;
+  margin: 0 auto;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  padding: 20px 24px;
+}
+
+.decision-review__content > sbb-button {
+  margin-top: 1rem;
+}

@@ -7,6 +7,7 @@ import { SessionStore } from './session.store';
 import { WebSocketService } from './websocket.service';
 import { proposalSnapshot } from '../testing/proposal-snapshot';
 import { DECISION_LOG_CAP } from './decision-log';
+import { LanguageService } from './i18n/language.service';
 
 /** A run error: the server's play loop raised and sent a WebSocket `error`
  *  (docs/plans/toolbar-under-guide.md D7, D12). */
@@ -61,6 +62,22 @@ describe('SessionStore — open reflections', () => {
 
   const decide = (handle: number) => store.recordProposalChoice(handle, 'proceed');
   const seqs = () => store.openReflections().map((r) => r.handle);
+
+  it('distinguishes the plan, AI plan and human option when snapshots are available', () => {
+    decide(0);
+    store.keepProposalSnapshot(proposalSnapshot('plan'));
+    decide(0);
+    store.keepProposalSnapshot(proposalSnapshot('ai'));
+    decide(0);
+    store.keepProposalSnapshot({ ...proposalSnapshot('human'), option: 'hold_until_clear' });
+    const [plan, ai, human] = store.decisionLog();
+    const i18n = TestBed.inject(LanguageService);
+    expect(store.reviewDecisionLabel(plan)).toBe(i18n.t('log.reviewKeptPlan'));
+    expect(store.reviewDecisionLabel(ai)).toBe(i18n.t('log.reviewAcceptedAi'));
+    expect(store.reviewDecisionLabel(human)).toBe(i18n.t('proposals.option.holdUntilClear'));
+    store.proposalSnapshots.set(new Map());
+    expect(store.reviewDecisionLabel(plan)).toBeNull();
+  });
 
   it('shows the first decision and lets a second one wait', () => {
     decide(0);

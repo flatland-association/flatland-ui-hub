@@ -96,6 +96,7 @@ export class OperatorModelBridge {
       if (waiting.has(entry.seq)) continue;
 
       this.reported.add(entry.seq);
+      if (entry.reflection?.['decisionConcern']) continue;
       this.report(entry);
     }
   }

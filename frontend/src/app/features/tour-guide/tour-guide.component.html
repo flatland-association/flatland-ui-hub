@@ -14,7 +14,7 @@
               [class.is-current]="guide.current()?.id === item.step.id"
               [class.is-after]="item.step.afterEpisode"
               [attr.aria-current]="guide.current()?.id === item.step.id ? 'step' : null"
-              [attr.title]="item.step.hint"
+              [attr.title]="item.step.id === 'reflect' && run.postScenarioDecisionLog() ? ('log.afterScenarioHint' | transloco) : item.step.hint"
             >
               <span class="tour-guide__num">{{ guide.done().has(item.step.id) ? '✓' : item.n }}</span>
               <span>{{ item.step.title }}</span>
@@ -34,7 +34,8 @@
   <div class="tour-guide__row">
     <p class="tour-guide__hint" role="status" aria-live="polite">
       @if (guide.current(); as step) {
-        <strong>{{ 'tourUi.guide.step' | transloco: { n: currentNumber() } }} · {{ step.title }}:</strong> {{ step.hint }}
+        <strong>{{ 'tourUi.guide.step' | transloco: { n: currentNumber() } }} · {{ step.title }}:</strong>
+        {{ step.id === 'reflect' && run.postScenarioDecisionLog() ? ('log.afterScenarioHint' | transloco) : step.hint }}
       } @else if (!store.shiftReviewOpen()) {
         {{ (hasShiftSummary() ? 'tourUi.guide.afterLive' : 'tourUi.guide.afterLiveNoShiftSummary') | transloco }}
       } @else {

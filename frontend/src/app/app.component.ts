@@ -25,6 +25,7 @@ import { LegFinishReason, TourContextService } from './core/demo/tour-context.se
 import { TourGuideService } from './core/demo/tour-guide.service';
 import { TourGuideComponent } from './features/tour-guide/tour-guide.component';
 import { TourDebriefComponent } from './features/tour-debrief/tour-debrief.component';
+import { DecisionReviewComponent } from './features/decision-log/decision-review.component';
 import { HelpAboutComponent } from './features/help-about/help-about.component';
 import { SURVEY_PARTS, DEFAULT_SURVEY_PARTS } from './core/survey/survey-configs';
 import { ApiService } from './core/api.service';
@@ -129,6 +130,7 @@ type RuntimeLayoutOption = {
     TourBriefingComponent,
     TourGuideComponent,
     TourDebriefComponent,
+    DecisionReviewComponent,
     HelpAboutComponent,
     PanelShellComponent,
     ConfigShellComponent,
@@ -1199,6 +1201,12 @@ export class AppComponent implements OnInit {
       case 'briefing':
         return;
       case 'running':
+        if (run.postScenarioDecisionLog() && !this.decisionLogReviewed) {
+          if (this.store.playing()) this.store.pause();
+          this.decisionLogReview.set(reason);
+          return;
+        }
+        this.decisionLogReviewed = false;
         run.finishLeg(reason);
         if (run.hasLegSurvey()) {
           run.setPhase('legSurvey');
@@ -1222,6 +1230,17 @@ export class AppComponent implements OnInit {
       case 'done':
         return;
     }
+  }
+
+  readonly decisionLogReview = signal<Exclude<LegFinishReason, 'aborted'> | null>(null);
+  private decisionLogReviewed = false;
+
+  continueAfterDecisionLog(): void {
+    const reason = this.decisionLogReview();
+    if (!reason || this.store.playing() || this.tourContext.refuseFinish()) return;
+    this.decisionLogReviewed = true;
+    this.decisionLogReview.set(null);
+    this.advanceExperiment(reason);
   }
 
   /** No Schichtbilanz between legs; after the last one, the one over all of them,
@@ -1352,9 +1371,9 @@ export class AppComponent implements OnInit {
     this.tourContext.reasonDialog();
     untracked(() => {
       const sid = this.store.session()?.id ?? null;
-      if (!done || asking || !sid || sid === this.episodeEndedSession || this.store.replayActive()) return;
+      if (!done || (!this.experimentRun.postScenarioDecisionLog() && asking) || !sid || sid === this.episodeEndedSession || this.store.replayActive()) return;
       if (this.experimentRun.active() && this.experimentRun.phase() === 'running' && !this.store.demoIntroPending()) {
-        if (this.tourContext.refuseFinish()) return;
+        if (!this.experimentRun.postScenarioDecisionLog() && this.tourContext.refuseFinish()) return;
         this.episodeEndedSession = sid;
         this.advanceExperiment('episodeEnd');
       }
@@ -1432,6 +1451,8 @@ export class AppComponent implements OnInit {
   );
 
   private leaveExperiment(): void {
+    this.decisionLogReview.set(null);
+    this.decisionLogReviewed = false;
     this.activeExperiment.set(null);
     this.tourContext.setLeg(null);
     this.experimentRun.reset();
@@ -1442,7 +1463,7 @@ export class AppComponent implements OnInit {
    *  advance here instead, or "Finish mode" would do nothing. */
   finishDemoMode() {
     // Every decision needs its reflection first, in a tour that asks for reasons.
-    if (this.tourContext.refuseFinish()) return;
+    if (!(this.experimentRun.postScenarioDecisionLog() && this.experimentRun.phase() === 'running') && this.tourContext.refuseFinish()) return;
     const dialog = this.finishConfirmDialog()?.nativeElement;
     if (dialog && this.finishConfirmAsked()) {
       // Asking costs no simulated time (docs/plans/confirm-finish-scenario.md §4.3).

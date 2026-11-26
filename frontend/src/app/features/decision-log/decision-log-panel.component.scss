@@ -126,6 +126,183 @@
   overflow-y: auto;
 }
 
+.dl-list--review {
+  max-height: none;
+  overflow: visible;
+  gap: 12px;
+}
+
+.dl-review-card {
+  padding: 16px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-left: 4px solid var(--app-border);
+  border-radius: 6px;
+}
+
+.dl-review-card--active {
+  border-left-color: var(--app-colearning-accent);
+}
+
+.dl-review-card--missing {
+  border-color: var(--app-severity-error);
+}
+
+.dl-review-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dl-review-card__decision {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dl-review-card__number {
+  font-size: 12px;
+  color: var(--app-text-muted);
+}
+
+.dl-review-card__title {
+  font-size: 20px;
+  color: var(--app-text);
+}
+
+.dl-review-card__sequence {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 14px;
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  background: var(--app-surface-muted);
+}
+
+.dl-review-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.dl-review-step + .dl-review-step {
+  margin-top: 14px;
+}
+
+/* Connector line from step 1's marker down to step 2's marker. */
+.dl-review-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 28px;
+  bottom: -14px;
+  left: 12px;
+  width: 2px;
+  background: var(--app-colearning-accent);
+  opacity: 0.45;
+}
+
+.dl-review-step__marker {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--app-colearning-accent);
+  border-radius: 50%;
+  background: var(--app-surface);
+  color: var(--app-colearning-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dl-review-step--final .dl-review-step__marker {
+  background: var(--app-colearning-accent);
+  color: var(--app-surface);
+}
+
+.dl-review-card__sequence--single .dl-review-step {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dl-review-card__sequence--single .dl-review-step__marker {
+  display: none;
+}
+
+.dl-review-step__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.dl-review-step__label {
+  flex-basis: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+}
+
+.dl-option-pill {
+  padding: 4px 12px;
+  border: 1px solid var(--app-colearning-accent);
+  border-radius: 999px;
+  color: var(--app-colearning-accent);
+  background: color-mix(in srgb, var(--app-colearning-accent) 6%, var(--app-surface));
+  font-weight: 600;
+}
+
+.dl-review-card__outcome {
+  flex: 1 1 220px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--app-text-secondary);
+}
+
+.dl-review-card__outcome strong {
+  font-size: 17px;
+  color: var(--app-text);
+}
+
+.dl-review-card .dl-reflection {
+  margin-top: 16px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.dl-review-card__alternatives summary {
+  color: var(--app-colearning-accent);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.dl-review-card__alternatives[open] {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.dl-review-summary {
+  margin: 12px 0;
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.dl-review-summary summary {
+  cursor: pointer;
+}
+
+.dl-review-summary .dl-summary {
+  margin-top: 8px;
+}
+
 .dl-entry {
   display: flex;
   align-items: center;

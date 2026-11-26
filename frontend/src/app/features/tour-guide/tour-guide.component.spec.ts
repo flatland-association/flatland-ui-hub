@@ -150,4 +150,21 @@ describe('TourGuideComponent — ending the shift with open reflections', () => 
     guide.endShift();
     expect(store.shiftEnded()).toBeTrue();
   });
+
+  it('ends the Plan B tutorial so its reflections can be reviewed afterwards', () => {
+    const { store, guide } = create(true);
+    const run = TestBed.inject(ExperimentRunService);
+    run.condition.set({
+      id: 'plan-b-p01',
+      layoutId: 'preset-plan-b',
+      mode: 'co-learning',
+      label: 'Plan B',
+      surveyParts: [],
+      legs: [{ id: 'tutorial', scenarioId: 'tutorial', disturbanceIds: [], seed: 42 }],
+    });
+    spyOn(store, 'pause');
+    guide.endShift();
+    expect(store.shiftEnded()).toBeTrue();
+    expect(store.openReflections().length).toBe(1);
+  });
 });

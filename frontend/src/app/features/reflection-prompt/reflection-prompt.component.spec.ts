@@ -8,6 +8,9 @@ import { provideTranslocoTesting } from '../../testing/transloco-testing';
 import { UiConfigService } from '../../core/config/ui-config.service';
 import { REFLECTION_QUESTION_POOL } from '../../core/reflection-questions';
 import { reflectionAnswers, ReflectionPromptComponent } from './reflection-prompt.component';
+import { proposalSnapshot } from '../../testing/proposal-snapshot';
+import { LearningStore } from '../../core/learning-store.service';
+import { PERSIST_SESSION_PREFERENCES } from '../../core/session-preferences';
 
 /** The same order after every decision, not one drawn per decision
  *  (docs/plans/reflection-question-order.md). */
@@ -76,6 +79,69 @@ describe('reflection-prompt: serialised answers', () => {
     expect(reflectionAnswers(null, new Set(), '   ')).toEqual({});
   });
 
+  describe('reflection-prompt: decision concerns in review', () => {
+    afterEach(() => TestBed.resetTestingModule());
+
+    it('records both concerns without a preference response and keeps the original decision', () => {
+      TestBed.configureTestingModule({
+        imports: [ReflectionPromptComponent],
+        providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+      });
+      const store = TestBed.inject(SessionStore);
+      store.session.set({ id: 'sess-1' } as SessionInfo);
+      store.interactionMode.set('co-learning');
+      store.queueReflections.set(true);
+      store.recordProposalChoice(0, 'proceed');
+      store.recordProposalChoice(1, 'hold');
+      const first = store.decisionLog()[0];
+      const fixture = TestBed.createComponent(ReflectionPromptComponent);
+      fixture.componentInstance.review = true;
+      fixture.detectChanges();
+
+      fixture.componentInstance.toggleConcern('notRemembered');
+      fixture.componentInstance.toggleConcern('notIntended');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.rp-hypothesis')).toBeNull();
+      fixture.componentInstance.submitConcerns();
+      fixture.detectChanges();
+
+      const entry = store.decisionLog()[0];
+      expect(entry.action).toBe(first.action);
+      expect(entry.reflection?.['decisionConcern']).toBe('notRemembered,notIntended');
+      expect(entry.hypothesisResponse).toBeUndefined();
+      expect(entry.preferenceHypothesis).toBeUndefined();
+      expect(entry.reflectedAt).toEqual(jasmine.any(Number));
+      expect(store.openReflections().length).toBe(1);
+      expect(store.pendingRationale()?.handle).toBe(1);
+    });
+
+    it('keeps an unsent concern when the prompt closes and reopens', () => {
+      TestBed.configureTestingModule({
+        imports: [ReflectionPromptComponent],
+        providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+      });
+      const store = TestBed.inject(SessionStore);
+      store.session.set({ id: 'sess-1' } as SessionInfo);
+      store.interactionMode.set('co-learning');
+      store.queueReflections.set(true);
+      store.recordProposalChoice(0, 'proceed');
+      const seq = store.pendingRationale()!.decisionSeq;
+      const fixture = TestBed.createComponent(ReflectionPromptComponent);
+      fixture.componentInstance.review = true;
+      fixture.detectChanges();
+      fixture.componentInstance.toggleConcern('notIntended');
+      fixture.detectChanges();
+      fixture.destroy();
+      store.reopenRationale(seq);
+      const again = TestBed.createComponent(ReflectionPromptComponent);
+      again.componentInstance.review = true;
+      again.detectChanges();
+      expect([...again.componentInstance.concerns()]).toEqual(['notIntended']);
+      again.componentInstance.submitConcerns();
+      expect(store.decisionLog()[0].reflection?.['decisionConcern']).toBe('notIntended');
+    });
+  });
+
   it('stores chip answers as ids and the trade-off trimmed', () => {
     expect(reflectionAnswers('against', new Set(['duration', 'otherTrains']), '  later arrival  ')).toEqual({
       gut: 'against',
@@ -107,6 +173,242 @@ describe('reflection-prompt: the decision it names', () => {
     const prompt = TestBed.createComponent(ReflectionPromptComponent).componentInstance;
     expect(prompt.strategyLabel()).toBe(i18n.t('proposals.option.proceed', undefined, 'Proceed'));
     expect(prompt.strategyLabel()).not.toBe(i18n.t('proposals.option.reroute', undefined, 'Reroute'));
+  });
+
+  (['hold', null] as const).forEach((option) => {
+    it(`in review, shows and saves the same hypothesis with initial option ${option}`, () => {
+      TestBed.configureTestingModule({
+        imports: [ReflectionPromptComponent],
+        providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+      });
+      const store = TestBed.inject(SessionStore);
+      store.session.set({ id: 'sess-1' } as SessionInfo);
+      store.interactionMode.set('co-learning');
+      store.queueReflections.set(true);
+      store.recordProposalChoice(0, 'proceed');
+      store.keepProposalSnapshot({ ...proposalSnapshot('plan'), option });
+      const fixture = TestBed.createComponent(ReflectionPromptComponent);
+      fixture.componentInstance.review = true;
+      fixture.detectChanges();
+      fixture.componentInstance.setRemembered('yes');
+      for (let n = 0; n < 5; n++) fixture.componentInstance.moveReview(1);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const yes = el.querySelector<HTMLButtonElement>('[data-log="reflectionPrompt.correctYes"]')!;
+      const no = el.querySelector<HTMLButtonElement>('[data-log="reflectionPrompt.correctNo"]')!;
+      const save = el.querySelector<HTMLButtonElement>('[data-log="reflectionPrompt.saveReview"]')!;
+      const hypothesis = el.querySelector('.rp-hypothesis > p')!;
+      const displayedHypothesis = hypothesis.textContent;
+      const i18n = TestBed.inject(LanguageService);
+      expect(el.querySelector('.rp--review > .rp-head, .rp--review > p')).toBeNull();
+      expect(el.querySelector('.rp-hypothesis .rp-q-label')?.textContent).toBe(i18n.t('rationale.hypothesisLabel'));
+      expect(hypothesis.querySelector('strong')?.textContent)
+        .toBe(i18n.t(option ? 'proposals.option.hold' : 'log.reviewKeptPlan'));
+      expect(yes.closest('.rp-hypothesis')).toBeTruthy();
+      expect(no.closest('.rp-hypothesis')).toBeTruthy();
+      expect(save.disabled).toBeTrue();
+      expect(yes.disabled).toBeFalse();
+      no.click();
+      fixture.detectChanges();
+      expect(store.openReflections().length).toBe(1);
+      expect(no.getAttribute('aria-pressed')).toBe('true');
+      expect(save.disabled).toBeFalse();
+      save.click();
+      fixture.detectChanges();
+      expect(store.openReflections().length).toBe(0);
+      expect(store.decisionLog()[0].hypothesisResponse).toBe('no');
+      expect(store.decisionLog()[0].preferenceHypothesis).toBe(displayedHypothesis);
+    });
+  });
+
+    it('requires a factor to save a rule, and keeps the selected answer in a draft', () => {
+      TestBed.configureTestingModule({
+        imports: [ReflectionPromptComponent],
+        providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+      });
+      const store = TestBed.inject(SessionStore);
+      store.session.set({ id: 'sess-1' } as SessionInfo);
+      store.interactionMode.set('co-learning');
+      store.queueReflections.set(true);
+      store.recordProposalChoice(0, 'proceed');
+      const fixture = TestBed.createComponent(ReflectionPromptComponent);
+      fixture.componentInstance.review = true;
+      fixture.detectChanges();
+      fixture.componentInstance.setRemembered('yes');
+      fixture.componentInstance.moveReview(1);
+      fixture.componentInstance.toggleFactor('delay');
+      for (let n = 0; n < 4; n++) fixture.componentInstance.moveReview(1);
+      fixture.componentInstance.hypothesisResponse.set('yes');
+      fixture.componentInstance.toggleRule();
+      fixture.detectChanges();
+      fixture.destroy();
+      const again = TestBed.createComponent(ReflectionPromptComponent);
+      again.componentInstance.review = true;
+      again.detectChanges();
+      expect(again.componentInstance.hypothesisResponse()).toBe('yes');
+      expect(again.componentInstance.remembersDecision()).toBe('yes');
+      expect(again.componentInstance.makeRule()).toBeTrue();
+      expect(again.componentInstance.currentQuestion()).toBe('hypothesis');
+      again.componentInstance.toggleFactor('delay');
+      again.detectChanges();
+      expect(again.componentInstance.canSaveReview()).toBeFalse();
+      again.componentInstance.saveReview();
+      expect(store.openReflections().length).toBe(1);
+      again.componentInstance.toggleFactor('delay');
+      again.detectChanges();
+      again.componentInstance.saveReview();
+      expect(store.openReflections().length).toBe(0);
+      expect(store.decisionLog()[0].hypothesisResponse).toBe('yes');
+    });
+
+  it('asks one question at a time, keeps Back answers, and preserves the configured order', async () => {
+    TestBed.configureTestingModule({
+      imports: [ReflectionPromptComponent],
+      providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const store = TestBed.inject(SessionStore);
+    const config = TestBed.inject(UiConfigService);
+    const loaded = config.load('review-ui-config.json');
+    TestBed.inject(HttpTestingController).expectOne('review-ui-config.json')
+      .flush({ reflectionPromptQuestionOrder: ['tradeoff', 'gut', 'missing'] });
+    await loaded;
+    store.session.set({ id: 'sess-1' } as SessionInfo);
+    store.interactionMode.set('co-learning');
+    store.queueReflections.set(true);
+    store.recordProposalChoice(0, 'proceed');
+    const fixture = TestBed.createComponent(ReflectionPromptComponent);
+    fixture.componentInstance.review = true;
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const prompt = fixture.componentInstance;
+    expect(prompt.currentQuestion()).toBe('concerns');
+    expect(el.querySelectorAll('.rp-q').length).toBe(1);
+    expect(el.querySelector('.rp-hypothesis')).toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('[data-log="reflectionPrompt.reviewNext"]')!.disabled).toBeTrue();
+    prompt.moveReview(1);
+    expect(prompt.currentQuestion()).toBe('concerns');
+    prompt.setRemembered('yes');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-log="reflectionPrompt.reviewNext"]')!.click();
+    fixture.detectChanges();
+    expect(prompt.currentQuestion()).toBe('factors');
+    prompt.toggleFactor('delay');
+    prompt.moveReview(1);
+    fixture.detectChanges();
+    expect(prompt.currentQuestion()).toBe('tradeoff');
+    expect(el.querySelectorAll('.rp-q').length).toBe(1);
+    prompt.tradeoff.set('A later arrival');
+    prompt.moveReview(-1);
+    fixture.detectChanges();
+    expect([...prompt.selectedFactors()]).toEqual(['delay']);
+    prompt.moveReview(1);
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('.rp-text')?.value).toBe('A later arrival');
+    prompt.moveReview(1);
+    prompt.moveReview(1);
+    prompt.moveReview(1);
+    fixture.detectChanges();
+    expect(prompt.currentQuestion()).toBe('hypothesis');
+    expect(el.querySelectorAll('.rp-q').length).toBe(0);
+    expect(el.querySelector('.rp-hypothesis')).toBeTruthy();
+    expect(store.openReflections().length).toBe(1);
+    expect(el.querySelector('[data-log="reflectionPrompt.reviewBack"]')).toBeNull();
+    const answers = el.querySelector<HTMLDetailsElement>('.rp-result-answers')!;
+    answers.open = true;
+    answers.querySelector<HTMLButtonElement>('[data-log="reflectionPrompt.editAnswers"]')!.click();
+    fixture.detectChanges();
+    expect(prompt.currentQuestion()).toBe('factors');
+    expect([...prompt.selectedFactors()]).toEqual(['delay']);
+    expect(el.querySelector('[data-log="reflectionPrompt.reviewBack"]')).toBeTruthy();
+    prompt.moveReview(1);
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('.rp-text')?.value).toBe('A later arrival');
+    prompt.tradeoff.set('A longer wait');
+    for (let n = 0; n < 3; n++) prompt.moveReview(1);
+    fixture.detectChanges();
+    expect(el.querySelector('.rp-result-answers')?.textContent).toContain('A longer wait');
+    prompt.hypothesisResponse.set('no');
+    prompt.saveReview();
+    expect(store.decisionLog()[0].reflection).toEqual({ tradeoff: 'A longer wait' });
+  });
+});
+
+describe('reflection-prompt: memory gate and explicit rule opt-in', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [ReflectionPromptComponent],
+      providers: [
+        ...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting(),
+        { provide: PERSIST_SESSION_PREFERENCES, useValue: false },
+      ],
+    });
+    const store = TestBed.inject(SessionStore);
+    store.interactionMode.set('co-learning');
+    store.queueReflections.set(true);
+    store.recordProposalChoice(0, 'hold');
+  });
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('saves No without showing follow-up questions or creating preference evidence', () => {
+    const fixture = TestBed.createComponent(ReflectionPromptComponent);
+    fixture.componentInstance.review = true;
+    fixture.detectChanges();
+    const prompt = fixture.componentInstance;
+    const store = TestBed.inject(SessionStore);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.rp-title')?.textContent).toContain(TestBed.inject(LanguageService).t('reflectionPrompt.rememberQuestion'));
+    el.querySelector<HTMLButtonElement>('[data-log="reflectionPrompt.rememberNo"]')!.click();
+    fixture.detectChanges();
+    prompt.moveReview(1);
+    fixture.detectChanges();
+    expect(prompt.currentQuestion()).toBe('concerns');
+    expect(el.querySelector('.rp-hypothesis')).toBeNull();
+    expect(el.querySelector('[data-log="reflectionPrompt.reviewNext"]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('[data-log="reflectionPrompt.concern.save"]')!.click();
+    expect(store.openReflections()).toEqual([]);
+    expect(store.decisionLog()[0].reflection?.['decisionConcern']).toBe('notRemembered');
+    expect(store.decisionLog()[0].preferenceHypothesis).toBeUndefined();
+    expect(TestBed.inject(LearningStore).records()).toEqual([]);
+  });
+
+  it('confirmation alone records a one-off, not a rule', () => {
+    const fixture = TestBed.createComponent(ReflectionPromptComponent);
+    fixture.componentInstance.review = true;
+    fixture.detectChanges();
+    const prompt = fixture.componentInstance;
+    prompt.setRemembered('yes');
+    for (let n = 0; n < 5; n++) prompt.moveReview(1);
+    prompt.setHypothesisResponse('yes');
+    fixture.detectChanges();
+    expect(prompt.canSaveReview()).toBeTrue();
+    expect(fixture.nativeElement.querySelector('[data-log="reflectionPrompt.makeRule"]').disabled).toBeTrue();
+    prompt.saveReview();
+    expect(TestBed.inject(SessionStore).decisionLog()[0].hypothesisResponse).toBe('once');
+    expect(TestBed.inject(LearningStore).confirmedCount()).toBe(0);
+    expect(TestBed.inject(LearningStore).records()[0].once).toBeTrue();
+  });
+
+  it('only creates a rule when explicitly opted in and drops that opt-in on rejection', () => {
+    const fixture = TestBed.createComponent(ReflectionPromptComponent);
+    fixture.componentInstance.review = true;
+    fixture.detectChanges();
+    const prompt = fixture.componentInstance;
+    prompt.setRemembered('yes');
+    prompt.toggleFactor('delay');
+    for (let n = 0; n < 5; n++) prompt.moveReview(1);
+    prompt.setHypothesisResponse('yes');
+    prompt.toggleRule();
+    expect(prompt.makeRule()).toBeTrue();
+    prompt.setHypothesisResponse('no');
+    fixture.detectChanges();
+    expect(prompt.makeRule()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('[data-log="reflectionPrompt.makeRule"]')).toBeNull();
+    prompt.setHypothesisResponse('yes');
+    expect(prompt.makeRule()).toBeFalse();
+    prompt.toggleRule();
+    prompt.saveReview();
+    expect(TestBed.inject(SessionStore).decisionLog()[0].hypothesisResponse).toBe('yes');
+    expect(TestBed.inject(LearningStore).confirmedCount()).toBe(1);
   });
 });
 

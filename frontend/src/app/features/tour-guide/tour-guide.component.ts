@@ -30,7 +30,7 @@ export class TourGuideComponent {
   readonly store = inject(SessionStore);
   readonly uiConfig = inject(UiConfigService);
   private readonly tour = inject(TourContextService);
-  private readonly run = inject(ExperimentRunService);
+  readonly run = inject(ExperimentRunService);
   private readonly replay = inject(ReplayService);
 
   /**
@@ -54,7 +54,7 @@ export class TourGuideComponent {
    * back, in the decision log (docs/plans/reflection-inline.md §4.1, D20).
    */
   readonly canReflect = computed(
-    () => !this.replay.active() && this.tour.reasonDialog() && this.store.canReopenRationale(),
+    () => !this.replay.active() && !this.run.postScenarioDecisionLog() && this.tour.reasonDialog() && this.store.canReopenRationale(),
   );
 
   readonly groups = computed<GuideGroup[]>(() => {
@@ -78,7 +78,7 @@ export class TourGuideComponent {
    * ends the shift.
    */
   endShift(): void {
-    if (this.tour.refuseFinish()) return;
+    if (!this.run.postScenarioDecisionLog() && this.tour.refuseFinish()) return;
     this.store.endShift();
   }
 

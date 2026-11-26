@@ -1,0 +1,18 @@
+<section class="decision-review" role="region" [attr.aria-label]="'panels.decisionLog' | transloco">
+  <div class="decision-review__content">
+    <h2>{{ 'panels.decisionLog' | transloco }}</h2>
+    <p>{{ 'log.afterScenario' | transloco }}</p>
+    <app-decision-log-panel [embedded]="true" [review]="true"></app-decision-log-panel>
+    @if (store.reflectionsMissing() > 0) {
+      <p role="alert">{{ 'toolbar.reflectionsMissing' | transloco: { n: store.reflectionsMissing() } }}</p>
+    }
+    @if (store.playing()) {
+      <p role="status">{{ 'log.waitForPause' | transloco }}</p>
+      @if (store.error()) {
+        <p role="alert">{{ store.error() }}</p>
+        <sbb-secondary-button (click)="store.pause()">{{ 'log.retryPause' | transloco }}</sbb-secondary-button>
+      }
+    }
+    <sbb-button [disabled]="store.playing()" (click)="continued.emit()">{{ 'log.continueReview' | transloco }}</sbb-button>
+  </div>
+</section>

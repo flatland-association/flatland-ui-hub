@@ -1,8 +1,8 @@
 import {
   ApplicationConfig,
-  CUSTOM_ELEMENTS_SCHEMA,
   inject,
   isDevMode,
+  mergeApplicationConfig,
   provideAppInitializer,
   provideZoneChangeDetection,
 } from '@angular/core';
@@ -12,25 +12,22 @@ import { firstValueFrom, forkJoin } from 'rxjs';
 import { UiConfigService } from './core/config/ui-config.service';
 import { callLogInterceptor } from './core/interaction-log/call-log.interceptor';
 import { replayHttpInterceptor } from './core/replay/replay-http.interceptor';
-import { initialLang } from './core/i18n/language.service';
+import { initialLang, Lang } from './core/i18n/language.service';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
 import { applyBrandTheme, initialBrandTheme } from './core/theme/brand-theme.service';
 import { applyColorScheme, initialColorScheme } from './core/theme/color-scheme.service';
 import { ProposalChoiceService } from './core/proposals/proposal-choice.service';
 
-export const appConfig: ApplicationConfig = {
+export const presentationConfig = (lang: Lang): ApplicationConfig => ({
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
-    // Every backend call into the study log's `calls` stream, with the
-    // correlation headers for the server log (experiment-logging plan §5.1.1).
-    provideHttpClient(withFetch(), withInterceptors([replayHttpInterceptor, callLogInterceptor])),
     // i18n (docs/plans/i18n-strategy.md): English source, German and French
     // translations, English as the fallback. `logMissingKey` stays off because
     // partial coverage is intended — not every page exists in every language.
     provideTransloco({
       config: {
         availableLangs: ['en', 'de', 'fr'],
-        defaultLang: initialLang(),
+        defaultLang: lang,
         fallbackLang: 'en',
         reRenderOnLangChange: true,
         prodMode: !isDevMode(),
@@ -40,18 +37,12 @@ export const appConfig: ApplicationConfig = {
     }),
     // Load English and the chosen language before the first render, so the
     // start screen never flashes raw keys.
-    // Opens «Handlungsoptionen» when new options come up, also while it is
-    // closed and so not rendered (docs/plans/reflection-inline.md D25).
-    provideAppInitializer(() => {
-      inject(ProposalChoiceService);
-    }),
     provideAppInitializer(() => {
       // The stored Lyne theme, before the first render (index.html carries the
       // default for the paint before Angular boots).
       applyBrandTheme(initialBrandTheme());
       applyColorScheme(initialColorScheme());
       const transloco = inject(TranslocoService);
-      const lang = initialLang();
       const i18nReady = firstValueFrom(forkJoin([transloco.load('en'), transloco.load(lang)]));
 
       // The deployment config (docs/plans/configurable-ui-plan.md §4.1): hides
@@ -68,4 +59,15 @@ export const appConfig: ApplicationConfig = {
       return Promise.all([i18nReady, uiConfig.load('ui-config.json')]);
     }),
   ],
-};
+});
+
+export const appConfig = mergeApplicationConfig({
+  providers: [
+    // Every backend call into the study log's `calls` stream, with the
+    // correlation headers for the server log (experiment-logging plan §5.1.1).
+    provideHttpClient(withFetch(), withInterceptors([replayHttpInterceptor, callLogInterceptor])),
+    // Opens «Handlungsoptionen» when new options come up, also while it is
+    // closed and so not rendered (docs/plans/reflection-inline.md D25).
+    provideAppInitializer(() => { inject(ProposalChoiceService); }),
+  ],
+}, presentationConfig(initialLang()));

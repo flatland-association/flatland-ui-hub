@@ -1,13 +1,49 @@
 @if (pending(); as p) {
-  <div class="rp" role="region" [attr.aria-label]="'reflectionPrompt.title' | transloco">
-    <div class="rp-head">
-      <span class="rp-title">{{ 'reflectionPrompt.title' | transloco }}</span>
-      <span class="rp-context">{{ trainName(p.handle) }} → <strong>{{ strategyLabel() }}</strong></span>
-      <button type="button" class="rp-close" (click)="dismiss()" [attr.title]="'rationale.close' | transloco">×</button>
-    </div>
+  <div class="rp" [class.rp--review]="review" role="region" [attr.aria-label]="'reflectionPrompt.title' | transloco">
+    @if (!review || currentQuestion() !== 'hypothesis') {
+      <div class="rp-head">
+        <span class="rp-title">{{ (review && currentQuestion() === 'concerns' ? 'reflectionPrompt.rememberQuestion' : 'reflectionPrompt.title') | transloco }}</span>
+        @if (!review) {
+          <span class="rp-context">{{ trainName(p.handle) }} → <strong>{{ strategyLabel() }}</strong></span>
+          <button type="button" class="rp-close" (click)="dismiss()" [attr.title]="'rationale.close' | transloco">×</button>
+        }
+      </div>
+    }
 
+    @if (review && currentQuestion() !== 'hypothesis') {
+      <div class="rp-progress" aria-live="polite">
+        {{ 'reflectionPrompt.reviewProgress' | transloco: { n: reviewStep() + 1, total: reviewQuestions().length - 1 } }}
+      </div>
+    }
+    @if (review && currentQuestion() === 'concerns') {
+      <div class="rp-q">
+        <div class="rp-chips rp-step-title" tabindex="-1" role="group" [attr.aria-label]="'reflectionPrompt.rememberQuestion' | transloco">
+          <button type="button" class="rp-chip" data-log="reflectionPrompt.rememberYes"
+                  [class.is-selected]="remembersDecision() === 'yes'" [attr.aria-pressed]="remembersDecision() === 'yes'"
+                  (click)="setRemembered('yes')">{{ 'reflectionPrompt.rememberYes' | transloco }}</button>
+          <button type="button" class="rp-chip" data-log="reflectionPrompt.rememberNo"
+                  [class.is-selected]="remembersDecision() === 'no'" [attr.aria-pressed]="remembersDecision() === 'no'"
+                  (click)="setRemembered('no')">{{ 'reflectionPrompt.rememberNo' | transloco }}</button>
+        </div>
+        <div class="rp-chips">
+          <button type="button" class="rp-chip" data-log="reflectionPrompt.concern.notIntended"
+                  [class.is-selected]="concerns().has('notIntended')" [attr.aria-pressed]="concerns().has('notIntended')"
+                  (click)="toggleConcern('notIntended')">{{ 'reflectionPrompt.concern.notIntended' | transloco }}</button>
+        </div>
+      </div>
+    }
+
+    @if (review && concerns().size > 0) {
+      <p class="rp-rule">{{ 'reflectionPrompt.concern.hint' | transloco }}</p>
+      <div class="rp-actions">
+        <button type="button" class="rp-btn rp-btn--yes" data-log="reflectionPrompt.concern.save" (click)="submitConcerns()">
+          {{ 'reflectionPrompt.concern.save' | transloco }}
+        </button>
+      </div>
+    } @else {
+    @if (!review || currentQuestion() === 'factors') {
     <div class="rp-q">
-      <span class="rp-q-label">{{ 'reflectionPrompt.q.factors' | transloco }}</span>
+      <span class="rp-q-label rp-step-title" tabindex="-1">{{ 'reflectionPrompt.q.factors' | transloco }}</span>
       <div class="rp-chips" role="group" [attr.aria-label]="'reflectionPrompt.q.factors' | transloco">
         @for (c of factors; track c.id) {
           <button type="button" class="rp-chip" [class.is-selected]="selectedFactors().has(c.id)" [attr.aria-pressed]="selectedFactors().has(c.id)" (click)="toggleFactor(c.id)">
@@ -16,10 +52,12 @@
         }
       </div>
     </div>
+    }
 
     @for (q of shown(); track q) {
+      @if (!review || currentQuestion() === q) {
       <div class="rp-q">
-        <span class="rp-q-label">{{ 'reflectionPrompt.q.' + q | transloco }}</span>
+        <span class="rp-q-label rp-step-title" tabindex="-1">{{ 'reflectionPrompt.q.' + q | transloco }}</span>
         @switch (q) {
           @case ('gut') {
             <div class="rp-chips" role="group" [attr.aria-label]="'reflectionPrompt.q.gut' | transloco">
@@ -50,20 +88,86 @@
           }
         }
       </div>
+      }
     }
 
+    @if (!review || (remembersDecision() === 'yes' && currentQuestion() === 'hypothesis')) {
+    @if (review) {
+    <details class="rp-result-answers">
+      <summary>{{ 'reflectionPrompt.resultAnswers' | transloco }}</summary>
+      @if (resultFactors()) {
+        <p><strong>{{ 'reflectionPrompt.q.factors' | transloco }}</strong><br />{{ resultFactors() }}</p>
+      }
+      @for (answer of resultAnswers(); track answer.question) {
+        <p><strong>{{ answer.question }}</strong><br />{{ answer.answer }}</p>
+      }
+      @if (!resultFactors() && resultAnswers().length === 0) {
+        <p>{{ 'reflectionPrompt.resultNoAnswers' | transloco }}</p>
+      }
+      <button type="button" class="rp-text-button" data-log="reflectionPrompt.editAnswers"
+              (click)="editFactors()">{{ 'reflectionPrompt.editAnswers' | transloco }}</button>
+    </details>
+    }
     <div class="rp-hypothesis">
-      <span class="rp-q-label">{{ 'rationale.hypothesisLabel' | transloco }}</span>
-      <p>{{ hypothesis() }}</p>
+      <span class="rp-q-label rp-step-title" tabindex="-1">{{ 'rationale.hypothesisLabel' | transloco }}</span>
+      @if (review) {
+        <p>@for (part of reviewHypothesisParts(); track $index) {@if (!$first) {<strong>{{ strategyLabel() }}</strong>}{{ part }}}</p>
+        <p>{{ 'reflectionPrompt.correctQuestion' | transloco }}</p>
+        <div class="rp-actions" role="group" [attr.aria-label]="'reflectionPrompt.correctQuestion' | transloco">
+          <button type="button" class="rp-btn" data-log="reflectionPrompt.correctYes"
+                  [class.is-selected]="hypothesisResponse() === 'yes'" [attr.aria-pressed]="hypothesisResponse() === 'yes'"
+                  (click)="setHypothesisResponse('yes')">{{ 'reflectionPrompt.correctYes' | transloco }}</button>
+          <button type="button" class="rp-btn" data-log="reflectionPrompt.correctNo"
+                  [class.is-selected]="hypothesisResponse() === 'no'" [attr.aria-pressed]="hypothesisResponse() === 'no'"
+                  (click)="setHypothesisResponse('no')">{{ 'reflectionPrompt.correctNo' | transloco }}</button>
+        </div>
+        @if (hypothesisResponse() === 'yes') {
+          <div class="rp-q">
+            <label class="rp-rule-option">
+              <input type="checkbox" data-log="reflectionPrompt.makeRule" [checked]="makeRule()"
+                     [disabled]="!canConfirm()" (change)="toggleRule()" />
+              {{ 'reflectionPrompt.makeRule' | transloco }}
+            </label>
+            <p class="rp-rule">{{ 'reflectionPrompt.ruleOptInHint' | transloco }}</p>
+            @if (!canConfirm()) {
+              <p class="rp-rule">{{ 'reflectionPrompt.reviewReasonRequired' | transloco }}</p>
+              <button type="button" class="rp-text-button" data-log="reflectionPrompt.reviewEditFactors"
+                      (click)="editFactors()">{{ 'reflectionPrompt.reviewEditFactors' | transloco }}</button>
+            }
+          </div>
+        } @else if (hypothesisResponse() === 'no') {
+          <p class="rp-rule">{{ 'reflectionPrompt.rejectedHint' | transloco }}</p>
+        }
+      } @else {
+        <p>{{ hypothesis() }}</p>
+      }
     </div>
+    }
 
-    <div class="rp-actions">
-      <!-- No "Nur diesmal" here (docs/plans/plan-b-small-changes.md, item 7). The
-           ids keep the click log readable: by position, "Nein" would now be the
-           button that used to be "Nur diesmal". -->
-      <button type="button" class="rp-btn rp-btn--yes" data-log="rationale.yes" [disabled]="!canConfirm()" (click)="submit('yes')">{{ 'rationale.yes' | transloco }}</button>
-      <button type="button" class="rp-btn" data-log="rationale.no" (click)="submit('no')">{{ 'rationale.no' | transloco }}</button>
-    </div>
-    <p class="rp-rule">{{ 'reflectionPrompt.ruleHint' | transloco }}</p>
+    @if (review && currentQuestion() === 'hypothesis') {
+      <div class="rp-actions">
+        <button type="button" class="rp-btn rp-btn--yes" data-log="reflectionPrompt.saveReview"
+                [disabled]="!canSaveReview()" (click)="saveReview()">{{ 'reflectionPrompt.saveReview' | transloco }}</button>
+      </div>
+    } @else if (!review) {
+      <div class="rp-actions">
+        <button type="button" class="rp-btn rp-btn--yes" data-log="rationale.yes" [disabled]="!canConfirm()" (click)="submit('yes')">{{ 'rationale.yes' | transloco }}</button>
+        <button type="button" class="rp-btn" data-log="rationale.no" (click)="submit('no')">{{ 'rationale.no' | transloco }}</button>
+      </div>
+      <p class="rp-rule">{{ 'reflectionPrompt.ruleHint' | transloco }}</p>
+    }
+    }
+    @if (review && reviewStep() < reviewQuestions().length - 1 && concerns().size === 0) {
+      <div class="rp-navigation">
+        @if (reviewStep() > 0) {
+          <button type="button" class="rp-btn" data-log="reflectionPrompt.reviewBack"
+                  (click)="moveReview(-1)">{{ 'reflectionPrompt.reviewBack' | transloco }}</button>
+        }
+        <button type="button" class="rp-btn rp-btn--yes"
+                [attr.data-log]="reviewStep() === reviewQuestions().length - 2 ? 'reflectionPrompt.showResult' : 'reflectionPrompt.reviewNext'"
+                [disabled]="remembersDecision() !== 'yes'"
+                (click)="moveReview(1)">{{ (reviewStep() === reviewQuestions().length - 2 ? 'reflectionPrompt.showResult' : 'reflectionPrompt.reviewNext') | transloco }}</button>
+      </div>
+    }
   </div>
 }

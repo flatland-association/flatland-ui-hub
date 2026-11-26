@@ -61,6 +61,16 @@ describe('OperatorModelBridge — open reflections', () => {
     expect(reportedHandles()).toEqual([]);
   });
 
+  it('does not use a decision marked as unintended or not remembered as preference evidence', () => {
+    setUp(true);
+    store.recordProposalChoice(0, 'proceed');
+    TestBed.tick();
+    store.submitDecisionConcerns(['notRemembered', 'notIntended']);
+    TestBed.tick();
+    expect(signals).not.toHaveBeenCalled();
+    expect(learnings).not.toHaveBeenCalled();
+  });
+
   it('reports a closed prompt at once outside a reason tour, as a passive accept', () => {
     setUp(false);
     store.recordProposalChoice(0, 'proceed');

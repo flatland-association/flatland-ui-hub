@@ -118,7 +118,7 @@
   <ng-template #toolbar>
     <app-toolbar [settingsActive]="settingsMode()" [scenarioPolicyActive]="scenarioPolicyMode()" [demoActive]="store.demoActive()" [demoIsLast]="store.demoIsLast()" [demoSurvey]="store.demoSurveyEnabled()" [finishLabel]="experimentRun.finishLabel()" (openSettings)="settingsMode() ? cancelSettings() : openSettings()" (openScenarioPolicy)="scenarioPolicyMode() ? cancelScenarioPolicySettings() : openScenarioPolicySettings()" (resetRequested)="resetWithSettings()" (finishDemoMode)="finishDemoMode()"></app-toolbar>
   </ng-template>
-  @if ((!runtimeLayoutActive() || presetHeaderToolbar()) && !(store.demoActive() && store.demoIntroPending()) && !demoComplete() && !tourOpeningOpen() && !experimentDone() && !replay.mainScreen() && !toolbarUnderGuide()) {
+  @if ((!runtimeLayoutActive() || presetHeaderToolbar()) && !(store.demoActive() && store.demoIntroPending()) && !demoComplete() && !tourOpeningOpen() && !experimentDone() && !decisionLogReview() && !replay.mainScreen() && !toolbarUnderGuide()) {
     <ng-container [ngTemplateOutlet]="toolbar"></ng-container>
   }
 
@@ -139,6 +139,8 @@
       <app-tour-briefing [briefing]="briefing" page="opening" (proceed)="closeTourOpening()" (exit)="exitTourFromOpening()"></app-tour-briefing>
     } @else if (store.demoActive() && store.demoIntroPending()) {
       <app-mode-intro></app-mode-intro>
+    } @else if (decisionLogReview()) {
+      <app-decision-review (continued)="continueAfterDecisionLog()"></app-decision-review>
     } @else if (experimentDone()) {
       <!-- End of a guided condition: the record is saved (docs/plans/experiment-workflow.md §6). -->
       <main class="experiment-done">
@@ -188,7 +190,8 @@
                 [attr.data-runtime-row]="row.id"
               >
                 @for (panel of column.panels; track panel.id) {
-                  @if (isToggleCompositeRuntimePanel(panel)) {
+                  @if (panel.type === 'decision-log' && experimentRun.postScenarioDecisionLog() && !replay.active()) {
+                  } @else if (isToggleCompositeRuntimePanel(panel)) {
                     <app-panel-plugin-host
                       class="runtime-toggle-composite"
                       [panel]="runtimeZonedPanel(column, panel)"

@@ -1,6 +1,7 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { InteractionMode } from './events/event-types';
 import type { TourRule } from './demo/tour-rule';
+import { PERSIST_SESSION_PREFERENCES } from './session-preferences';
 
 /**
  * Workstream B Tier 1 — the Co-Learning learning loop's storage substrate
@@ -168,6 +169,7 @@ export class LearningStore {
   /** All records currently held (confirmed + one-off). 'no' responses produce
    *  no record. One-off records live here for the session but are not persisted. */
   readonly records = signal<LearningRecord[]>([]);
+  private readonly persist = inject(PERSIST_SESSION_PREFERENCES);
 
   /** Count of confirmed ('yes') preferences — the number the recommendations
    *  panel's Co-Learning-effect hint reflects. One-offs don't count. */
@@ -182,18 +184,19 @@ export class LearningStore {
 
   constructor() {
     // Reload persisted (confirmed) preferences within the browser.
-    this.records.set(this._loadPersisted());
+    if (this.persist) this.records.set(this._loadPersisted());
   }
 
   addRecord(record: LearningRecord): void {
     this.records.update((list) => [record, ...list]);
-    if (!record.once && record.response === 'yes') {
+    if (this.persist && !record.once && record.response === 'yes') {
       this._persist();
     }
   }
 
   clear(): void {
     this.records.set([]);
+    if (!this.persist) return;
     try {
       localStorage.removeItem(LearningStore.STORAGE_KEY);
     } catch {

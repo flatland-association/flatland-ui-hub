@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { UiConfigService } from '../../core/config/ui-config.service';
+import { LanguageService } from '../../core/i18n/language.service';
 import { provideTranslocoTesting } from '../../testing/transloco-testing';
 import { DecisionLogPanelComponent, scrollIntoPanel } from './decision-log-panel.component';
 import { SessionStore } from '../../core/session.store';
@@ -127,6 +128,22 @@ describe('DecisionLogPanelComponent — open reflections', () => {
     expect(q(fixture, '.dl-toggle .dl-show-open')).toBeNull();
   });
 
+  it('omits the open-reflection header in the post-scenario review but highlights an unfinished decision after Continue', () => {
+    const fixture = create(true);
+    fixture.componentInstance.review = true;
+    store.recordProposalChoice(0, 'proceed');
+    fixture.detectChanges();
+    expect(q(fixture, '.dl-panel-head')).toBeNull();
+    expect(q(fixture, '.dl-review-card')).toBeTruthy();
+    expect(q(fixture, '.dl-review-card--missing')).toBeNull();
+
+    store.refuseFinishForOpenReflections();
+    TestBed.tick();
+    fixture.detectChanges();
+
+    expect(q(fixture, '.dl-review-card--missing')).toBeTruthy();
+  });
+
   it('offers an open reflection back from its entry, and marks an answered one', () => {
     const fixture = create(true);
     store.recordProposalChoice(0, 'proceed');
@@ -209,6 +226,96 @@ describe('DecisionLogPanelComponent — the reflection', () => {
     const list: HTMLElement = fixture.nativeElement.querySelector('.dl-list');
     expect(list.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(store.playing()).toBeTrue();
+  });
+
+  describe('DecisionLogPanelComponent — post-scenario review', () => {
+    afterEach(() => TestBed.resetTestingModule());
+
+    it('places each reflection and saved comparison inside its own decision card', () => {
+      TestBed.configureTestingModule({
+        imports: [DecisionLogPanelComponent],
+        providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting(), provideTourContextStub(true)],
+      });
+      const store = TestBed.inject(SessionStore);
+      store.session.set({ id: 'sess-1' } as SessionInfo);
+      store.interactionMode.set('co-learning');
+      store.queueReflections.set(true);
+      const fixture = TestBed.createComponent(DecisionLogPanelComponent);
+      fixture.componentInstance.embedded = true;
+      fixture.componentInstance.review = true;
+      store.recordProposalChoice(0, 'proceed');
+      store.keepProposalSnapshot(proposalSnapshot('plan'));
+      store.submitRationale({ rationale: '', response: 'no' });
+      store.recordProposalChoice(1, 'hold');
+      store.keepProposalSnapshot({ ...proposalSnapshot('plan'), handle: 1 });
+      fixture.detectChanges();
+
+      const cards = fixture.nativeElement.querySelectorAll('.dl-review-card') as NodeListOf<HTMLElement>;
+      expect(cards.length).toBe(2);
+      expect(cards[0].querySelector('.dl-review-card__outcome')?.textContent)
+        .toContain(TestBed.inject(LanguageService).t('log.reviewDecisionPlan'));
+      expect(cards[1].querySelector('.dl-reflection-eyebrow')).toBeNull();
+      expect(cards[1].querySelector('.dl-review-card__forecast')).toBeNull();
+      expect(cards[1].querySelector('.dl-review-card__actions')).toBeNull();
+      expect(cards[0].querySelector('.dl-review-card__number')?.textContent).toContain('#1');
+      expect(cards[1].querySelector('.dl-review-card__number')?.textContent).toContain('#2');
+      const summary = fixture.nativeElement.querySelector('.dl-review-summary') as HTMLDetailsElement;
+      expect(summary.open).toBeFalse();
+      expect(summary.querySelector('.dl-summary')).toBeTruthy();
+      expect(cards[1].querySelector('app-reflection-prompt')).toBeTruthy();
+      const alternatives = cards[1].querySelector<HTMLDetailsElement>('.dl-review-card__alternatives')!;
+      expect(alternatives.open).toBeFalse();
+      expect(alternatives.querySelector('app-proposal-compare')).toBeTruthy();
+      expect(cards[0].querySelector('app-reflection-prompt')).toBeNull();
+      expect(cards[0].querySelector('.dl-review-card__title')?.textContent)
+        .toContain(fixture.componentInstance.trainName(0));
+      expect(cards[1].querySelector('.rp-close')).toBeNull();
+      expect(cards[1].querySelector('.rp-progress span')).toBeNull();
+      store.submitRationale({ rationale: '', response: 'no' });
+      fixture.detectChanges();
+      expect(cards[1].querySelector('app-reflection-prompt')).toBeNull();
+      expect(cards[0].querySelector('app-proposal-compare')).toBeTruthy();
+      expect(store.openReflections().length).toBe(0);
+    });
+
+    it('separates the initial option pill from the actually applied plan, AI or human course', () => {
+      TestBed.configureTestingModule({
+        imports: [DecisionLogPanelComponent],
+        providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting(), provideTourContextStub(true)],
+      });
+      const store = TestBed.inject(SessionStore);
+      store.session.set({ id: 'sess-1' } as SessionInfo);
+      store.interactionMode.set('co-learning');
+      const i18n = TestBed.inject(LanguageService);
+      store.recordProposalChoice(0, 'proceed');
+      store.keepProposalSnapshot({ ...proposalSnapshot('plan'), option: 'proceed' });
+      store.recordProposalChoice(0, 'accept');
+      store.keepProposalSnapshot({ ...proposalSnapshot('ai'), option: 'hold' });
+      store.recordProposalChoice(0, 'reroute');
+      store.keepProposalSnapshot({ ...proposalSnapshot('human'), option: 'reroute' });
+      store.recordProposalChoice(0, 'proceed');
+      const fixture = TestBed.createComponent(DecisionLogPanelComponent);
+      fixture.componentInstance.embedded = true;
+      fixture.componentInstance.review = true;
+      fixture.detectChanges();
+      const cards = fixture.nativeElement.querySelectorAll('.dl-review-card') as NodeListOf<HTMLElement>;
+      expect(cards[0].querySelector('.dl-option-pill')?.textContent).toBe(i18n.t('proposals.option.proceed'));
+      expect(cards[0].querySelectorAll('.dl-review-card__number').length).toBe(1);
+      expect(cards[0].querySelector('.dl-review-card__outcome')?.textContent).toContain(i18n.t('log.reviewDecisionPlan'));
+      expect(cards[1].querySelector('.dl-option-pill')?.textContent).toBe(i18n.t('proposals.option.hold'));
+      expect(cards[1].querySelector('.dl-review-card__outcome strong')?.textContent)
+        .toContain(`(${i18n.t('proposals.aiSub')}).`);
+      expect(cards[2].querySelector('.dl-review-card__outcome')?.textContent)
+        .toContain(i18n.t('log.reviewDecisionHuman', { option: i18n.t('proposals.option.reroute') }));
+      expect(cards[3].querySelector('.dl-option-pill')).toBeNull();
+      expect(cards[3].querySelector('.dl-review-card__outcome')?.textContent).toContain(fixture.componentInstance.actionLabel('proceed'));
+      expect(cards[0].querySelector('.dl-review-card__choice app-proposal-compare')).toBeTruthy();
+      const steps = cards[0].querySelectorAll('.dl-review-card__sequence > .dl-review-step');
+      expect(steps.length).toBe(2);
+      expect(steps[0].classList).toContain('dl-review-card__initial');
+      expect(steps[1].querySelector('.dl-review-step__label')?.textContent).toContain(i18n.t('log.reviewStepThen'));
+      expect(cards[3].querySelectorAll('.dl-review-card__sequence > .dl-review-step').length).toBe(1);
+    });
   });
 
   it('shows one at a time: a second decision only raises the open count', () => {

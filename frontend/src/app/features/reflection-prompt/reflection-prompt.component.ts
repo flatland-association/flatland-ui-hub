@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { Component, CUSTOM_ELEMENTS_SCHEMA, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, Injector, Input, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ReflectionDraft, SessionStore } from '../../core/session.store';
+import { DecisionConcern } from '../../core/decision-log';
 import { LanguageService } from '../../core/i18n/language.service';
 import { TrainIdentityService } from '../../core/train-identity.service';
 import { buildPreferenceHypothesis } from '../../core/learning-store.service';
@@ -14,6 +15,10 @@ interface Chip {
   id: string;
   labelKey: string;
 }
+
+type ReviewQuestion = 'concerns' | 'factors' | ReflectionQuestionId | 'hypothesis';
+
+const STRATEGY_SLOT = '\uFFFC';
 
 /** The factors are the reason chips of `rationale-capture`, same ids: the
  *  preference model reads the value axis from these ids. */
@@ -56,7 +61,8 @@ const MISSING: Chip[] = [
  * which participants overlooked; `reflectionQuestionLimit` is the Co-Learning
  * reflection panel's, not this prompt's. Every question is optional. The "most important insight for next
  * time" is asked at the end of the shift instead — right after a decision there
- * rarely is one yet.
+ * rarely is one yet. The tutorial's post-scenario review asks the same questions
+ * one at a time, with explicit navigation and a per-decision draft.
  */
 @Component({
   selector: 'app-reflection-prompt',
@@ -67,10 +73,13 @@ const MISSING: Chip[] = [
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class ReflectionPromptComponent {
+  @Input() review = false;
   readonly store = inject(SessionStore);
   private readonly uiConfig = inject(UiConfigService);
   private readonly i18n = inject(LanguageService);
   private readonly identity = inject(TrainIdentityService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly t = (key: string, params?: Record<string, string>, fallback?: string) =>
     this.i18n.t(key, params, fallback);
 
@@ -89,6 +98,13 @@ export class ReflectionPromptComponent {
   readonly gut = signal<string | null>(null);
   readonly missing = signal<Set<string>>(new Set());
   readonly tradeoff = signal('');
+  readonly concerns = signal<Set<DecisionConcern>>(new Set());
+  readonly hypothesisResponse = signal<'yes' | 'no' | null>(null);
+  readonly remembersDecision = signal<'yes' | 'no' | null>(null);
+  readonly makeRule = signal(false);
+  readonly reviewStep = signal(0);
+  readonly reviewQuestions = computed<ReviewQuestion[]>(() => ['concerns', 'factors', ...this.shown(), 'hypothesis']);
+  readonly currentQuestion = computed(() => this.reviewQuestions()[this.reviewStep()]);
 
   /** The answers as typed so far, sent or not. */
   private readonly draft = computed<ReflectionDraft>(() => ({
@@ -96,17 +112,54 @@ export class ReflectionPromptComponent {
     gut: this.gut(),
     missing: [...this.missing()],
     tradeoff: this.tradeoff(),
+    decisionConcerns: [...this.concerns()],
+    hypothesisResponse: this.hypothesisResponse(),
+    remembersDecision: this.remembersDecision(),
+    makeRule: this.makeRule(),
+    reviewStep: this.reviewStep(),
   }));
 
-  /** What was decided, in words (`SessionStore.rationaleLabel`). */
+  /** In review, reflect on the initial option when one was previewed. */
   private readonly label = computed(() => {
     const p = this.pending();
-    return p ? this.store.rationaleLabel(p) : '';
+    if (!p) return '';
+    if (this.review) {
+      const entry = this.store.decisionLog().find((e) => e.seq === p.decisionSeq);
+      if (entry) {
+        const label = this.store.reviewInitialOptionLabel(entry) ?? this.store.reviewDecisionLabel(entry);
+        if (label) return label;
+      }
+    }
+    return this.store.rationaleLabel(p);
   });
 
   readonly hypothesis = computed(() => {
     const p = this.pending();
     return p ? buildPreferenceHypothesis(p.context, this.label(), this.t) : '';
+  });
+  readonly reviewHypothesisParts = computed(() => {
+    const p = this.pending();
+    return p ? buildPreferenceHypothesis(p.context, STRATEGY_SLOT, this.t).split(STRATEGY_SLOT) : [];
+  });
+  readonly resultFactors = computed(() => FACTORS
+    .filter((c) => this.selectedFactors().has(c.id))
+    .map((c) => this.i18n.t(c.labelKey)).join(', '));
+  readonly resultAnswers = computed(() => {
+    const answers: { question: string; answer: string }[] = [];
+    for (const q of this.shown()) {
+      let answer = '';
+      if (q === 'gut') {
+        const chip = GUT.find((c) => c.id === this.gut());
+        if (chip) answer = this.i18n.t(chip.labelKey);
+      } else if (q === 'missing') {
+        answer = MISSING.filter((c) => this.missing().has(c.id))
+          .map((c) => this.i18n.t(c.labelKey)).join(', ');
+      } else if (q === 'tradeoff') {
+        answer = this.tradeoff().trim();
+      }
+      if (answer) answers.push({ question: this.i18n.t('reflectionPrompt.q.' + q), answer });
+    }
+    return answers;
   });
 
   constructor() {
@@ -137,6 +190,45 @@ export class ReflectionPromptComponent {
     return this.label();
   }
 
+  moveReview(delta: number): void {
+    const next = this.reviewStep() + delta;
+    if (next < 0 || next >= this.reviewQuestions().length ||
+      (delta > 0 && (this.concerns().size > 0 || this.remembersDecision() !== 'yes'))) return;
+    this.showReviewQuestion(next);
+  }
+
+  setRemembered(response: 'yes' | 'no'): void {
+    this.remembersDecision.set(response);
+    this.concerns.update((current) => {
+      const next = new Set(current);
+      if (response === 'no') next.add('notRemembered');
+      else next.delete('notRemembered');
+      return next;
+    });
+    if (response === 'no') {
+      this.hypothesisResponse.set(null);
+      this.makeRule.set(false);
+    }
+  }
+
+  setHypothesisResponse(response: 'yes' | 'no'): void {
+    this.hypothesisResponse.set(response);
+    if (response === 'no') this.makeRule.set(false);
+  }
+
+  toggleRule(): void {
+    if (this.hypothesisResponse() === 'yes' && this.canConfirm()) this.makeRule.update((value) => !value);
+  }
+
+  editFactors(): void {
+    this.showReviewQuestion(this.reviewQuestions().indexOf('factors'));
+  }
+
+  private showReviewQuestion(index: number): void {
+    this.reviewStep.set(index);
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('.rp-step-title')?.focus(), { injector: this.injector });
+  }
+
   toggleFactor(id: string): void {
     this.selectedFactors.update((set) => toggled(set, id));
   }
@@ -149,14 +241,43 @@ export class ReflectionPromptComponent {
     this.gut.set(this.gut() === id ? null : id);
   }
 
+  toggleConcern(id: DecisionConcern): void {
+    this.concerns.update((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  submitConcerns(): void {
+    const [first, ...rest] = this.concerns();
+    if (!first || !this.pending()) return;
+    this.store.submitDecisionConcerns([first, ...rest]);
+    this.reset();
+  }
+
   /** A reason is what makes a hypothesis worth confirming; rejecting one needs none. */
   canConfirm(): boolean {
     return this.selectedFactors().size > 0;
   }
 
-  submit(response: 'yes' | 'no'): void {
+  canSaveReview(): boolean {
+    const response = this.hypothesisResponse();
+    return this.remembersDecision() === 'yes' && this.concerns().size === 0 &&
+      (response === 'no' || (response === 'yes' && (!this.makeRule() || this.canConfirm())));
+  }
+
+  saveReview(): void {
+    const response = this.hypothesisResponse();
+    if (!response || !this.canSaveReview()) return;
+    this.submit(response === 'yes' && !this.makeRule() ? 'once' : response);
+  }
+
+  submit(response: 'yes' | 'once' | 'no'): void {
     if (!this.pending()) return;
-    if (response !== 'no' && !this.canConfirm()) return;
+    if (response === 'yes' && !this.canConfirm()) return;
+    if (this.review && (this.remembersDecision() !== 'yes' || this.concerns().size > 0)) return;
     const ids = [...this.selectedFactors()];
     this.store.submitRationale({
       rationale: FACTORS.filter((c) => ids.includes(c.id))
@@ -165,6 +286,7 @@ export class ReflectionPromptComponent {
       valueAxis: valueAxisFromRationaleIds(ids),
       response,
       reflection: this.answers(),
+      ...(this.review ? { strategyLabel: this.label() } : {}),
     });
     this.reset();
   }
@@ -186,6 +308,12 @@ export class ReflectionPromptComponent {
     this.gut.set(draft?.gut ?? null);
     this.missing.set(new Set(draft?.missing ?? []));
     this.tradeoff.set(draft?.tradeoff ?? '');
+    this.concerns.set(new Set(draft?.decisionConcerns ?? []));
+    this.hypothesisResponse.set(draft?.hypothesisResponse ?? null);
+    this.remembersDecision.set(draft?.remembersDecision ?? null);
+    this.makeRule.set(draft?.makeRule ?? false);
+    this.reviewStep.set(this.remembersDecision() === 'yes'
+      ? Math.max(0, Math.min(this.reviewQuestions().length - 1, draft?.reviewStep ?? 0)) : 0);
   }
 }
 

@@ -1,12 +1,16 @@
 @if (embedded) {
   <div class="dl-panel dl-panel--embedded">
-    <!-- The shell already shows the title, so the head is the open/close toggle. -->
-    <div class="dl-panel-head dl-panel-head--embedded">
-      <ng-container [ngTemplateOutlet]="dlToggle" [ngTemplateOutletContext]="{ withCount: true }"></ng-container>
-      <ng-container [ngTemplateOutlet]="dlOpen"></ng-container>
-    </div>
+    @if (!review) {
+      <!-- The shell already shows the title, so this head is for the in-scenario log. -->
+      <div class="dl-panel-head dl-panel-head--embedded">
+        <ng-container [ngTemplateOutlet]="dlToggle" [ngTemplateOutletContext]="{ withCount: true }"></ng-container>
+        <ng-container [ngTemplateOutlet]="dlOpen"></ng-container>
+      </div>
+    }
     <ng-container [ngTemplateOutlet]="dlContent"></ng-container>
-    <ng-container [ngTemplateOutlet]="dlReflection"></ng-container>
+    @if (!review) {
+      <ng-container [ngTemplateOutlet]="dlReflection"></ng-container>
+    }
   </div>
 } @else {
   <sbb-expansion-panel class="lyne-feature-panel dl-panel-lyne-panel dl-panel" color="white" size="s" expanded>
@@ -55,27 +59,10 @@
 </ng-template>
 
 <ng-template #dlContent>
-  @if (!collapsed()) {
-    <!-- Summary readout: override rate + mean decision time directly readable. -->
-    <div class="dl-summary">
-      <span class="dl-sum-cell">
-        <span class="dl-sum-num">{{ humanCount() }}</span><span class="dl-sum-lbl">{{ 'log.human' | transloco }}</span>
-      </span>
-      <span class="dl-sum-cell">
-        <span class="dl-sum-num">{{ aiCount() }}</span><span class="dl-sum-lbl">{{ 'log.ai' | transloco }}</span>
-      </span>
-      <span class="dl-sum-cell">
-        <span class="dl-sum-num">{{ systemCount() }}</span><span class="dl-sum-lbl">{{ 'log.system' | transloco }}</span>
-      </span>
-      <span class="dl-sum-cell">
-        <span class="dl-sum-num">{{ overrideRate() === null ? '—' : overrideRate() + '%' }}</span>
-        <span class="dl-sum-lbl">{{ 'log.overridden' | transloco }}</span>
-      </span>
-      <span class="dl-sum-cell">
-        <span class="dl-sum-num">{{ meanDecisionMs() === null ? '—' : formatMs(meanDecisionMs()) }}</span>
-        <span class="dl-sum-lbl">{{ 'log.meanDecision' | transloco }}</span>
-      </span>
-    </div>
+  @if (review || !collapsed()) {
+    @if (!review) {
+      <ng-container [ngTemplateOutlet]="dlSummary"></ng-container>
+    }
 
     @if (store.interactionMode() === 'director' && humanCount() > 0) {
       <div class="dl-director-note">
@@ -86,8 +73,56 @@
     @if (entries().length === 0) {
       <p class="dl-empty">{{ 'log.empty' | transloco }}</p>
     } @else {
-      <ul class="dl-list">
-        @for (e of entries(); track e.seq) {
+      <ul class="dl-list" [class.dl-list--review]="review">
+        @for (e of (review ? reviewEntries() : entries()); track e.seq) {
+          @if (review) {
+            <li class="dl-review-card" [class.dl-review-card--active]="viewedSeq() === e.seq || (reflectionShown() && store.pendingRationale()?.decisionSeq === e.seq)"
+                [class.dl-review-card--missing]="highlightOpen() && isOpen(e)">
+              <div class="dl-review-card__header">
+                <div class="dl-review-card__decision">
+                  <span class="dl-review-card__number">#{{ e.seq }} · {{ 'toolbar.step' | transloco: { n: e.simStep } }}</span>
+                  <strong class="dl-review-card__title">{{ 'log.reviewTrain' | transloco: { train: trainName(e.handle) } }}</strong>
+                </div>
+              </div>
+              @let initialOption = store.reviewInitialOptionLabel(e);
+              <ol class="dl-review-card__sequence" [class.dl-review-card__sequence--single]="!initialOption"
+                  [attr.aria-label]="'log.reviewSequenceLabel' | transloco">
+                @if (initialOption) {
+                  <li class="dl-review-step dl-review-card__initial">
+                    <span class="dl-review-step__marker" aria-hidden="true">1</span>
+                    <div class="dl-review-step__body">
+                      <span class="dl-review-step__label">{{ 'log.reviewStepFirst' | transloco }}</span>
+                      <span class="dl-option-pill">{{ initialOption }}</span>
+                    </div>
+                  </li>
+                }
+                <li class="dl-review-step dl-review-step--final dl-review-card__choice">
+                  <span class="dl-review-step__marker" aria-hidden="true">{{ initialOption ? 2 : 1 }}</span>
+                  <div class="dl-review-step__body">
+                    @if (initialOption) {
+                      <span class="dl-review-step__label">{{ 'log.reviewStepThen' | transloco }}</span>
+                    }
+                    <p class="dl-review-card__outcome">
+                      {{ (e.accountableOwner === 'human' ? 'log.reviewDecisionPrefix' : 'log.reviewRecordedAction') | transloco }}
+                      <strong>{{ reviewOutcome(e) }}</strong>
+                    </p>
+                    @if (decidedFor(e); as decided) {
+                      <details class="dl-review-card__alternatives">
+                        <summary>{{ 'log.showAlternatives' | transloco }}</summary>
+                        <section class="dl-decided" [attr.aria-label]="'log.decidedAt' | transloco: { n: e.simStep }">
+                          <span class="dl-decided-label">{{ 'log.decidedAt' | transloco: { n: e.simStep } }}</span>
+                          <app-proposal-compare [embedded]="true" [decided]="decided" />
+                        </section>
+                      </details>
+                    }
+                  </div>
+                </li>
+              </ol>
+              @if (viewedSeq() === e.seq || (reflectionShown() && store.pendingRationale()?.decisionSeq === e.seq)) {
+                <ng-container [ngTemplateOutlet]="dlReflection"></ng-container>
+              }
+            </li>
+          } @else {
           <li class="dl-entry" [class.dl-system]="e.accountableOwner === 'system'" [class.dl-entry--missing]="highlightOpen() && isOpen(e)">
             <span class="dl-seq">#{{ e.seq }}</span>
             <span class="dl-dot" [style.background]="agentColor(e.handle)"></span>
@@ -119,8 +154,16 @@
               <span class="dl-reflected" [attr.title]="'log.reflectionDone' | transloco" [attr.aria-label]="'log.reflectionDone' | transloco">✓</span>
             }
           </li>
+          }
         }
       </ul>
+    }
+
+    @if (review) {
+      <details class="dl-review-summary">
+        <summary>{{ 'log.showSummary' | transloco }}</summary>
+        <ng-container [ngTemplateOutlet]="dlSummary"></ng-container>
+      </details>
     }
 
     @if (!uiConfig.isHidden('widget.decision-log.actions')) {
@@ -134,6 +177,28 @@
       </div>
     }
   }
+</ng-template>
+
+<ng-template #dlSummary>
+  <div class="dl-summary">
+    <span class="dl-sum-cell">
+      <span class="dl-sum-num">{{ humanCount() }}</span><span class="dl-sum-lbl">{{ 'log.human' | transloco }}</span>
+    </span>
+    <span class="dl-sum-cell">
+      <span class="dl-sum-num">{{ aiCount() }}</span><span class="dl-sum-lbl">{{ 'log.ai' | transloco }}</span>
+    </span>
+    <span class="dl-sum-cell">
+      <span class="dl-sum-num">{{ systemCount() }}</span><span class="dl-sum-lbl">{{ 'log.system' | transloco }}</span>
+    </span>
+    <span class="dl-sum-cell">
+      <span class="dl-sum-num">{{ overrideRate() === null ? '—' : overrideRate() + '%' }}</span>
+      <span class="dl-sum-lbl">{{ 'log.overridden' | transloco }}</span>
+    </span>
+    <span class="dl-sum-cell">
+      <span class="dl-sum-num">{{ meanDecisionMs() === null ? '—' : formatMs(meanDecisionMs()) }}</span>
+      <span class="dl-sum-lbl">{{ 'log.meanDecision' | transloco }}</span>
+    </span>
+  </div>
 </ng-template>
 
 <!-- The shown reflection, below the entries and also while they are hidden:
@@ -151,19 +216,25 @@
     </section>
   } @else if (reflectionShown()) {
     <section class="dl-reflection">
-      <span class="dl-reflection-eyebrow">
-        <span class="dl-reflection-mark" aria-hidden="true"></span>
-        {{ 'tourUi.reason.eyebrow' | transloco }}
-      </span>
-      @if (decidedOptions(); as decided) {
-        <!-- The decision as it was taken, for reference only: no options to
-             pick, nothing to take (reflection-inline.md §4.8, D26, D27). -->
-        <section class="dl-decided" [attr.aria-label]="'log.decidedAt' | transloco: { n: decidedStep() }">
-          <span class="dl-decided-label">{{ 'log.decidedAt' | transloco: { n: decidedStep() } }}</span>
-          <app-proposal-compare [embedded]="true" [decided]="decided" />
-        </section>
+      @if (!review) {
+        <span class="dl-reflection-eyebrow">
+          <span class="dl-reflection-mark" aria-hidden="true"></span>
+          {{ 'tourUi.reason.eyebrow' | transloco }}
+        </span>
       }
-      <app-reflection-prompt />
+      @if (decidedOptions(); as decided) {
+        @if (!review) {
+          <ng-container [ngTemplateOutlet]="dlDecided" [ngTemplateOutletContext]="{ decided: decided }"></ng-container>
+        }
+      }
+      <app-reflection-prompt [review]="review" />
     </section>
   }
+</ng-template>
+
+<ng-template #dlDecided let-decided="decided">
+  <section class="dl-decided" [attr.aria-label]="'log.decidedAt' | transloco: { n: decidedStep() }">
+    <span class="dl-decided-label">{{ 'log.decidedAt' | transloco: { n: decidedStep() } }}</span>
+    <app-proposal-compare [embedded]="true" [decided]="decided" />
+  </section>
 </ng-template>

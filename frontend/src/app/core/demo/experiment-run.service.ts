@@ -77,6 +77,9 @@ export class ExperimentRunService {
   private resumedAt: number[] = [];
 
   readonly active = computed(() => this.condition() !== null);
+  readonly postScenarioDecisionLog = computed(
+    () => this.condition()?.id === 'plan-b-p01' && this.currentLeg()?.id === 'tutorial',
+  );
   readonly legs = computed<ExperimentLeg[]>(() => this.condition()?.legs ?? []);
   readonly legCount = computed(() => this.legs().length);
   readonly legIndex = computed(() => this.store.demoStepIndex());

@@ -311,6 +311,55 @@ describe('AppComponent', () => {
       store.startDemo(CONDITION.legs!.map(() => CONDITION.mode), false);
     });
 
+    describe('post-scenario decision log for the Plan B tutorial', () => {
+      beforeEach(() => {
+        const tutorial = { ...CONDITION, id: 'plan-b-p01', legs: [leg('tutorial'), leg('scenario-b')] };
+        app.activeExperiment.set(tutorial);
+        app.experimentRun.start(tutorial, false);
+        store.startDemo(tutorial.legs.map(() => tutorial.mode), false);
+        store.session.set({ id: 's1', width: 1, height: 1, num_agents: 0 } as any);
+        store.dismissDemoIntro();
+        app.tourContext.set(briefingById('plan-b'));
+        store.interactionMode.set('co-learning');
+        store.queueReflections.set(true);
+      });
+
+      it('pauses at a manual finish and waits for reflections before advancing', () => {
+        store.recordProposalChoice(0, 'proceed');
+        store.playing.set(true);
+        const pause = spyOn(store, 'pause').and.callFake(() => store.playing.set(false));
+        const finish = spyOn(app.experimentRun, 'finishLeg');
+        spyOn(app, 'nextLegOrReview');
+
+        app.advanceExperiment('clicked');
+        expect(pause).toHaveBeenCalled();
+        expect(app.decisionLogReview()).toBe('clicked');
+        expect(finish).not.toHaveBeenCalled();
+        app.continueAfterDecisionLog();
+        expect(store.reflectionsMissing()).toBe(1);
+        expect(finish).not.toHaveBeenCalled();
+
+        store.submitRationale({ rationale: 'test', response: 'no' });
+        app.continueAfterDecisionLog();
+        expect(app.decisionLogReview()).toBeNull();
+        expect(finish).toHaveBeenCalledOnceWith('clicked');
+      });
+
+      it('opens the review when the episode ends even if a reflection is pending', () => {
+        store.recordProposalChoice(0, 'proceed');
+        store.state.set({ episode_done: true } as SessionState);
+        fixture.detectChanges();
+        expect(app.decisionLogReview()).toBe('episodeEnd');
+        expect(app.experimentRun.phase()).toBe('running');
+      });
+
+      it('does not defer the log on the next scenario', () => {
+        expect(app.experimentRun.postScenarioDecisionLog()).toBeTrue();
+        store.advanceDemo();
+        expect(app.experimentRun.postScenarioDecisionLog()).toBeFalse();
+      });
+    });
+
     it('pins the condition policy at a leg start and enables it on the session', () => {
       store.setActivePolicy('shortest_path' as any);
       app.startConditionLeg();
