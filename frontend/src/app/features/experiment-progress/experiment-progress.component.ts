@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, input, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { ExperimentRunService } from '../../core/demo/experiment-run.service';
 import { TourContextService } from '../../core/demo/tour-context.service';
@@ -43,6 +43,9 @@ export class ExperimentProgressComponent {
   private readonly guide = inject(TourGuideService);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly replay = inject(ReplayService);
+
+  /** The run's controls are projected in place of the count of legs left. */
+  readonly controls = input(false);
 
   /** The run's phase, legs and leg on screen: live, or the replay's. */
   private readonly phase = computed(() => (this.replay.active() ? this.replay.experimentPhase() ?? 'running' : this.run.phase()));

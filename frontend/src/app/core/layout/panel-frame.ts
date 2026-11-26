@@ -23,4 +23,18 @@ export class PanelFrameService {
   setExpanded(type: string, open: boolean): void {
     this._request.update((r) => ({ type, open, n: (r?.n ?? 0) + 1 }));
   }
+
+  /** Counts a panel shows in its frame's title, e.g. «Betroffene Züge (2)». */
+  private readonly _counts = signal<Readonly<Record<string, number>>>({});
+  readonly counts = this._counts.asReadonly();
+
+  setCount(type: string, count: number | null): void {
+    this._counts.update((counts) => {
+      if (count === null) {
+        const { [type]: _removed, ...rest } = counts;
+        return rest;
+      }
+      return counts[type] === count ? counts : { ...counts, [type]: count };
+    });
+  }
 }

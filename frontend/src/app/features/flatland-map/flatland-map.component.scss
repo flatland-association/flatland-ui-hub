@@ -1418,11 +1418,7 @@
   fill: var(--app-positive);
 }
 
-/* Option strip at the selected train (interview tour). Anchored above and to the
-   right of the train, so the train itself stays visible and clickable. */
-/* The conflict's name, over the SVG. Sits below the train-options strip in the
-   stack (z-index 11) because that one is interactive and this one is not. Offset
-   above and left of the ring so it does not cover the track it names. */
+/* The conflict's name, offset so it does not cover the track it names. */
 .map-contention-label {
   position: absolute;
   z-index: 9;
@@ -1457,57 +1453,6 @@
   font-size: 10px;
   line-height: 1.2;
   color: var(--app-text-muted);
-}
-
-.map-train-options {
-  position: absolute;
-  z-index: 11;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  max-width: 260px;
-  padding: 5px 6px;
-  transform: translate(14px, calc(-100% - 14px));
-  background: var(--app-surface);
-  border: 1px solid var(--app-colearning-accent);
-  border-radius: 6px;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--sbb-color-black) 18%, transparent);
-  pointer-events: auto;
-}
-
-.map-train-options__name {
-  width: 100%;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--app-text);
-}
-
-.map-train-options__btn {
-  padding: 2px 8px;
-  font: inherit;
-  font-size: 11px;
-  color: var(--app-text);
-  background: var(--app-surface);
-  border: 1px solid var(--app-border);
-  border-radius: 999px;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    border-color: var(--app-whatif-human);
-  }
-
-  &.is-chosen {
-    color: var(--app-whatif-human);
-    background: color-mix(in srgb, var(--app-whatif-human) 12%, transparent);
-    border-color: var(--app-whatif-human);
-    font-weight: 600;
-  }
-
-  &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
 }
 
 /* Tour only (mapTrainLabels): the invisible, larger click target around a train. */
@@ -1640,30 +1585,6 @@
     border-color: var(--app-kind-prediction);
     font-weight: 600;
   }
-}
-
-/* The train's option strip closes like the station pop-up, from its top right
-   corner (docs/plans/plan-b-small-changes.md, item 6). */
-.map-train-options {
-  padding-right: 22px;
-}
-
-.map-train-options__close {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  padding: 0 4px;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1;
-  color: var(--app-text-muted);
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-.map-train-options__close:hover {
-  color: var(--app-text);
 }
 
 .map-route-popover__close {

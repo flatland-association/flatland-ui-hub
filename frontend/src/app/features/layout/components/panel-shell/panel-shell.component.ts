@@ -1,5 +1,6 @@
 import '@sbb-esta/lyne-elements/expansion-panel.js';
 
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
@@ -26,7 +27,7 @@ import { UiConfigService } from '../../../../core/config/ui-config.service';
 @Component({
   selector: 'app-panel-shell',
   standalone: true,
-  imports: [PanelPluginHostComponent, TranslocoPipe],
+  imports: [PanelPluginHostComponent, TranslocoPipe, NgTemplateOutlet],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   templateUrl: './panel-shell.component.html',
   styleUrl: './panel-shell.component.scss',
@@ -45,8 +46,27 @@ export class PanelShellComponent implements OnChanges {
     return !!this.panel && this.uiConfig.isHidden(`widget.${this.panel.type}.title`);
   }
 
+  private canCollapse(): boolean {
+    return !this.isCanvasPanel && !this.headerHidden() && this.panel?.collapsible !== false;
+  }
+
   colearningModule(): string | null {
     return this.tour.moduleFor(this.panel?.type);
+  }
+
+  private readonly frames = inject(PanelFrameService);
+
+  /** The title, with the count the panel reports, e.g. «Betroffene Züge (0)». */
+  headerTitle(): string {
+    const title = this.i18n.panelTitle(this.panel);
+    const count = this.frames.counts()[this.panel.type];
+    return count === undefined ? title : `${title} (${count})`;
+  }
+
+  /** The impact panel watches for affected trains and opens its frame when
+   *  one is, so it stays mounted while its frame is closed. */
+  keepsContentMounted(): boolean {
+    return this.panel?.type === 'impact';
   }
 
   /** Tooltip on a Co-Learning panel's title, naming the module the violet edge
@@ -73,10 +93,9 @@ export class PanelShellComponent implements OnChanges {
       untracked(() => {
         const on = !!focusType && focusType === this.panel?.type;
         if (on && !this.wasGuideFocus) {
-          if (!this.isCanvasPanel) {
-            this.expanded.set(true);
-            this.panel.collapsed = false;
-          }
+          // A panel that counts its entries stays closed while it has none.
+          const empty = this.frames.counts()[this.panel?.type] === 0;
+          if (!empty) this.setExpanded(true);
           queueMicrotask(() => this.revealVertically());
         }
         this.wasGuideFocus = on;
@@ -91,7 +110,7 @@ export class PanelShellComponent implements OnChanges {
       const request = frames.request();
       untracked(() => {
         if (!request || request.n <= since) return;
-        if (this.panel && request.type === this.panel.type) this.setExpanded(request.open);
+        if (request.type === this.panel?.type) this.setExpanded(request.open);
       });
     });
   }
@@ -131,9 +150,14 @@ export class PanelShellComponent implements OnChanges {
       return;
     }
 
+    if (!this.canCollapse()) {
+      this.expanded.set(true);
+      this.panel.collapsed = false;
+    }
+
     if (this.currentPanelId !== this.panel.id) {
       this.currentPanelId = this.panel.id;
-      this.expanded.set(this.isCanvasPanel || !this.panel.collapsed);
+      this.expanded.set(!this.canCollapse() || !this.panel.collapsed);
       this.unregisterUiState?.();
       this.unregisterUiState = this.uiState.register(`panel.${this.panel.id}.expanded`, this.expanded, this.destroyRef);
     }
@@ -156,7 +180,20 @@ export class PanelShellComponent implements OnChanges {
 
   @HostBinding('class.layout-panel-shell-host--accordion')
   get isAccordionPanel(): boolean {
-    return !this.isCanvasPanel;
+    return !this.isCanvasPanel && !this.isBoxPanel;
+  }
+
+  @HostBinding('class.layout-panel-shell-host--box')
+  get isBoxPanel(): boolean {
+    return !this.isCanvasPanel && this.panel?.collapsible === false;
+  }
+
+  @HostBinding('style.height.px')
+  get boxHeight(): number | null {
+    const height = this.panel?.height;
+    return this.isBoxPanel && typeof height === 'number' && Number.isFinite(height) && height > 0
+      ? height
+      : null;
   }
 
   get expandedAttribute(): '' | null {
@@ -164,27 +201,18 @@ export class PanelShellComponent implements OnChanges {
   }
 
   isExpanded(): boolean {
-    return this.expanded();
+    return !this.canCollapse() || this.expanded();
   }
 
   /** Open or close this frame on request (`PanelFrameService`). A canvas
-   *  panel stays open, and a frame without a header is never closed: nothing
-   *  would be left to open it with. */
+   *  panel, static box or frame without a header stays open. */
   setExpanded(open: boolean): void {
-    if (this.isCanvasPanel || (!open && this.headerHidden())) return;
+    if (!this.canCollapse()) return;
     this.expanded.set(open);
     this.panel.collapsed = !open;
   }
 
   toggleExpanded(): void {
-    if (this.isCanvasPanel) {
-      this.expanded.set(true);
-      this.panel.collapsed = false;
-      return;
-    }
-
-    const next = !this.expanded();
-    this.expanded.set(next);
-    this.panel.collapsed = !next;
+    this.setExpanded(!this.expanded());
   }
 }

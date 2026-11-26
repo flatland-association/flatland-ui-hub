@@ -37,7 +37,11 @@
   </ol>
   <!-- Without the Schichtbilanz (#174) the count names no goal: with a
        questionnaire after each scenario, "bis zum Fragebogen" would mislead. -->
-  @if (legsLeft(); as left) {
+  <!-- The run's controls, when the app places them here; the stepper already
+       shows how many scenarios are left. -->
+  @if (controls()) {
+    <div class="xp__controls"><ng-content></ng-content></div>
+  } @else if (legsLeft(); as left) {
     <span class="xp__left" role="status">
       @if (hasShiftSummary()) {
         {{ (left === 1 ? 'experimentRun.progress.leftOne' : 'experimentRun.progress.leftMany') | transloco: { n: left } }}

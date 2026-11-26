@@ -56,6 +56,7 @@
     }
   },
   "footer": {
+    "sessionStatus": "État de la session",
     "mode": "mode",
     "guidedDemo": "Démo guidée",
     "step": "Pas :",
@@ -619,7 +620,7 @@
     "trainDetail": "Détail du train",
     "agentInspector": "Détail du train",
     "decisionLog": "Journal des décisions et réflexion",
-    "riskAndImpact": "Situation : risque et impact",
+    "riskAndImpact": "Trains concernés",
     "planAiHuman": "Options d'action",
     "riskUncertainty": "Risque et incertitude",
     "aiActivity": "Activité de l’IA",
@@ -772,7 +773,9 @@
     "status": {
       "arrived": "arrivé",
       "depIn": "départ dans {{n}} pas",
-      "ready": "prêt"
+      "ready": "prêt",
+      "heldByYou": "Ton ordre d’arrêt est actif",
+      "reroutedByYou": "Ton réacheminement est actif"
     }
   },
   "layers": {
@@ -832,6 +835,7 @@
   "toolbar": {
     "pause": "Pause",
     "play": "Lecture",
+    "resume": "Reprendre",
     "speed": "Vitesse de simulation",
     "speedLevel": {
       "1": "Très lent",
@@ -938,6 +942,9 @@
     "previewLabel": "Aperçu local · Exemples de décisions",
     "previewCompleted": "Toutes les réflexions d’exemple sont terminées.",
     "resetPreview": "Réinitialiser l’aperçu",
+    "tutorialPreviewLabel": "Plan B · Aperçu local du tutoriel",
+    "tutorialPreviewFinish": "Terminer le tutoriel",
+    "tutorialPreviewCompleted": "Aperçu du tutoriel terminé",
     "waitForPause": "Mise en pause de la simulation.",
     "retryPause": "Réessayer la mise en pause",
     "titleTooltip": "Chaque décision de cette session : qui a décidé, quand, combien de temps, acceptée ou remplacée.",
@@ -1652,6 +1659,7 @@
   },
   "proposals": {
     "titleTooltip": "Plan, proposition de l’IA et votre choix pour le train sélectionné, tous calculés aussi loin.",
+    "infoLabel": "Plus d’informations sur les options d’action",
     "note": "Trois déroulements pour le train choisi : le plan sans intervention, la proposition de l’IA et votre choix. Rien n’est appliqué tant que vous n’en adoptez pas un.",
     "empty": "Choisissez un train — sur la carte, dans l’horaire ou dans le panneau d’impact.",
     "optionAria": "Votre option",
@@ -1663,6 +1671,7 @@
     "planSub": "sans intervention",
     "aiSub": "replanifie tous les trains",
     "humanSub": "votre choix",
+    "changeChoice": "Modifier l’action : {{label}}",
     "atDestination": "{{done}}/{{total}} trains à destination",
     "taken": "✓ adopté",
     "taking": "adoption…",
@@ -1672,6 +1681,8 @@
     "order": "Ordre : {{order}}",
     "placeholder": "Choisissez une option ci-dessus, nous calculerons alors votre déroulement.",
     "compare": "Comparaison",
+    "comparisonArrival": "Arrivée",
+    "comparisonDestination": "À destination",
     "notAvailable": "n/d",
     "aiMatchesPlan": "Ce déroulement de l’IA ne change aucune arrivée par rapport au plan.",
     "hideAlternatives": "Masquer les autres déroulements de l’IA",
@@ -1697,7 +1708,9 @@
     "stepVsPlan": "Pas {{n}} · {{delta}} par rapport au plan",
     "axis": {
       "lateness": "Retard par rapport à l’horaire",
+      "latenessShort": "Retard",
       "time": "Temps dans le réseau",
+      "timeShort": "Temps réseau",
       "unit": "pas"
     },
     "strandedOne": "Avec « {{name}} », au moins un train n’arrive pas dans la période considérée — les chiffres ne sont que partiellement comparables.",
@@ -1742,9 +1755,9 @@
     "released": "{{name}} — libéré en position {{rank}} de l’action",
     "predicted": " · {{delta}} pas prévus",
     "clickToPin": "Cliquez sur la cellule pour l’épingler",
-    "optionsAria": "Options pour {{name}}",
     "compareInPanel": "{{name}} · comparer dans le panneau",
     "closeTrainOptions": "Fermer les options",
+    "openHandlungsoptionen": "Ouvrir les options d’action",
     "panUp": "Déplacer vers le haut",
     "panLeft": "Déplacer vers la gauche",
     "panRight": "Déplacer vers la droite",

@@ -85,6 +85,8 @@ marked **(decided)**; defaults this plan chose on its own are marked
 
 ### 6. Close "x" on the train pop-up in the Streckenspiegel
 
+Superseded by [removal of the train popup](local-post-scenario-decision-log.md#one-place-to-choose-an-action).
+
 - **Now:** clicking a train opens the option strip (`.map-train-options`,
   `flatland-map.component.html:694-716`); it closes only by clicking the
   train again.

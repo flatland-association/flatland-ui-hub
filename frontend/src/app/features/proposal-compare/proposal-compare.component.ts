@@ -21,23 +21,22 @@ interface OptionChoice {
   hint: string;
 }
 
-/** One bar in the comparison: a course's value on one axis. `value` is null when
- *  the number would not be comparable — a lateness sum over the trains that did
- *  arrive looks *better* the more trains a course strands. */
-interface ComparisonBar {
+/** One course's value on an axis. `value` is null when the number would not be
+ *  comparable — a lateness sum over arrived trains looks better when a course
+ *  strands more trains. */
+interface ComparisonValue {
   id: string;
-  label: string;
   value: number | null;
-  /** Share of the widest bar on this axis, so the axes stay comparable within
-   *  themselves rather than against each other. */
-  pct: number;
 }
 
 interface ComparisonAxis {
   id: 'lateness' | 'time';
-  label: string;
-  unit: string;
-  bars: ComparisonBar[];
+  values: ComparisonValue[];
+}
+
+interface CourseCard {
+  id: 'human' | 'plan' | 'ai';
+  variant: ProposalVariant | null;
 }
 
 /** Translation keys for the three course names. */
@@ -56,8 +55,9 @@ const VARIANT_LABEL: Record<string, string> = { plan: 'proposals.plan', ai: 'pro
  *  - **Mensch** (blue): the operator's option — hold, hold until clear, proceed,
  *    reroute — on top of the plan.
  *
- * Colours follow the A3S/TraceRL convention (human blue, AI yellow); the plan is
- * the third course and stays neutral.
+ * Colours follow the A3S/TraceRL convention (human blue, AI yellow); the plan
+ * stays neutral. The comparison puts the human choice first, then its plan
+ * baseline and the AI proposal.
  *
  * Separate from `whatif-compare` on purpose: that widget is what the User Study 2
  * conditions show, and this one is the interview layout's surface. They share the
@@ -97,7 +97,7 @@ export class ProposalCompareComponent implements OnDestroy {
   private trainActions = inject(TrainActionService);
   private colors = inject(AgentColorService);
   private identity = inject(TrainIdentityService);
-  /** The picked option lives here, so the map's option strip can pick it too. */
+  /** Shares the picked option and its drawn route with the map. */
   private choice = inject(ProposalChoiceService);
   /** Closes this panel's frame after a choice (D25). */
   private readonly frames = inject(PanelFrameService);
@@ -115,6 +115,7 @@ export class ProposalCompareComponent implements OnDestroy {
   ];
 
   readonly chosenOption = computed(() => (this.decided() ? this.decided()!.option : this.choice.current()));
+  readonly humanOptionsExpanded = signal(false);
   private readonly liveResult = signal<ProposalsResult | null>(null);
   /** The courses shown: the decided ones, or the live ones. */
   readonly result = computed(() => this.decided()?.result ?? this.liveResult());
@@ -129,10 +130,8 @@ export class ProposalCompareComponent implements OnDestroy {
   readonly targetHandle = computed(() => (this.decided() ? this.decided()!.handle : this.store.selectedHandle()));
 
   constructor() {
-    // One effect for both ways in: a different train (from anywhere) or a
-    // different option (from this panel or the map). A different train is a
-    // different question, so the old answer goes; a different option only asks
-    // again for the same train.
+    // A different train is a different question, so the old answer goes;
+    // a different option only asks again for the same train.
     let lastHandle: number | null | undefined;
     let lastSessionId: string | undefined;
     effect(() => {
@@ -145,6 +144,7 @@ export class ProposalCompareComponent implements OnDestroy {
         if (handle !== lastHandle || sessionId !== lastSessionId) {
           lastHandle = handle;
           lastSessionId = sessionId;
+          this.humanOptionsExpanded.set(false);
           ++this.loadGeneration;
           this.showAlternatives.set(false);
           this.liveResult.set(null);
@@ -175,6 +175,14 @@ export class ProposalCompareComponent implements OnDestroy {
   readonly plan = computed(() => this.variant('plan'));
   readonly ai = computed(() => this.variant('ai'));
   readonly human = computed(() => this.variant('human'));
+  readonly comparisonCourses = computed<CourseCard[]>(() => {
+    const courses: CourseCard[] = [
+      { id: 'human', variant: this.human() },
+      { id: 'ai', variant: this.ai() },
+      { id: 'plan', variant: this.plan() },
+    ];
+    return courses.filter((course) => course.variant !== null || (course.id === 'human' && !this.decided()));
+  });
   readonly alternatives = computed(() => this.result()?.ai_alternatives ?? []);
 
   /** Ask the backend for the three courses. `option` null = plan and AI only. */
@@ -230,7 +238,13 @@ export class ProposalCompareComponent implements OnDestroy {
   /** Pick an option → simulate it next to the plan and the AI. */
   choose(option: ProposalOption): void {
     const handle = this.targetHandle();
-    if (handle != null) this.choice.choose(handle, option);
+    if (handle == null) return;
+    this.humanOptionsExpanded.set(false);
+    this.choice.choose(handle, option);
+  }
+
+  toggleHumanOptions(): void {
+    this.humanOptionsExpanded.update((expanded) => !expanded);
   }
 
   /** Inspect another executable AI course; acceptance remains a separate click. */
@@ -463,18 +477,16 @@ export class ProposalCompareComponent implements OnDestroy {
    * occupancy, more energy). Connections are deliberately absent: the corridor
    * models no intermediate calls, so the figure would be the same everywhere.
    *
-   * Lower is better on both, and the bars are scaled per axis.
+   * lower is better on both.
    */
   readonly comparison = computed<ComparisonAxis[] | null>(() => {
-    const courses = [this.plan(), this.ai(), this.human()].filter(
+    const courses = [this.human(), this.plan(), this.ai()].filter(
       (v): v is ProposalVariant => !!v?.metrics,
     );
     if (courses.length < 2) return null;
 
     const axis = (
       id: ComparisonAxis['id'],
-      label: string,
-      unit: string,
       pick: (v: ProposalVariant) => number,
       /** True where a stranded train makes this axis' number meaningless. */
       voidedByStranded = false,
@@ -482,16 +494,11 @@ export class ProposalCompareComponent implements OnDestroy {
       const values = courses.map((v) =>
         voidedByStranded && v.metrics!.not_arrived > 0 ? null : Math.max(0, pick(v)),
       );
-      const max = Math.max(1, ...values.filter((x): x is number => x !== null));
       return {
         id,
-        label,
-        unit,
-        bars: courses.map((v, i) => ({
+        values: courses.map((v, i) => ({
           id: v.id,
-          label: VARIANT_LABEL[v.id] ? this.i18n.t(VARIANT_LABEL[v.id]) : v.id,
           value: values[i],
-          pct: values[i] === null ? 0 : Math.round((values[i]! / max) * 100),
         })),
       };
     };
@@ -499,15 +506,27 @@ export class ProposalCompareComponent implements OnDestroy {
     const axes = [
       // Lateness counts only trains that arrived, so a course that strands one
       // would otherwise win this axis by leaving its worst case out of the sum.
-      axis('lateness', this.i18n.t('proposals.axis.lateness'), this.i18n.t('proposals.axis.unit'), (v) => v.metrics!.lateness, true),
+      axis('lateness', (v) => v.metrics!.lateness, true),
       // Time in the network already charges a stranded train the full horizon.
-      axis('time', this.i18n.t('proposals.axis.time'), this.i18n.t('proposals.axis.unit'), (v) => v.metrics!.time_in_network),
+      axis('time', (v) => v.metrics!.time_in_network),
     ].filter((a) => !this.uiConfig.isHidden(`widget.proposal-compare.axis.${a.id}`));
 
     return axes.length > 0 ? axes : null;
   });
 
-  /** Says when the bars are not comparable, instead of letting them look it. */
+  comparisonValue(axis: ComparisonAxis, courseId: string): number | null {
+    return axis.values.find((value) => value.id === courseId)?.value ?? null;
+  }
+
+  comparisonTone(axis: ComparisonAxis, courseId: string): 'good' | 'bad' | null {
+    if (courseId === 'plan') return null;
+    const value = this.comparisonValue(axis, courseId);
+    const baseline = this.comparisonValue(axis, 'plan');
+    if (value === null || baseline === null) return null;
+    return value < baseline ? 'good' : value > baseline ? 'bad' : null;
+  }
+
+  /** Says when the values are not comparable, instead of letting them look it. */
   readonly comparisonCaveat = computed(() => {
     const stranded = [this.plan(), this.ai(), this.human()]
       .filter((v): v is ProposalVariant => !!v?.metrics)

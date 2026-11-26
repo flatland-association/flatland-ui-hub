@@ -3,6 +3,7 @@ import { backendHttpBase } from '../backend-origin';
 import { BuildInfoService } from '../build-info.service';
 import { UiConfigService } from '../config/ui-config.service';
 import { DecisionLogEntry } from '../decision-log';
+import { TUTORIAL_PREVIEW } from '../demo/tutorial-preview';
 import { LearningStore } from '../learning-store.service';
 import { SessionInfo, SessionState } from '../models';
 import { OperatorModelService } from '../operator-model.service';
@@ -67,6 +68,7 @@ export class InteractionLogService {
   private readonly streams = inject(StreamStore);
   private readonly operatorModel = inject(OperatorModelService);
   private readonly uiConfig = inject(UiConfigService);
+  private readonly tutorialPreview = inject(TUTORIAL_PREVIEW);
 
   static readonly PARTICIPANT_KEY = 'flatland_study_participant_v1';
   static readonly RUN_INDEX_KEY = 'flatland_study_run_index_v1';
@@ -101,7 +103,9 @@ export class InteractionLogService {
     this._definitionStudyLogging() !== null ? 'definition' : this.uiConfig.studyLogging() !== null ? 'deployment' : null,
   );
   /** A value the participant can't change: the definition's, else the deployment's, else null. The toggle shows it, disabled. */
-  readonly studyLoggingEnforced = computed<boolean | null>(() => this._definitionStudyLogging() ?? this.uiConfig.studyLogging());
+  readonly studyLoggingEnforced = computed<boolean | null>(() =>
+    this.tutorialPreview ? false : this._definitionStudyLogging() ?? this.uiConfig.studyLogging(),
+  );
   /** Precedence: definition > deployment > setting > default off. */
   readonly studyLoggingActive = computed<boolean>(() => this.studyLoggingEnforced() ?? this.studyLoggingSetting());
 
@@ -136,6 +140,7 @@ export class InteractionLogService {
   private _kpiFrom: unknown = null;
 
   constructor() {
+    if (this.tutorialPreview) return;
     effect(() => {
       const session = this.store.session();
       untracked(() => this._onSession(session));

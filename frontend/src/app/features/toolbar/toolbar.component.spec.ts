@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { UiConfigService } from '../../core/config/ui-config.service';
+import { TUTORIAL_PREVIEW } from '../../core/demo/tutorial-preview';
 import { PolicyInfo, SessionInfo } from '../../core/models';
 import { SessionStore } from '../../core/session.store';
 import { provideTranslocoTesting } from '../../testing/transloco-testing';
@@ -188,6 +189,57 @@ describe('ToolbarComponent — the policy it starts with', () => {
     TestBed.inject(SessionStore).setActivePolicy('shortest_path');
     const fixture = TestBed.createComponent(ToolbarComponent);
     expect(fixture.componentInstance.policy()).toBe('shortest_path');
+  });
+});
+
+describe('ToolbarComponent — the Plan B tutorial preview', () => {
+  it('lets you pause and resume with the session policy without showing the speed control', () => {
+    TestBed.configureTestingModule({
+      imports: [ToolbarComponent],
+      providers: [
+        ...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting(),
+        { provide: TUTORIAL_PREVIEW, useValue: true },
+      ],
+    });
+    const store = TestBed.inject(SessionStore);
+    const pause = spyOn(store, 'pause').and.callFake(() => store.playing.set(false));
+    const play = spyOn(store, 'play');
+    TestBed.inject(UiConfigService).apply({ hidden: ['control.playback'] });
+    store.session.set({ id: 'sess-1' } as SessionInfo);
+    store.setActivePolicy('deadlock_avoidance');
+    store.playing.set(true);
+    const fixture = TestBed.createComponent(ToolbarComponent);
+    const element: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
+
+    expect(element.querySelector('[data-log="toolbar.speed"]')).toBeNull();
+    element.querySelector<HTMLElement>('[data-log="toolbar.pause"]')!.click();
+    expect(pause).toHaveBeenCalledTimes(1);
+    fixture.detectChanges();
+    element.querySelector<HTMLElement>('[data-log="toolbar.play"]')!.click();
+    expect(play).toHaveBeenCalledOnceWith('deadlock_avoidance', store.playSpeed());
+  });
+
+  it('shows Pause as a small icon-only button when compact', () => {
+    TestBed.configureTestingModule({
+      imports: [ToolbarComponent],
+      providers: [
+        ...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting(),
+        { provide: TUTORIAL_PREVIEW, useValue: true },
+      ],
+    });
+    const store = TestBed.inject(SessionStore);
+    TestBed.inject(UiConfigService).apply({ hidden: ['control.playback'] });
+    store.session.set({ id: 'sess-1' } as SessionInfo);
+    store.playing.set(true);
+    const fixture = TestBed.createComponent(ToolbarComponent);
+    fixture.componentInstance.compact = true;
+    fixture.detectChanges();
+
+    const pause = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-log="toolbar.pause"]')!;
+    expect(pause.getAttribute('size')).toBe('s');
+    expect(pause.textContent!.trim()).toBe('');
+    expect(pause.getAttribute('aria-label')).toBeTruthy();
   });
 });
 

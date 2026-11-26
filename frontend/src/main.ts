@@ -1,7 +1,10 @@
-import { isDevMode } from '@angular/core';
+import { inject, isDevMode, mergeApplicationConfig, provideAppInitializer } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { AppComponent } from './app/app.component';
+import { TUTORIAL_PREVIEW } from './app/core/demo/tutorial-preview';
+import { OperatorModelBridge } from './app/core/operator-model-bridge.service';
+import { PERSIST_SESSION_PREFERENCES } from './app/core/session-preferences';
 
 // Lyne Web Components - Side-Effect Imports
 // Note: secondary/transparent/mini-button only exist as sub-paths in 4.13.x
@@ -17,6 +20,8 @@ import '@sbb-esta/lyne-elements/menu/menu-button.js';
 import '@sbb-esta/lyne-elements/menu/menu-link.js';
 import '@sbb-esta/lyne-elements/loading-indicator.js';
 import '@sbb-esta/lyne-elements/loading-indicator-circle.js';
+import '@sbb-esta/lyne-elements/icon.js';
+import '@sbb-esta/lyne-elements/tooltip.js';
 
 import '@sbb-esta/lyne-elements/checkbox.js';
 import '@sbb-esta/lyne-elements/checkbox/checkbox-group.js';
@@ -31,8 +36,17 @@ import '@sbb-esta/lyne-elements/form-field.js';
 import '@sbb-esta/lyne-elements/expansion-panel.js';
 import '@sbb-esta/lyne-elements/title.js';
 
-const app = isDevMode() && window.location.pathname.replace(/\/$/, '') === '/decision-review-preview'
+const path = window.location.pathname.replace(/\/$/, '');
+const tutorialPreview = isDevMode() && window.location.hostname === 'tutorial-preview.localhost'
+  && path === '/plan-b-tutorial-preview';
+const app = isDevMode() && path === '/decision-review-preview'
   ? import('./app/features/decision-log/decision-review-preview.component').then(({ startPreview }) => startPreview())
-  : bootstrapApplication(AppComponent, appConfig);
+  : bootstrapApplication(AppComponent, tutorialPreview ? mergeApplicationConfig(appConfig, {
+    providers: [
+      { provide: TUTORIAL_PREVIEW, useValue: true },
+      { provide: PERSIST_SESSION_PREFERENCES, useValue: false },
+      provideAppInitializer(() => inject(OperatorModelBridge).disable()),
+    ],
+  }) : appConfig);
 
 app.catch((err) => console.error(err));

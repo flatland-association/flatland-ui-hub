@@ -2,13 +2,45 @@
   display: block;
 }
 
-.pc-note,
 .pc-empty,
 .pc-loading {
   margin: 0 0 8px;
   font-size: 12px;
   line-height: 1.4;
   color: var(--app-text-muted);
+}
+
+.pc-head-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sbb-spacing-fixed-1x, 4px);
+  min-width: 0;
+}
+
+.pc-info-trigger {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  color: var(--app-text-muted);
+  cursor: help;
+
+  &:hover {
+    color: var(--app-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-text);
+    outline-offset: 1px;
+  }
+
+  sbb-icon {
+    width: 1rem;
+    height: 1rem;
+  }
 }
 
 .pc-target {
@@ -61,18 +93,34 @@
 
 .pc-courses {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto auto;
+  align-items: start;
+  column-gap: 6px;
+}
+
+.pc-courses--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .pc-course {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  align-self: stretch;
+  min-width: 0;
   border: 1px solid var(--app-border);
   border-top-width: 3px;
   border-radius: 4px;
-  padding: 6px 8px;
+  padding: 5px;
 
   &--plan {
     border-top-color: var(--app-whatif-plan);
+  }
+
+  .pc-course-body {
+    align-self: start;
+    min-width: 0;
   }
 
   &--ai {
@@ -82,16 +130,22 @@
   &--human {
     border-top-color: var(--app-whatif-human);
   }
+
+  &--choice-open {
+    position: relative;
+    z-index: 1;
+  }
 }
 
 .pc-course-head {
   display: flex;
   flex-direction: column;
+  min-height: 38px;
   margin-bottom: 4px;
 }
 
 .pc-course-name {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -109,10 +163,81 @@
   }
 }
 
-.pc-course-sub,
-.pc-system,
+.pc-course-sub {
+  min-height: 2.2em;
+  font-size: 9px;
+  line-height: 1.2;
+  color: var(--app-text-muted);
+}
+
+.pc-choice-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--app-whatif-human);
+  font: inherit;
+  font-size: 9px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--app-text);
+    outline-offset: 1px;
+  }
+}
+
+.pc-choice-picker {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.pc-options--dropdown {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  z-index: 2;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 2px;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(220px, calc(100vw - 32px));
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  background: var(--app-surface);
+
+  .pc-option {
+    width: 100%;
+    text-align: left;
+  }
+}
+
+.pc-choice-chevron {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+  margin-top: -3px;
+
+  &.is-open {
+    transform: rotate(225deg);
+    margin-top: 3px;
+  }
+}
+
 .pc-priority {
-  font-size: 11px;
+  margin: 4px 0 0;
+  font-size: 9px;
   color: var(--app-text-muted);
 }
 
@@ -130,9 +255,61 @@
   }
 }
 
-.pc-system,
-.pc-priority {
-  margin: 0;
+.pc-course-metrics {
+  display: flex;
+  flex-direction: column;
+}
+
+.pc-metric {
+  min-height: 34px;
+  padding: 3px 0;
+  border-top: 1px solid var(--app-border);
+}
+
+.pc-metric-label {
+  display: block;
+  font-size: 9px;
+  line-height: 1.15;
+  color: var(--app-text-muted);
+}
+
+.pc-metric-value {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--app-text);
+
+  &.good {
+    color: var(--app-positive);
+  }
+
+  &.bad {
+    color: var(--app-severity-error);
+  }
+
+  &.is-void {
+    color: var(--app-text-muted);
+    font-style: italic;
+  }
+}
+
+.pc-course--human .pc-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.pc-course--human .pc-option {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 3px;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
 }
 
 .pc-verdict {
@@ -264,10 +441,13 @@
   color: var(--app-positive);
 }
 
-/* The human course before an option is picked: named, so the third column is
-   visibly waiting for a choice rather than missing. */
+/* Keep the human course visible while its option is being computed. */
 .pc-course--empty {
   border-top-style: dashed;
+}
+
+.pc-course--empty .pc-course-head {
+  min-height: 0;
 }
 
 .pc-placeholder {
@@ -276,75 +456,25 @@
   color: var(--app-text-muted);
 }
 
-/* Comparison bars: the three courses on the two numbers this simulation can
-   honestly carry. Scaled per axis, so a row is read within itself. */
 .pc-compare {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--app-border);
+  margin-bottom: 8px;
 }
 
 .pc-compare-head {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--app-text-muted);
-}
-
-.pc-axis {
-  margin-top: 6px;
-}
-
-.pc-axis-label {
-  display: block;
-  font-size: 11px;
-  color: var(--app-text-secondary);
-  margin-bottom: 2px;
-}
-
-.pc-bar-row {
-  display: grid;
-  grid-template-columns: 48px 1fr 34px;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--app-text-muted);
-}
-
-.pc-bar {
-  display: block;
-  height: 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--app-border) 60%, transparent);
-  overflow: hidden;
-}
-
-.pc-bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--app-whatif-plan);
-
-  &.is-ai {
-    background: var(--app-whatif-ai);
-  }
-
-  &.is-human {
-    background: var(--app-whatif-human);
-  }
-}
-
-.pc-bar-value {
-  text-align: right;
   color: var(--app-text);
 }
 
-/* "n. v." — the number exists but would mislead, so it is shown as withheld
-   rather than as a good score. */
-.pc-bar-value.is-void {
-  color: var(--app-text-muted);
-  font-style: italic;
+.pc-course .pc-take {
+  margin-top: 8px;
+  padding: 5px 4px;
+  font-size: 10px;
+  line-height: 1.2;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 /* The human course while its option is being worked out. */

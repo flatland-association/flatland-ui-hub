@@ -40,6 +40,7 @@ export interface LayoutPresetPanel {
   expanded: boolean;
   collapsible: boolean;
   minHeight: number;
+  height?: number;
   settings?: Record<string, unknown>;
 }
 
@@ -741,7 +742,7 @@ const PLAN_B_UI: UiConfig = {
 const PLAN_B: LayoutPreset = {
   id: 'preset-plan-b',
   name: 'Plan B · Nutzerstudie',
-  purpose: 'Studienbedingung Plan B: Lage links, Streckenspiegel/ZWL/Fahrplan in der Mitte, Co-Learning-Module rechts — mit reduzierter Bedienung.',
+  purpose: 'Studienbedingung Plan B: Lage mit Ereignissen und Auswirkung links, Streckenspiegel/ZWL/Fahrplan in der Mitte, Co-Learning-Module rechts — mit reduzierter Bedienung.',
   ui: PLAN_B_UI,
   layout: {
     columns: [
@@ -753,8 +754,10 @@ const PLAN_B: LayoutPreset = {
         width: 20,
         role: 'sidebar',
         panels: [
-          { id: 'preset-pb-situation', type: 'situation-summary', title: 'Situation Summary', expanded: true, collapsible: true, minHeight: 120 },
-          { id: 'preset-pb-notifications', type: 'notifications', title: 'Notifications', expanded: true, collapsible: true, minHeight: 160 },
+          { id: 'preset-pb-situation', type: 'situation-summary', title: 'Situation Summary', expanded: true, collapsible: false, minHeight: 120, height: 210 },
+          { id: 'preset-pb-notifications', type: 'notifications', title: 'Notifications', expanded: true, collapsible: false, minHeight: 160, height: 220 },
+          // Keep the empty state and changing count in a stable frame.
+          { id: 'preset-pb-impact', type: 'impact', title: 'Lage: Risiko & Auswirkung', expanded: true, collapsible: false, minHeight: 180, height: 240 },
         ],
       },
       {
@@ -773,17 +776,15 @@ const PLAN_B: LayoutPreset = {
             collapsible: false,
             minHeight: 520,
             // #168: the ZWL first and open, the tabs big enough to stand in
-            // for the title that PLAN_B_UI hides. The body is taller than
-            // the default, so the ZWL shows more of its fixed-scale time axis
-            // before it scrolls (docs/plans/plan-b-small-changes.md, item 1).
+            // for the title that PLAN_B_UI hides. The view fills the space
+            // above the timetable; the ZWL scrolls internally.
             settings: {
               tabs: ['zug-weg-diagramm', 'flatland-map'],
               defaultTab: 'zug-weg-diagramm',
               tabSize: 'l',
-              minBodyHeight: 560,
             },
           },
-          { id: 'preset-pb-timetable', type: 'timetable', title: 'Fahrplan', expanded: true, collapsible: true, minHeight: 160 },
+          { id: 'preset-pb-timetable', type: 'timetable', title: 'Fahrplan', expanded: true, collapsible: false, minHeight: 160, height: 200 },
         ],
       },
       {
@@ -794,12 +795,9 @@ const PLAN_B: LayoutPreset = {
         width: 30,
         role: 'sidebar',
         panels: [
-          { id: 'preset-pb-impact', type: 'impact', title: 'Lage: Risiko & Auswirkung', expanded: true, collapsible: true, minHeight: 180 },
-          { id: 'preset-pb-whatif', type: 'proposal-compare', title: 'Plan / KI / Mensch', expanded: true, collapsible: true, minHeight: 260 },
-          // Placed, not omitted: the reflection is answered below its entries,
-          // which reopen the open ones; below the decision panel, which closes
-          // once a course is taken (docs/plans/reflection-inline.md D20, D23, D25).
-          { id: 'preset-pb-decisions', type: 'decision-log', title: 'Entscheidungsprotokoll', expanded: true, collapsible: true, minHeight: 200 },
+          { id: 'preset-pb-whatif', type: 'proposal-compare', title: 'Plan / KI / Mensch', expanded: true, collapsible: false, minHeight: 260, height: 520 },
+          // The tutorial defers the log to the review; other Plan B legs keep it here.
+          { id: 'preset-pb-decisions', type: 'decision-log', title: 'Entscheidungsprotokoll', expanded: true, collapsible: false, minHeight: 200, height: 220 },
         ],
       },
     ],

@@ -56,6 +56,7 @@
     }
   },
   "footer": {
+    "sessionStatus": "Sitzungsstatus",
     "mode": "Modus",
     "guidedDemo": "Geführte Demo",
     "step": "Schritt:",
@@ -619,7 +620,7 @@
     "trainDetail": "Zug-Detail",
     "agentInspector": "Zug-Detail",
     "decisionLog": "Entscheidungsprotokoll und Reflexion",
-    "riskAndImpact": "Lage: Risiko & Auswirkung",
+    "riskAndImpact": "Betroffene Züge",
     "planAiHuman": "Handlungsoptionen",
     "riskUncertainty": "Risiko & Unsicherheit",
     "aiActivity": "KI-Aktivität",
@@ -772,7 +773,9 @@
     "status": {
       "arrived": "angekommen",
       "depIn": "ab in {{n}} Schritten",
-      "ready": "bereit"
+      "ready": "bereit",
+      "heldByYou": "Dein Haltbefehl ist aktiv",
+      "reroutedByYou": "Deine Umleitung ist aktiv"
     }
   },
   "layers": {
@@ -832,6 +835,7 @@
   "toolbar": {
     "pause": "Pause",
     "play": "Start",
+    "resume": "Fortsetzen",
     "speed": "Simulationstempo",
     "speedLevel": {
       "1": "Sehr langsam",
@@ -938,6 +942,9 @@
     "previewLabel": "Lokale Vorschau · Beispielentscheidungen",
     "previewCompleted": "Alle Beispielreflexionen sind abgeschlossen.",
     "resetPreview": "Vorschau zurücksetzen",
+    "tutorialPreviewLabel": "Plan B · Lokale Tutorial-Vorschau",
+    "tutorialPreviewFinish": "Tutorial abschliessen",
+    "tutorialPreviewCompleted": "Tutorial-Vorschau abgeschlossen",
     "waitForPause": "Die Simulation wird angehalten.",
     "retryPause": "Anhalten erneut versuchen",
     "titleTooltip": "Jede Entscheidung dieser Session: wer entschieden hat, wann, wie lange, übernommen oder übersteuert.",
@@ -1652,6 +1659,7 @@
   },
   "proposals": {
     "titleTooltip": "Plan, KI-Vorschlag und deine Wahl für den ausgewählten Zug, alle gleich weit vorausgerechnet.",
+    "infoLabel": "Mehr Informationen zu den Handlungsoptionen",
     "note": "Drei Verläufe für den gewählten Zug: der Plan ohne Eingriff, der Vorschlag der KI und deine Wahl. Nichts davon wird umgesetzt, bis du eine der drei Varianten übernimmst.",
     "empty": "Wähle einen Zug — auf der Karte, im Fahrplan oder im Lage-Panel.",
     "optionAria": "Deine Option",
@@ -1663,6 +1671,7 @@
     "planSub": "ohne Eingriff",
     "aiSub": "Neuplanung aller Züge",
     "humanSub": "Deine Wahl",
+    "changeChoice": "Aktion ändern: {{label}}",
     "atDestination": "{{done}}/{{total}} Züge am Ziel",
     "taken": "✓ übernommen",
     "taking": "wird übernommen…",
@@ -1672,6 +1681,8 @@
     "order": "Reihenfolge: {{order}}",
     "placeholder": "Wähle oben eine Option, dann rechnen wir deinen Verlauf.",
     "compare": "Vergleich",
+    "comparisonArrival": "Ankunft",
+    "comparisonDestination": "Am Ziel",
     "notAvailable": "n. v.",
     "aiMatchesPlan": "Dieser KI-Verlauf ändert gegenüber dem Plan keine Ankunft.",
     "hideAlternatives": "Weitere KI-Verläufe ausblenden",
@@ -1697,7 +1708,9 @@
     "stepVsPlan": "Schritt {{n}} · {{delta}} gegenüber Plan",
     "axis": {
       "lateness": "Verspätung gegenüber Fahrplan",
+      "latenessShort": "Verspätung",
       "time": "Zeit im Netz",
+      "timeShort": "Netzzeit",
       "unit": "Schritte"
     },
     "strandedOne": "Bei «{{name}}» kommt mindestens ein Zug im betrachteten Zeitraum nicht an — die Zahlen sind nur bedingt vergleichbar.",
@@ -1742,9 +1755,9 @@
     "released": "{{name}} — als {{rank}}. der Massnahme freigegeben",
     "predicted": " · {{delta}} Schritte erwartet",
     "clickToPin": "Zelle anklicken zum Fixieren",
-    "optionsAria": "Optionen für {{name}}",
     "compareInPanel": "{{name}} · im Panel vergleichen",
     "closeTrainOptions": "Optionen schliessen",
+    "openHandlungsoptionen": "Handlungsoptionen öffnen",
     "panUp": "Nach oben schieben",
     "panLeft": "Nach links schieben",
     "panRight": "Nach rechts schieben",

@@ -1,12 +1,6 @@
 @if (embedded) {
+  <!-- The layout frame's title names the panel and carries the count. -->
   <div class="impact-panel impact-panel--embedded">
-    <div class="ip-panel-head ip-panel-head--embedded">
-      <span class="panel-title" [attr.title]="'impact.titleTooltip' | transloco">
-        {{ (assessmentOnly() ? 'panels.riskAndImpact' : 'impact.conflictsTitle') | transloco }}
-      </span>
-      <span class="ip-count" [class.zero]="items().length === 0">{{ items().length }}</span>
-    </div>
-
     <ng-container [ngTemplateOutlet]="impactContent"></ng-container>
   </div>
 } @else {

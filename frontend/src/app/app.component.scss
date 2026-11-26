@@ -360,7 +360,7 @@
 .footer {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 12px;
   padding: 8px 24px;
   background: var(--sbb-color-charcoal);
   color: var(--app-on-fill);
@@ -368,18 +368,44 @@
   flex-shrink: 0;
 }
 
-.footer-left {
+.footer--collapsed {
+  padding-block: 4px;
+}
+
+.footer-left,
+.footer-run-status:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
-.footer-right {
+.footer-right:not([hidden]) {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 10px;
+}
+
+.footer-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 24px;
+  min-height: 24px;
+  margin-inline-start: auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--app-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.footer-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
 .ws-status {
@@ -1759,6 +1785,37 @@
 .runtime-design__row--fill {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/* Plan layouts with a view and timetable in the centre keep the timetable
+   visible while the view uses the remaining viewport height. */
+.runtime-design__row > .runtime-design__column--stacked-center {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.runtime-design__column--stacked-center > app-panel-shell[data-panel-type='view-tabs'] {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.runtime-design__column--stacked-center > app-panel-shell[data-panel-type='timetable'] {
+  flex: 0 0 auto;
+}
+
+@media (max-height: 800px) {
+  .runtime-design__row > .runtime-design__column--stacked-center {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .runtime-design__column--stacked-center > app-panel-shell[data-panel-type='view-tabs'] {
+    flex: 1 0 520px;
+    min-height: 520px;
+  }
 }
 
 /* Same rule the hardcoded layout gets from `.three-col.is-behind`: step aside

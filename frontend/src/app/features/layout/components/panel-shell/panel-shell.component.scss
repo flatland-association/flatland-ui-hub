@@ -27,11 +27,44 @@
   box-sizing: border-box;
 }
 
+.layout-panel-shell__title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--sbb-spacing-fixed-1x, 4px);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .layout-panel-shell__title {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  line-height: 1.25;
+}
+
+.layout-panel-shell__info-trigger {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  color: var(--app-text-muted);
+  cursor: help;
+
+  &:hover {
+    color: var(--app-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-text);
+    outline-offset: 1px;
+  }
+
+  sbb-icon {
+    width: 1rem;
+    height: 1rem;
+  }
 }
 
 .layout-panel-shell__meta {
@@ -113,6 +146,38 @@
   overflow: auto;
 }
 
+:host.layout-panel-shell-host--box {
+  display: flex;
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+.layout-panel-shell--box {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.layout-panel-shell__box-header {
+  flex: 0 0 auto;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-surface-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.layout-panel-shell--box > .layout-panel-shell__body--scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 0.5rem 0.75rem;
+}
+
 /* Panels that own a whole column get the column, not half the viewport.
    `50vh` is the right budget for panels stacked two or three to a column — it
    stops any one of them eating the screen. A panel that is alone in its column
@@ -124,10 +189,61 @@
   max-height: min(80vh, 42rem);
 }
 
+/* Keep the title in view and let only the courses scroll in a dedicated column. */
+:host-context(.runtime-design__row--fill)[data-panel-type='proposal-compare']:only-child {
+  flex: 1 1 0;
+  min-height: 0;
+
+  .layout-panel-shell--expansion[expanded],
+  .layout-panel-shell--box {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100%;
+  }
+
+  .layout-panel-shell__content {
+    height: 100%;
+    overflow: auto;
+  }
+
+  .layout-panel-shell__body--scroll {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 /* The centre view container is alone in its column; it only grows past 50vh
    when a preset gives it a body height (`settings.minBodyHeight`). */
 :host([data-panel-type='view-tabs']) .layout-panel-shell__body--scroll {
   max-height: min(85vh, 60rem);
+}
+
+/* In a stacked centre column, this view fills the space above the timetable.
+   The ZWL owns its scrolling, so the surrounding column does not need to. */
+:host([data-panel-type='view-tabs']) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.layout-panel-shell--headerless {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+:host([data-panel-type='view-tabs']) .layout-panel-shell__body--scroll {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+}
+
+:host-context(.runtime-design__column--stacked-center) .layout-panel-shell--headerless[data-panel-type='view-tabs'] {
+  display: flex;
+  flex-direction: column;
+  --zwd-plot-min-height: 0px;
 }
 
 /* A panel whose title the layout hides (`widget.<type>.title`): the same

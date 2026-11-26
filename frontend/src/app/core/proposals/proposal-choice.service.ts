@@ -6,15 +6,13 @@ import { ReplayService } from '../replay/replay.service';
 import type { DrawnRoute } from '../routing/route-drawing';
 
 /**
- * The option the operator is looking at for one train, shared by the surfaces
- * that let them pick it: the Plan / KI / Mensch panel and the option strip at the
- * selected train on the map.
+ * The option the operator is looking at for one train in Handlungsoptionen,
+ * shared with the map so the operator can draw the route for a reroute.
  *
  * Picking is a question ("what would this do?"), not a decision: the panel
  * simulates it, and committing stays in the panel, where the comparison is.
  *
- * Keyed by handle, so selecting another train drops the choice without either
- * surface having to clear it.
+ * Keyed by handle, so the choice won't be shown for a different train.
  *
  * New options open «Handlungsoptionen» again after a choice closed it: another
  * train is selected, from any surface, or a train is newly affected. Here and
@@ -67,9 +65,7 @@ export class ProposalChoiceService {
     return choice && choice.handle === handle ? choice.option : null;
   });
 
-  /** Pick `option` for `handle`, selecting the train if it is not yet. The
-   *  comparison is in the panel, so it opens, also for the train still
-   *  selected after a course was taken (the map's «… · im Panel vergleichen»). */
+  /** Pick `option` for `handle` and open its comparison in the panel. */
   choose(handle: number, option: ProposalOption): void {
     if (option === 'reroute' && !this.rerouteAvailable(handle)) return;
     if (this.store.selectedHandle() !== handle) this.store.selectedHandle.set(handle);

@@ -4,6 +4,9 @@ import { AgentColorService } from '../../core/agent-color.service';
 import { TrainIdentityService } from '../../core/train-identity.service';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { LanguageService } from '../../core/i18n/language.service';
+import type { DecisionLogEntry } from '../../core/decision-log';
+import { REROUTE_ACTION } from '../../core/models';
+import type { ActionInt } from '../../core/models';
 
 /** One schedule row. `from`/`to` are the shared station labels (S{n}) — the same
  *  labels the map stations layer renders, so a stop can be read across both.
@@ -22,6 +25,8 @@ interface TimetableRow {
   now: string;
   /** How it is going: on time / +N late / dep in N / ⚠ malfunction / arrived. */
   status: string;
+  /** Current human override only; the log is used to distinguish it from a system hold. */
+  actionStatus: string | null;
   tone: 'ok' | 'late' | 'warn' | 'muted';
 }
 
@@ -54,8 +59,15 @@ export class TimetableComponent {
    *  the action packages (core/train-identity.service.ts). */
   readonly identity = inject(TrainIdentityService);
 
-  readonly rows = computed<TimetableRow[]>(() =>
-    this.store.agents().map((a) => {
+  readonly rows = computed<TimetableRow[]>(() => {
+    const latestActions = new Map<number, DecisionLogEntry>();
+    for (const entry of this.store.decisionLog()) {
+      if (entry.handle >= 0 && ['hold', 'reroute', 'proceed'].includes(entry.action)) {
+        latestActions.set(entry.handle, entry);
+      }
+    }
+
+    return this.store.agents().map((a) => {
       const to = this.store.stationLabelForCell(a.target) ?? '—';
       const done = (a.state ?? '').includes('DONE');
       const atStop = this.store.stationLabelForCell(a.position);
@@ -107,10 +119,23 @@ export class TimetableComponent {
         arrival: a.latest_arrival,
         now,
         status,
+        actionStatus: this.overrideStatus(a.override_action, latestActions.get(a.handle)),
         tone,
       };
-    }),
-  );
+    });
+  });
+
+  private overrideStatus(action: ActionInt | null, decision?: DecisionLogEntry): string | null {
+    if (decision?.accountableOwner !== 'human') return null;
+    if (action === 4 && decision.action === 'hold') return this.i18n.t('timetable.status.heldByYou');
+    if (
+      (action === 1 || action === 2 || action === 3 || action === REROUTE_ACTION)
+      && decision.action === 'reroute'
+    ) {
+      return this.i18n.t('timetable.status.reroutedByYou');
+    }
+    return null;
+  }
 
   // ── Cross-linking with the map (shared selection/hover in the store) ──────
   isSelected(handle: number): boolean {

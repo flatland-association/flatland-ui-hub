@@ -5,9 +5,23 @@
 } @else {
   <sbb-expansion-panel class="lyne-feature-panel pc" color="white" size="s" expanded>
     <sbb-expansion-panel-header class="pc-head">
-      <span class="lyne-panel-title panel-title" [attr.title]="'proposals.titleTooltip' | transloco">
-        {{ 'panels.planAiHuman' | transloco }}
-      </span>
+      <div class="pc-head-title">
+        <span class="lyne-panel-title panel-title" [attr.title]="'proposals.titleTooltip' | transloco">
+          {{ 'panels.planAiHuman' | transloco }}
+        </span>
+        <span
+          #proposalInfoTrigger
+          class="pc-info-trigger"
+          role="img"
+          tabindex="0"
+          [attr.aria-label]="'proposals.infoLabel' | transloco"
+          (click)="$event.stopPropagation()"
+          (keydown)="$event.stopPropagation()"
+        >
+          <sbb-icon name="circle-information-small"></sbb-icon>
+        </span>
+        <sbb-tooltip [trigger]="proposalInfoTrigger">{{ 'proposals.note' | transloco }}</sbb-tooltip>
+      </div>
     </sbb-expansion-panel-header>
     <sbb-expansion-panel-content class="lyne-panel-content">
       <ng-container [ngTemplateOutlet]="pcContent"></ng-container>
@@ -16,12 +30,6 @@
 }
 
 <ng-template #pcContent>
-  @if (!decided()) {
-    <p class="pc-note">
-      {{ 'proposals.note' | transloco }}
-    </p>
-  }
-
   @if (targetHandle() == null) {
     <p class="pc-empty">{{ 'proposals.empty' | transloco }}</p>
   } @else {
@@ -30,141 +38,53 @@
       <span class="pc-target-label">{{ targetLabel() }}</span>
     </div>
 
-    @if (!decided()) {
-    <div class="pc-options" role="group" [attr.aria-label]="'proposals.optionAria' | transloco">
-      @for (c of optionChoices; track c.option) {
-        <button type="button"
-                class="pc-option"
-                [class.is-chosen]="isChosen(c.option)"
-                [disabled]="isDisabled(c.option) || loading()"
-                [title]="(isDisabled(c.option) ? 'proposals.noReroute' : c.hint) | transloco"
-                (click)="choose(c.option)">
-          {{ c.label | transloco }}
-        </button>
-      }
-    </div>
-
-    @if (loading()) {
-      <p class="pc-loading">{{ 'proposals.loading' | transloco }}</p>
-    } @else if (failed(); as message) {
-      <p class="pc-empty">{{ message }}</p>
-      <button type="button" class="pc-option" data-log="proposals.refreshCourses" (click)="load(chosenOption())">
-        {{ 'proposals.refreshCourses' | transloco }}
-      </button>
-    }
-    }
-
     @if (result(); as r) {
+      <section class="pc-compare">
+        <div class="pc-compare-head">{{ 'proposals.compare' | transloco }}</div>
+        <p class="pc-compare-note">{{ 'proposals.compareNote' | transloco }}</p>
+      </section>
+
       <div class="pc-courses">
-        @if (plan(); as v) {
-          <section class="pc-course pc-course--plan">
-            <header class="pc-course-head">
-              <span class="pc-course-name">{{ 'proposals.plan' | transloco }}</span>
-              <span class="pc-course-sub">{{ 'proposals.planSub' | transloco }}</span>
-            </header>
-            <p class="pc-arrival">{{ arrivalText(v) }}</p>
-            <p class="pc-system">{{ 'proposals.atDestination' | transloco: { done: v.system.done, total: v.system.total } }}</p>
-            @if (shownApplied() === 'plan') {
-              <p class="pc-taken">{{ 'proposals.taken' | transloco }}</p>
-            } @else if (!decided()) {
-              <button type="button" class="pc-take" data-log="proposals.keepPlan" [disabled]="loading() || applying() !== null" (click)="take('plan')">
-                {{ (applying() === 'plan' ? 'proposals.taking' : 'proposals.keepPlan') | transloco }}
-              </button>
-            }
-          </section>
-        }
-
-        @if (ai(); as v) {
-          <section class="pc-course pc-course--ai">
-            <header class="pc-course-head">
-              <span class="pc-course-name">{{ 'proposals.ai' | transloco }}</span>
-              <span class="pc-course-sub">{{ 'proposals.aiSub' | transloco }}</span>
-            </header>
-            <p class="pc-arrival"
-               [class.good]="betterThanPlan(v)"
-               [class.bad]="worseThanPlan(v)">{{ arrivalText(v) }}</p>
-            <p class="pc-system">{{ 'proposals.atDestination' | transloco: { done: v.system.done, total: v.system.total } }}</p>
-            @if (priorityText(v); as order) {
-              <p class="pc-priority">{{ 'proposals.order' | transloco: { order: order } }}</p>
-            }
-            @if (v.intervention) {
-              <p class="pc-priority">{{ courseText(v) }}</p>
-            }
-            @if (shownApplied() === 'ai') {
-              <p class="pc-taken">{{ 'proposals.taken' | transloco }}</p>
-            } @else if (!decided()) {
-              <button type="button" class="pc-take pc-take--ai" data-log="proposals.takeAi" [disabled]="loading() || applying() !== null" (click)="take('ai')">
-                {{ (applying() === 'ai' ? 'proposals.taking' : 'proposals.takeAi') | transloco }}
-              </button>
-            }
-          </section>
-        }
-
-        @if (human(); as v) {
-          <section class="pc-course pc-course--human">
-            <header class="pc-course-head">
-              <span class="pc-course-name">{{ 'proposals.human' | transloco }}</span>
-              <span class="pc-course-sub">{{ humanLabel() }}</span>
-            </header>
-            <p class="pc-arrival"
-               [class.good]="betterThanPlan(v)"
-               [class.bad]="worseThanPlan(v)">{{ arrivalText(v) }}</p>
-            <p class="pc-system">{{ 'proposals.atDestination' | transloco: { done: v.system.done, total: v.system.total } }}</p>
-            @if (shownApplied() === 'human') {
-              <p class="pc-taken">{{ 'proposals.taken' | transloco }}</p>
-            } @else if (!decided()) {
-              <button type="button" class="pc-take pc-take--human" data-log="proposals.takeHuman" [disabled]="applying() !== null" (click)="take('human')">
-                {{ 'proposals.takeHuman' | transloco: { label: humanLabel() } }}
-              </button>
-            }
-          </section>
-        } @else if (!decided()) {
-          <!-- The human course exists only once an option is picked; say so
-               rather than showing two courses and leaving the third a mystery. -->
-          <section class="pc-course pc-course--human pc-course--empty">
-            <header class="pc-course-head">
-              <span class="pc-course-name">{{ 'proposals.human' | transloco }}</span>
-              <span class="pc-course-sub">{{ 'proposals.humanSub' | transloco }}</span>
-            </header>
-            @if (awaitingRoute()) {
-              <p class="pc-placeholder pc-placeholder--route">{{ 'proposals.drawRoute' | transloco }}</p>
-            } @else if (loading() && chosenOption(); as option) {
-              <p class="pc-placeholder is-busy">{{ 'proposals.computing' | transloco: { option: (optionLabelKey(option) | transloco) } }}</p>
-            } @else {
-              <p class="pc-placeholder">{{ 'proposals.placeholder' | transloco }}</p>
-            }
-          </section>
+        @for (course of comparisonCourses(); track course.id) {
+          @if (course.id === 'human') {
+            <ng-container [ngTemplateOutlet]="humanCourse"></ng-container>
+          } @else if (course.variant; as v) {
+            <section class="pc-course"
+                     [class.pc-course--plan]="course.id === 'plan'"
+                     [class.pc-course--ai]="course.id === 'ai'">
+              <header class="pc-course-head">
+                <span class="pc-course-name">{{ 'proposals.' + course.id | transloco }}</span>
+                <span class="pc-course-sub">{{ 'proposals.' + course.id + 'Sub' | transloco }}</span>
+              </header>
+              <div class="pc-course-body">
+                <ng-container [ngTemplateOutlet]="courseMetrics" [ngTemplateOutletContext]="{ $implicit: v, courseId: course.id }"></ng-container>
+                @if (course.id === 'ai') {
+                  @if (priorityText(v); as order) {
+                    <p class="pc-priority">{{ 'proposals.order' | transloco: { order: order } }}</p>
+                  }
+                  @if (v.intervention) {
+                    <p class="pc-priority">{{ courseText(v) }}</p>
+                  }
+                }
+                @if (shownApplied() === course.id) {
+                  <p class="pc-taken">{{ 'proposals.taken' | transloco }}</p>
+                } @else if (!decided() && course.id === 'ai') {
+                  <button type="button" class="pc-take pc-take--ai" data-log="proposals.takeAi" [disabled]="loading() || applying() !== null" (click)="take('ai')">
+                    {{ (applying() === 'ai' ? 'proposals.taking' : 'proposals.takeAi') | transloco }}
+                  </button>
+                } @else if (!decided()) {
+                  <button type="button" class="pc-take" data-log="proposals.keepPlan" [disabled]="loading() || applying() !== null" (click)="take('plan')">
+                    {{ (applying() === 'plan' ? 'proposals.taking' : 'proposals.keepPlan') | transloco }}
+                  </button>
+                }
+              </div>
+            </section>
+          }
         }
       </div>
 
-      @if (comparison(); as axes) {
-        <section class="pc-compare">
-          <div class="pc-compare-head">{{ 'proposals.compare' | transloco }}</div>
-          <p class="pc-compare-note">{{ 'proposals.compareNote' | transloco }}</p>
-          @for (axis of axes; track axis.id) {
-            <div class="pc-axis">
-              <span class="pc-axis-label">{{ axis.label }}</span>
-              @for (bar of axis.bars; track bar.id) {
-                <div class="pc-bar-row">
-                  <span class="pc-bar-name">{{ bar.label }}</span>
-                  <span class="pc-bar">
-                    <span class="pc-bar-fill"
-                          [class.is-plan]="bar.id === 'plan'"
-                          [class.is-ai]="bar.id === 'ai'"
-                          [class.is-human]="bar.id === 'human'"
-                          [style.width.%]="bar.pct"></span>
-                  </span>
-                  <span class="pc-bar-value" [class.is-void]="bar.value === null">
-                    {{ bar.value === null ? ('proposals.notAvailable' | transloco) : bar.value }}
-                  </span>
-                </div>
-              }
-            </div>
-          }
-          @if (comparisonCaveat(); as caveat) {
-            <p class="pc-caveat">{{ caveat }}</p>
-          }
-        </section>
+      @if (comparisonCaveat(); as caveat) {
+        <p class="pc-caveat">{{ caveat }}</p>
       }
 
       @if (r.ai_matches_plan) {
@@ -193,12 +113,123 @@
         }
       }
 
-      @if (chosenOption() === 'hold_until_clear' && shownApplied() !== 'human' && !decided()) {
-        <p class="pc-caveat">{{ 'proposals.holdCaveat' | transloco }}</p>
-      }
       @if (shownApplied() === 'ai' && !decided()) {
         <p class="pc-caveat">{{ (r.ai_keeps_overrides ? 'proposals.aiTakenCaveatKept' : 'proposals.aiTakenCaveat') | transloco }}</p>
       }
+    } @else if (!decided()) {
+      <div class="pc-courses pc-courses--single">
+        <ng-container [ngTemplateOutlet]="humanCourse"></ng-container>
+      </div>
     }
   }
+</ng-template>
+
+<ng-template #humanOptionButtons>
+  @for (c of optionChoices; track c.option) {
+    <button type="button"
+            class="pc-option"
+            [class.is-chosen]="isChosen(c.option)"
+            [disabled]="isDisabled(c.option) || loading()"
+            [title]="(isDisabled(c.option) ? 'proposals.noReroute' : c.hint) | transloco"
+            (click)="choose(c.option)">
+      {{ c.label | transloco }}
+    </button>
+  }
+</ng-template>
+
+<ng-template #humanCourse>
+  <section class="pc-course pc-course--human"
+           [class.pc-course--empty]="!human() && !chosenOption()"
+           [class.pc-course--choice-open]="humanOptionsExpanded()">
+    <header class="pc-course-head">
+      <span class="pc-course-name">{{ 'proposals.human' | transloco }}</span>
+      @if (chosenOption() || human()) {
+        @if (!decided() && chosenOption()) {
+          <div class="pc-choice-picker">
+            <button type="button"
+                    class="pc-course-sub pc-choice-toggle"
+                    [attr.aria-label]="'proposals.changeChoice' | transloco: { label: humanLabel() }"
+                    [attr.aria-expanded]="humanOptionsExpanded()"
+                    (click)="toggleHumanOptions()">
+              {{ humanLabel() }}
+              <span class="pc-choice-chevron" [class.is-open]="humanOptionsExpanded()" aria-hidden="true"></span>
+            </button>
+            @if (humanOptionsExpanded()) {
+              <div class="pc-options pc-options--dropdown" role="group" [attr.aria-label]="'proposals.optionAria' | transloco">
+                <ng-container [ngTemplateOutlet]="humanOptionButtons"></ng-container>
+              </div>
+            }
+          </div>
+        } @else {
+          <span class="pc-course-sub">{{ humanLabel() }}</span>
+        }
+      }
+    </header>
+
+    <div class="pc-course-body">
+      @if (human(); as v) {
+        <ng-container [ngTemplateOutlet]="courseMetrics" [ngTemplateOutletContext]="{ $implicit: v, courseId: 'human' }"></ng-container>
+      }
+
+      @if (!decided() && !chosenOption()) {
+        <div class="pc-options" role="group" [attr.aria-label]="'proposals.optionAria' | transloco">
+          <ng-container [ngTemplateOutlet]="humanOptionButtons"></ng-container>
+        </div>
+      }
+
+      @if (!human() && !decided()) {
+        @if (loading() && chosenOption(); as option) {
+          <p class="pc-placeholder is-busy">{{ 'proposals.computing' | transloco: { option: (optionLabelKey(option) | transloco) } }}</p>
+        } @else if (awaitingRoute()) {
+          <p class="pc-placeholder pc-placeholder--route">{{ 'proposals.drawRoute' | transloco }}</p>
+        } @else if (failed(); as message) {
+          <p class="pc-empty">{{ message }}</p>
+          <button type="button" class="pc-option" data-log="proposals.refreshCourses" (click)="load(chosenOption())">
+            {{ 'proposals.refreshCourses' | transloco }}
+          </button>
+        }
+      }
+      @if (chosenOption() === 'hold_until_clear' && shownApplied() !== 'human' && !decided()) {
+        <p class="pc-caveat">{{ 'proposals.holdCaveat' | transloco }}</p>
+      }
+      @if (shownApplied() === 'human') {
+        <p class="pc-taken">{{ 'proposals.taken' | transloco }}</p>
+      } @else if (human() && !decided()) {
+        <button type="button" class="pc-take pc-take--human" data-log="proposals.takeHuman" [disabled]="applying() !== null" (click)="take('human')">
+          {{ 'proposals.takeHuman' | transloco: { label: humanLabel() } }}
+        </button>
+      }
+    </div>
+  </section>
+</ng-template>
+
+<ng-template #courseMetrics let-v let-courseId="courseId">
+  <div class="pc-course-metrics">
+    <div class="pc-metric">
+      <span class="pc-metric-label">{{ 'proposals.comparisonArrival' | transloco }}</span>
+      @if (v.train.arrival_step == null) {
+        <span class="pc-metric-value bad">{{ 'proposals.notArriving' | transloco }}</span>
+      } @else {
+        <span class="pc-metric-value" [class.good]="betterThanPlan(v)" [class.bad]="worseThanPlan(v)">{{ v.train.arrival_step }}</span>
+      }
+    </div>
+    <div class="pc-metric">
+      <span class="pc-metric-label">{{ 'proposals.comparisonDestination' | transloco }}</span>
+      <span class="pc-metric-value">{{ v.system.done }}/{{ v.system.total }}</span>
+    </div>
+    @if (comparison(); as axes) {
+      @for (axis of axes; track axis.id) {
+        @let value = comparisonValue(axis, courseId);
+        <div class="pc-metric">
+          <span class="pc-metric-label">{{ (axis.id === 'lateness' ? 'proposals.axis.latenessShort' : 'proposals.axis.timeShort') | transloco }}</span>
+          <span class="pc-metric-value"
+                [class.good]="comparisonTone(axis, courseId) === 'good'"
+                [class.bad]="comparisonTone(axis, courseId) === 'bad'"
+                [class.is-void]="value === null">
+            {{ value === null ? ('proposals.notAvailable' | transloco) : value }}
+          </span>
+        </div>
+      }
+    }
+  </div>
 </ng-template>

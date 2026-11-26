@@ -60,6 +60,26 @@ describe('AppComponent', () => {
     expect(compiled.textContent).toContain('Flatland Dispatcher');
   });
 
+  it('lets the operator hide and restore the footer status details', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const toggle = root.querySelector<HTMLButtonElement>('.footer-toggle')!;
+    const details = toggle.getAttribute('aria-controls')!.split(' ').map(id => root.querySelector<HTMLElement>(`#${id}`)!);
+    const expectExpanded = (expanded: boolean) => {
+      expect(toggle.getAttribute('aria-expanded')).toBe(String(expanded));
+      expect(details.map(detail => detail.hidden)).toEqual([!expanded, !expanded]);
+    };
+
+    expectExpanded(true);
+    toggle.click();
+    fixture.detectChanges();
+    expectExpanded(false);
+    toggle.click();
+    fixture.detectChanges();
+    expectExpanded(true);
+  });
+
   // docs/plans/toolbar-under-guide.md D8.
   it('starts every guided leg at its own tempo, else at the default', () => {
     const cmp = TestBed.createComponent(AppComponent).componentInstance as unknown as {

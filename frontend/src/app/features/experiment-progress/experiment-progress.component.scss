@@ -95,3 +95,9 @@
 .xp__left {
   color: var(--app-text-muted);
 }
+
+.xp__controls {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}

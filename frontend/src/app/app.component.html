@@ -115,10 +115,10 @@
 
   <!-- One copy of the toolbar's bindings: at the top, or under the guide strip
        while that is shown (#167, docs/plans/toolbar-under-guide.md). -->
-  <ng-template #toolbar>
-    <app-toolbar [settingsActive]="settingsMode()" [scenarioPolicyActive]="scenarioPolicyMode()" [demoActive]="store.demoActive()" [demoIsLast]="store.demoIsLast()" [demoSurvey]="store.demoSurveyEnabled()" [finishLabel]="experimentRun.finishLabel()" (openSettings)="settingsMode() ? cancelSettings() : openSettings()" (openScenarioPolicy)="scenarioPolicyMode() ? cancelScenarioPolicySettings() : openScenarioPolicySettings()" (resetRequested)="resetWithSettings()" (finishDemoMode)="finishDemoMode()"></app-toolbar>
+  <ng-template #toolbar let-compact="compact">
+    <app-toolbar [compact]="!!compact" [settingsActive]="settingsMode()" [scenarioPolicyActive]="scenarioPolicyMode()" [demoActive]="store.demoActive()" [demoIsLast]="store.demoIsLast()" [demoSurvey]="store.demoSurveyEnabled()" [finishLabel]="experimentRun.finishLabel()" (openSettings)="settingsMode() ? cancelSettings() : openSettings()" (openScenarioPolicy)="scenarioPolicyMode() ? cancelScenarioPolicySettings() : openScenarioPolicySettings()" (resetRequested)="resetWithSettings()" (finishDemoMode)="finishDemoMode()"></app-toolbar>
   </ng-template>
-  @if ((!runtimeLayoutActive() || presetHeaderToolbar()) && !(store.demoActive() && store.demoIntroPending()) && !demoComplete() && !tourOpeningOpen() && !experimentDone() && !decisionLogReview() && !replay.mainScreen() && !toolbarUnderGuide()) {
+  @if ((!runtimeLayoutActive() || presetHeaderToolbar()) && !(store.demoActive() && store.demoIntroPending()) && !demoComplete() && !tourOpeningOpen() && !experimentDone() && !decisionLogReview() && !replay.mainScreen() && !toolbarUnderGuide() && !toolbarInProgress()) {
     <ng-container [ngTemplateOutlet]="toolbar"></ng-container>
   }
 
@@ -142,12 +142,16 @@
     } @else if (decisionLogReview()) {
       <app-decision-review (continued)="continueAfterDecisionLog()"></app-decision-review>
     } @else if (experimentDone()) {
-      <!-- End of a guided condition: the record is saved (docs/plans/experiment-workflow.md §6). -->
       <main class="experiment-done">
         <div class="experiment-done__card">
-          <sbb-title level="2" visual-level="3">{{ 'experimentRun.done.title' | transloco }}</sbb-title>
-          <p>{{ 'experimentRun.done.body' | transloco }}</p>
-          <sbb-button size="m" (click)="exitToStart()">{{ 'experimentRun.done.back' | transloco }}</sbb-button>
+          @if (tutorialPreview) {
+            <sbb-title level="2" visual-level="3">{{ 'log.tutorialPreviewCompleted' | transloco }}</sbb-title>
+            <sbb-button size="m" (click)="resetTutorialPreview()">{{ 'log.resetPreview' | transloco }}</sbb-button>
+          } @else {
+            <sbb-title level="2" visual-level="3">{{ 'experimentRun.done.title' | transloco }}</sbb-title>
+            <p>{{ 'experimentRun.done.body' | transloco }}</p>
+            <sbb-button size="m" (click)="exitToStart()">{{ 'experimentRun.done.back' | transloco }}</sbb-button>
+          }
         </div>
       </main>
     } @else if (demoComplete() && activeBriefing()?.closing && activeBriefing(); as briefing) {
@@ -156,7 +160,11 @@
       <app-demo-complete (restart)="startDemoSession()" (exit)="exitDemo()"></app-demo-complete>
     } @else {
     @if (replay.active() ? replay.multiLeg() : experimentRun.multiLeg()) {
-      <app-experiment-progress></app-experiment-progress>
+      <app-experiment-progress [controls]="toolbarInProgress()">
+        @if (toolbarInProgress()) {
+          <ng-container [ngTemplateOutlet]="toolbar" [ngTemplateOutletContext]="{ compact: true }"></ng-container>
+        }
+      </app-experiment-progress>
     }
     @if (guideShown()) {
       <app-tour-guide></app-tour-guide>
@@ -179,6 +187,7 @@
           <div
             class="runtime-design__row"
             [class.runtime-design__row--fixed]="runtimeRowHeightPx(row) !== null"
+            [class.runtime-design__row--fill]="runtimeRowFillsViewport(row)"
             [style.height.px]="runtimeRowHeightPx(row)"
             [style.grid-template-columns]="runtimeRowGridTemplate(row)"
             [attr.data-runtime-row]="row.id"
@@ -1083,35 +1092,44 @@
   }
 
 
-  <footer class="footer">
+  <footer class="footer" [class.footer--collapsed]="!footerStatusExpanded()">
     <div class="footer-left">
+      <div id="footer-run-status" class="footer-run-status" [hidden]="!footerStatusExpanded()">
+        @if (store.session()) {
+          @if (store.demoActive()) {
+            <span class="footer-demo-progress" [attr.title]="'footer.progressTitle' | transloco">
+              @if (experimentRun.active()) {
+                {{ activeTourName() }} · {{ experimentRun.currentLegLabel() }} · <strong>{{ currentModeLabel() }}</strong>
+              } @else {
+                {{ activeTourName() }} · {{ 'footer.mode' | transloco }} {{ store.demoStepIndex() + 1 }}/{{ store.demoSequence().length }} · <strong>{{ currentModeLabel() }}</strong>
+              }
+            </span>
+          }
+          <span>{{ 'footer.step' | transloco }} <strong>{{ store.elapsedSteps() }}</strong> / {{ store.maxSteps() }}</span>
+          <span>{{ 'footer.grid' | transloco }} <strong>{{ store.state()?.width }} × {{ store.state()?.height }}</strong></span>
+          <span>{{ 'footer.agents' | transloco }} <strong>{{ store.agents().length }}</strong></span>
+          @if (store.isCoLearning()) {
+            <span class="footer-interventions" [attr.title]="'footer.interventionsTitle' | transloco">
+              {{ 'footer.interventions' | transloco }} <strong>{{ store.interventionCount() }}</strong>
+            </span>
+          }
+          @if (store.playing()) {
+            <span class="playing-indicator">
+              <sbb-loading-indicator-circle size="s"></sbb-loading-indicator-circle>
+              {{ 'footer.playing' | transloco }}
+            </span>
+          }
+          @if (store.loading()) {
+            <span class="loading">{{ 'footer.loading' | transloco }}</span>
+          }
+          @if (tutorialPreview) {
+            <strong>{{ 'log.tutorialPreviewLabel' | transloco }}</strong>
+          }
+        } @else {
+          <span class="footer-idle">{{ 'train.noSession' | transloco }}</span>
+        }
+      </div>
       @if (store.session()) {
-        @if (store.demoActive()) {
-          <span class="footer-demo-progress" [attr.title]="'footer.progressTitle' | transloco">
-            @if (experimentRun.active()) {
-              {{ activeTourName() }} · {{ experimentRun.currentLegLabel() }} · <strong>{{ currentModeLabel() }}</strong>
-            } @else {
-              {{ activeTourName() }} · {{ 'footer.mode' | transloco }} {{ store.demoStepIndex() + 1 }}/{{ store.demoSequence().length }} · <strong>{{ currentModeLabel() }}</strong>
-            }
-          </span>
-        }
-        <span>{{ 'footer.step' | transloco }} <strong>{{ store.elapsedSteps() }}</strong> / {{ store.maxSteps() }}</span>
-        <span>{{ 'footer.grid' | transloco }} <strong>{{ store.state()?.width }} × {{ store.state()?.height }}</strong></span>
-        <span>{{ 'footer.agents' | transloco }} <strong>{{ store.agents().length }}</strong></span>
-        @if (store.isCoLearning()) {
-          <span class="footer-interventions" [attr.title]="'footer.interventionsTitle' | transloco">
-            {{ 'footer.interventions' | transloco }} <strong>{{ store.interventionCount() }}</strong>
-          </span>
-        }
-        @if (store.playing()) {
-          <span class="playing-indicator">
-            <sbb-loading-indicator-circle size="s"></sbb-loading-indicator-circle>
-            {{ 'footer.playing' | transloco }}
-          </span>
-        }
-        @if (store.loading()) {
-          <span class="loading">{{ 'footer.loading' | transloco }}</span>
-        }
         <!-- A shift the operator declared over is finished for questionnaire
              purposes too; waiting for step 400 would only hide the survey. -->
         <!-- A tour with its own debrief is run as an interview: the questions are
@@ -1127,30 +1145,27 @@
             {{ 'footer.finishExperiment' | transloco }}
           </button>
         }
-        <button class="footer-record-btn" type="button" [attr.title]="'footer.exportRecordTitle' | transloco"
-                (click)="interactionLog.exportCurrent()">
-          {{ 'footer.exportRecord' | transloco }}
-        </button>
+        @if (!tutorialPreview) {
+          <button class="footer-record-btn" type="button" [attr.title]="'footer.exportRecordTitle' | transloco"
+                  (click)="interactionLog.exportCurrent()">
+            {{ 'footer.exportRecord' | transloco }}
+          </button>
+        }
         @if (interactionLog.autosaveFailed()) {
           <span class="footer-record-warn">{{ 'footer.autosaveFailed' | transloco }}</span>
         }
         @if (interactionLog.streamLogFailed()) {
           <span class="footer-record-warn" [attr.title]="'footer.streamLogFailedTitle' | transloco">{{ 'footer.streamLogFailed' | transloco }}</span>
         }
-        @switch (interactionLog.sinkStatus()) {
-          @case ('ok') {
-            <span class="footer-record-sink" [attr.title]="'footer.sinkOkTitle' | transloco">{{ 'footer.sinkOk' | transloco }}</span>
-          }
-          @case ('failed') {
-            <span class="footer-record-warn">{{ 'footer.sinkFailed' | transloco }}</span>
-          }
+        @if (interactionLog.sinkStatus() === 'failed') {
+          <span class="footer-record-warn">{{ 'footer.sinkFailed' | transloco }}</span>
+        } @else if (footerStatusExpanded() && interactionLog.sinkStatus() === 'ok') {
+          <span class="footer-record-sink" [attr.title]="'footer.sinkOkTitle' | transloco">{{ 'footer.sinkOk' | transloco }}</span>
         }
-      } @else {
-        <span class="footer-idle">{{ 'train.noSession' | transloco }}</span>
       }
     </div>
-  
-    <div class="footer-right">
+
+    <div id="footer-connection-status" class="footer-right" [hidden]="!footerStatusExpanded()">
       <!-- Which build is on screen. `dev` = served locally; a sha + timestamp
            means this is the deployed Space image. Without it "did the deploy
            land?" can only be answered by guessing at the UI. -->
@@ -1170,6 +1185,19 @@
         <span class="ws-dot"></span>
       </span>
     </div>
+    <button class="footer-toggle" type="button"
+            [attr.aria-expanded]="footerStatusExpanded()"
+            aria-controls="footer-run-status footer-connection-status"
+            [attr.aria-label]="'footer.sessionStatus' | transloco"
+            [attr.title]="'footer.sessionStatus' | transloco"
+            (click)="footerStatusExpanded.set(!footerStatusExpanded())">
+      @if (!footerStatusExpanded()) {
+        {{ 'footer.sessionStatus' | transloco }}
+      }
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d="m3 10 5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.5" />
+      </svg>
+    </button>
   </footer>
 
   @if (replay.active()) {

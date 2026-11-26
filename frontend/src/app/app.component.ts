@@ -58,6 +58,7 @@ import { ContributeComponent } from './features/contribute/contribute.component'
 import { TOURS, TOUR_ALIASES, Tour, TourVariant, tourBriefingId, tourById } from './core/demo/tours';
 import { ExperimentLeg, STUDY_CONDITIONS, StudyCondition, conditionId, conditionScenarioId, hasFinishConfirm, hasShiftSummary, isGuidedCondition } from './core/demo/study-conditions';
 import { ExperimentRunService, ExperimentRunState, SubmittedQuestionnaire, newExperimentRunId } from './core/demo/experiment-run.service';
+import { TUTORIAL_PREVIEW } from './core/demo/tutorial-preview';
 import { ExperimentProgressComponent } from './features/experiment-progress/experiment-progress.component';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { LanguageService } from './core/i18n/language.service';
@@ -695,6 +696,17 @@ export class AppComponent implements OnInit {
   /** The toolbar's slot under the guide only exists with a session; until then
    *  (e.g. between legs) it stays at the top with its loading indicator. */
   readonly toolbarUnderGuide = computed(() => this.guideShown() && !!this.store.session());
+  /** A run with a progress bar carries the toolbar's controls in it, in
+   *  place of a bar of their own; under the guide strip they stay there. */
+  toolbarInProgress(): boolean {
+    return (
+      !this.replay.active() &&
+      this.experimentRun.multiLeg() &&
+      !!this.store.session() &&
+      !this.toolbarUnderGuide() &&
+      (!this.runtimeLayoutActive() || this.presetHeaderToolbar())
+    );
+  }
   /** The tour's opening page is showing; it precedes the first mode intro. */
   readonly tourOpeningOpen = signal(false);
 
@@ -804,6 +816,8 @@ export class AppComponent implements OnInit {
   /** Guided conditions: the "Geführtes Experiment" of one participant each. */
   readonly guidedConditions = STUDY_CONDITIONS.filter((c) => isGuidedCondition(c));
   readonly experimentRun = inject(ExperimentRunService);
+  readonly tutorialPreview = inject(TUTORIAL_PREVIEW);
+  readonly footerStatusExpanded = signal(!this.tutorialPreview);
   readonly conditionId = conditionId;
   readonly hasShiftSummary = hasShiftSummary;
   /** Experiments door: a fixed study condition, or a guided condition
@@ -902,7 +916,9 @@ export class AppComponent implements OnInit {
    * `ngOnInit`.
    */
   private applyWelcomeDeepLink(): void {
-    const segments = window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(safeDecode);
+    const segments = this.tutorialPreview
+      ? ['experiment', 'plan-b-p01', 'tutorial', 'start']
+      : window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(safeDecode);
     const autoStart = segments[segments.length - 1] === 'start';
     if (autoStart) segments.pop();
 
@@ -939,7 +955,7 @@ export class AppComponent implements OnInit {
    * deep links again.
    */
   private syncWelcomeDeepLink(): void {
-    if (this.store.session()) return;
+    if (this.tutorialPreview || this.store.session()) return;
     if (this.showWidgetsGallery || this.showAlgorithmsGallery || this.showScenarioGallery
       || this.showInfrastructureBuilder || this.showLayoutDesigner || this.showContribute) return;
 
@@ -1106,7 +1122,7 @@ export class AppComponent implements OnInit {
     // A scenario folder that did not load is left out of the list and logged
     // by the backend (scenario_presets.discover_scenarios): refuse here, before
     // the participant is in, not at the leg that needs it.
-    const missing = this.missingLegScenario(legs);
+    const missing = this.missingLegScenario(this.tutorialPreview ? legs.slice(0, 1) : legs);
     this.missingExperimentScenario.set(missing);
     if (missing) return;
     const legIndex = resume ? Math.min(Math.max(0, resume.legIndex), legs.length - 1) : 0;
@@ -1128,8 +1144,9 @@ export class AppComponent implements OnInit {
     this.store.stopDemo();
     this.demoComplete.set(false);
     const briefing = briefingById(tourBriefingId(condition, this.i18n.lang()));
+    const withOpening = !this.tutorialPreview && !!briefing?.opening;
     if (resume) this.experimentRun.resume(condition, resume);
-    else this.experimentRun.start(condition, !!briefing?.opening);
+    else this.experimentRun.start(condition, withOpening);
     this.store.setInteractionMode(condition.mode);
     this.tourContext.set(briefing);
     if (resume) this.tourContext.shiftHistory.set(resume.shiftHistory);
@@ -1139,7 +1156,7 @@ export class AppComponent implements OnInit {
     for (let i = 0; i < legIndex; i++) this.store.advanceDemo();
     this.createSession(this.legSessionOpts(opts, leg, this.pinExperimentPolicy()));
     this.experimentRun.legStarted();
-    this.tourOpeningOpen.set(!resume && !!briefing?.opening);
+    this.tourOpeningOpen.set(!resume && withOpening);
     // Broken off in a questionnaire: back to it, not to the leg's intro card.
     // The fresh session only lies behind it; a questionnaire already
     // submitted moves the run on, as its submit would have.
@@ -1208,7 +1225,9 @@ export class AppComponent implements OnInit {
         }
         this.decisionLogReviewed = false;
         run.finishLeg(reason);
-        if (run.hasLegSurvey()) {
+        if (this.tutorialPreview) {
+          this.completeExperiment();
+        } else if (run.hasLegSurvey()) {
           run.setPhase('legSurvey');
           this.openExperimentSurvey();
         } else {
@@ -1241,6 +1260,10 @@ export class AppComponent implements OnInit {
     this.decisionLogReviewed = true;
     this.decisionLogReview.set(null);
     this.advanceExperiment(reason);
+  }
+
+  resetTutorialPreview(): void {
+    window.location.reload();
   }
 
   /** No Schichtbilanz between legs; after the last one, the one over all of them,
@@ -2008,7 +2031,7 @@ export class AppComponent implements OnInit {
       : tour
         ? { kind: 'tour' as const, id: tour.tourId, runId: tour.runId, runStartedAt: tour.startedAt }
         : opts.run;
-    this.store.newSession(runRef ? { ...opts, run: runRef } : opts);
+    this.store.newSession(this.tutorialPreview ? { ...opts, run: undefined } : runRef ? { ...opts, run: runRef } : opts);
   }
 
 
@@ -2521,7 +2544,9 @@ export class AppComponent implements OnInit {
     return zone || 'custom';
   }
 
-  runtimeColumnClassString(column: { id?: string; zone?: string } | null | undefined): string {
+  runtimeColumnClassString(
+    column: { id?: string; zone?: string; panels?: Array<{ type?: string }> } | null | undefined,
+  ): string {
     const raw = this.runtimePanelZone(column).toLowerCase();
 
     const isLeft = raw === 'left';
@@ -2541,11 +2566,40 @@ export class AppComponent implements OnInit {
       classes.push('runtime-design__column--custom');
     }
 
+    if (this.runtimeColumnHasStackedCenterPanels(column)) {
+      classes.push('runtime-design__column--stacked-center');
+    }
+
     if (!isKnown) {
       classes.push('runtime-design__column--custom');
     }
 
     return Array.from(new Set(classes)).join(' ');
+  }
+
+  runtimeColumnHasStackedCenterPanels(
+    column: { id?: string; zone?: string; panels?: Array<{ type?: string }> } | null | undefined,
+  ): boolean {
+    const raw = this.runtimePanelZone(column).toLowerCase();
+    const isCenter = raw === 'center' || raw === 'middle' || raw === 'main';
+    const panels = column?.panels ?? [];
+    return (
+      isCenter &&
+      panels.some((panel) => panel.type === 'view-tabs') &&
+      panels.some((panel) => panel.type === 'timetable')
+    );
+  }
+
+  runtimeRowFillsViewport(
+    row: {
+      heightPx?: number | null;
+      columns?: Array<{ id?: string; zone?: string; panels?: Array<{ type?: string }> }>;
+    } | null,
+  ): boolean {
+    return (
+      this.runtimeRowHeightPx(row) === null &&
+      (row?.columns ?? []).some((column) => this.runtimeColumnHasStackedCenterPanels(column))
+    );
   }
 
   runtimeLayoutActive(): boolean {

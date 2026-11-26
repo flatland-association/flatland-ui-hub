@@ -11,6 +11,124 @@ import { ReplayService } from '../../core/replay/replay.service';
 import { ProposalChoiceService } from '../../core/proposals/proposal-choice.service';
 import { proposalSnapshot } from '../../testing/proposal-snapshot';
 
+describe('ProposalCompareComponent — embedded human options', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('starts with actions only, then shows an editable human course inside its card', () => {
+    TestBed.configureTestingModule({
+      imports: [ProposalCompareComponent],
+      providers: [
+        ...provideTranslocoTesting(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTourContextStub(false),
+      ],
+    });
+    const store = TestBed.inject(SessionStore);
+    store.session.set({ id: 'sess-1' } as SessionInfo);
+    store.selectedHandle.set(0);
+    store.interactionMode.set('co-learning');
+    const fixture = TestBed.createComponent(ProposalCompareComponent);
+    fixture.componentInstance.embedded = true;
+    fixture.detectChanges();
+
+    const http = TestBed.inject(HttpTestingController);
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = '280px';
+    const humanCourse = element.querySelector<HTMLElement>('.pc-course.pc-course--human');
+    const options = humanCourse?.querySelector<HTMLElement>('.pc-options');
+    expect(humanCourse).toBeTruthy();
+    expect(options).toBeTruthy();
+    expect(options?.querySelectorAll('.pc-option').length).toBe(4);
+    expect(options?.closest('.pc-course')).toBe(humanCourse);
+    expect(element.querySelector('.pc > .pc-options')).toBeNull();
+    expect(humanCourse?.querySelector('.pc-course-metrics')).toBeNull();
+    expect(humanCourse?.querySelector('.pc-course-sub')).toBeNull();
+    expect(humanCourse?.querySelector('.pc-loading')).toBeNull();
+
+    http.expectOne((request) => request.url.endsWith('/proposals')).flush(proposalSnapshot('ai').result);
+    fixture.detectChanges();
+    const loadedHumanCourse = element.querySelector<HTMLElement>('.pc-course.pc-course--human');
+    const courses = Array.from(element.querySelectorAll<HTMLElement>('.pc-courses > .pc-course'));
+    expect(courses.length).toBe(3);
+    expect(loadedHumanCourse?.querySelector('.pc-options')).toBeTruthy();
+    expect(loadedHumanCourse?.classList.contains('pc-course--empty')).toBeTrue();
+    expect(courses.map((course) =>
+      ['human', 'ai', 'plan'].find((id) => course.classList.contains(`pc-course--${id}`)),
+    )).toEqual(['human', 'ai', 'plan']);
+    expect(loadedHumanCourse?.querySelector('.pc-take')).toBeNull();
+    expect(element.querySelectorAll('.pc-courses > .pc-course:not(.pc-course--human) .pc-take').length).toBe(2);
+    expect(loadedHumanCourse?.querySelector('.pc-course-metrics')).toBeNull();
+    const metricRows = courses.slice(1).map((course) =>
+      Array.from(course.querySelectorAll('.pc-metric-label')).map((label) => label.textContent?.trim()),
+    );
+    expect(metricRows[0]).toEqual(metricRows[1]);
+    expect(element.querySelector('.pc-matrix')).toBeNull();
+    const compareHeading = element.querySelector('.pc-compare');
+    const cardsContainer = element.querySelector('.pc-courses');
+    expect(!!(compareHeading!.compareDocumentPosition(cardsContainer!) & Node.DOCUMENT_POSITION_FOLLOWING))
+      .withContext('the comparison heading comes before the cards')
+      .toBeTrue();
+
+    const humanResult = proposalSnapshot('ai').result;
+    fixture.componentInstance.choose('hold');
+    fixture.detectChanges();
+    http.expectOne((request) => request.url.endsWith('/proposals')).flush({
+      ...humanResult,
+      variants: [...humanResult.variants, {
+        ...humanResult.variants[0],
+        id: 'human',
+        source: 'operator',
+        choice: 'hold',
+      }],
+    });
+    fixture.detectChanges();
+    const humanTake = loadedHumanCourse?.querySelector('[data-log="proposals.takeHuman"]');
+    expect(humanTake).toBeTruthy();
+    expect(humanTake?.closest('.pc-course')).toBe(loadedHumanCourse);
+    expect(loadedHumanCourse?.classList.contains('pc-course--empty')).toBeFalse();
+    const choiceToggle = loadedHumanCourse?.querySelector<HTMLButtonElement>('.pc-choice-toggle');
+    expect(choiceToggle?.textContent?.trim()).toBeTruthy();
+    expect(choiceToggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(loadedHumanCourse?.querySelector('.pc-options')).toBeNull();
+    const headerHeights = () => courses.map(course => course.querySelector('.pc-course-head')!.getBoundingClientRect().height);
+    const metricTops = () => courses.map(course => course.querySelector('.pc-metric')!.getBoundingClientRect().top);
+    const closedHeights = headerHeights();
+    expect(Math.max(...closedHeights) - Math.min(...closedHeights)).toBeLessThan(1);
+    expect(Math.max(...metricTops()) - Math.min(...metricTops())).toBeLessThan(1);
+
+    choiceToggle?.click();
+    fixture.detectChanges();
+    expect(choiceToggle?.getAttribute('aria-expanded')).toBe('true');
+    const choiceMenu = loadedHumanCourse?.querySelector<HTMLElement>('.pc-options--dropdown');
+    expect(choiceMenu?.querySelectorAll('.pc-option').length).toBe(4);
+    expect(choiceMenu?.parentElement?.classList.contains('pc-choice-picker')).toBeTrue();
+    expect(getComputedStyle(choiceMenu!).position).toBe('absolute');
+    expect(headerHeights()).toEqual(closedHeights);
+    expect(loadedHumanCourse?.querySelector('.pc-options .pc-option.is-chosen')).toBeTruthy();
+    expect(http.match((request) => request.url.endsWith('/proposals')).length).toBe(0);
+    expect(http.match((request) => request.url.endsWith('/proposals/apply')).length).toBe(0);
+
+    loadedHumanCourse?.querySelector<HTMLButtonElement>('.pc-option:not(.is-chosen)')?.click();
+    fixture.detectChanges();
+    http.expectOne((request) => request.url.endsWith('/proposals')).flush({
+      ...humanResult,
+      variants: [...humanResult.variants, {
+        ...humanResult.variants[0],
+        id: 'human',
+        source: 'operator',
+        choice: 'hold_until_clear',
+      }],
+    });
+    fixture.detectChanges();
+    expect(loadedHumanCourse?.querySelector('.pc-options')).toBeNull();
+    expect(fixture.componentInstance.chosenOption()).toBe('hold_until_clear');
+    expect(loadedHumanCourse?.querySelector('.pc-choice-toggle')?.getAttribute('aria-expanded')).toBe('false');
+    expect(Math.max(...headerHeights()) - Math.min(...headerHeights())).toBeLessThan(1);
+    expect(Math.max(...metricTops()) - Math.min(...metricTops())).toBeLessThan(1);
+  });
+});
+
 /** The reflection is asked in the decision log, not in this panel
  *  (docs/plans/reflection-inline.md §4.2, D20). */
 describe('ProposalCompareComponent — the reflection', () => {
@@ -119,14 +237,13 @@ describe('ProposalCompareComponent — decided', () => {
     fixture.componentRef.setInput('decided', proposalSnapshot('plan'));
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelectorAll('.pc-course').length).toBe(2);
     expect(el.querySelector('.pc-compare')).toBeTruthy();
     expect(el.querySelector('.pc-course--plan .pc-taken')).toBeTruthy();
     expect(el.querySelector('.pc-options')).toBeNull();
     expect(el.querySelector('.pc-take')).toBeNull();
     expect(el.querySelector('.pc-note')).toBeNull();
     expect(el.querySelector('.pc-toggle')).withContext('no alternatives').toBeNull();
-    expect(el.querySelector('.pc-course--empty')).withContext('no empty MENSCH column').toBeNull();
+    expect(el.querySelector('.pc-course--human')).withContext('no empty MENSCH card').toBeNull();
   });
 });
 

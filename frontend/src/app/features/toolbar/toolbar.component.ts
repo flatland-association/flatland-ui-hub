@@ -8,6 +8,7 @@ import { PolicyName } from '../../core/models';
 import { ApiService } from '../../core/api.service';
 import { PLAY_SPEED_MAX_LEVEL, PLAY_SPEED_MIN_LEVEL } from '../../core/play-speed';
 import { ExperimentRunService } from '../../core/demo/experiment-run.service';
+import { TUTORIAL_PREVIEW } from '../../core/demo/tutorial-preview';
 
 @Component({
   selector: 'app-toolbar',
@@ -30,6 +31,9 @@ export class ToolbarComponent {
   @Input() demoSurvey = true;
   /** A guided condition names where its finish button leads (docs/plans/experiment-workflow.md §5.4). */
   @Input() finishLabel: string | null = null;
+  /** Inside the experiment's progress bar: no bar of its own, smaller
+   *  buttons, and play/pause as an icon only. */
+  @Input() compact = false;
   @Output() openSettings = new EventEmitter<void>();
   @Output() openScenarioPolicy = new EventEmitter<void>();
   @Output() resetRequested = new EventEmitter<void>();
@@ -37,6 +41,7 @@ export class ToolbarComponent {
   store = inject(SessionStore);
   readonly uiConfig = inject(UiConfigService);
   readonly experimentRun = inject(ExperimentRunService);
+  readonly tutorialPreview = inject(TUTORIAL_PREVIEW);
   private api = inject(ApiService);
   newWidth = signal(50);
   newHeight = signal(20);
@@ -66,11 +71,14 @@ export class ToolbarComponent {
   readonly missingRlSelection = computed(() => this.store.isSpecialistPolicy(this.policy())
     && !this.selectablePolicies().some(p => p.id === this.policy()));
 
+  readonly showSpeedControl = computed(() => !this.uiConfig.isHidden('control.playback'));
+  readonly showPlayButton = computed(() => this.showSpeedControl() || this.tutorialPreview);
+
   /** The divider before the finish button separates it from what stands left
    *  of it; under Plan B that can be nothing (docs/plans/toolbar-under-guide.md F11). */
   readonly finishDividerShown = computed(
     () =>
-      !this.uiConfig.isHidden('control.playback') ||
+      this.showPlayButton() ||
       this.selectablePolicies().length > 1 ||
       this.store.episodeDone() ||
       this.store.loading() ||

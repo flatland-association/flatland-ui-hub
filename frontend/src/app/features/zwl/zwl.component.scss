@@ -134,10 +134,9 @@
 .zwd__plot {
   position: relative;
   flex: 1;
-  // A floor for hosts that give the panel no height of their own (a view-tabs
-  // panel without `minBodyHeight`): the scroller inside is absolute, so without
-  // it the plot collapses to nothing.
-  min-height: 320px;
+  // An intrinsic floor for unsized hosts; a bounded tab card can let the plot
+  // shrink and leave excess content to the scroller.
+  min-height: var(--zwd-plot-min-height, 320px);
   overflow: hidden;
 }
 

@@ -11,6 +11,7 @@ import { interventionsFrom, shiftKpis } from '../shift-review';
 import { LegFinishReason, ShiftRecord, TourContextService } from './tour-context.service';
 import { TourGuideService } from './tour-guide.service';
 import { ExperimentLeg, StudyCondition, conditionId, hasFinishConfirm, hasShiftSummary } from './study-conditions';
+import { TUTORIAL_PREVIEW } from './tutorial-preview';
 
 /**
  * Where a guided condition's run stands (docs/plans/experiment-workflow.md §5).
@@ -60,6 +61,7 @@ export class ExperimentRunService {
   private readonly guide = inject(TourGuideService);
   private readonly interactionLog = inject(InteractionLogService);
   private readonly i18n = inject(LanguageService);
+  private readonly tutorialPreview = inject(TUTORIAL_PREVIEW);
 
   readonly condition = signal<StudyCondition | null>(null);
   readonly phase = signal<ExperimentPhase>('running');
@@ -134,6 +136,7 @@ export class ExperimentRunService {
     if (!this.active()) return null;
     switch (this.phase()) {
       case 'running':
+        if (this.tutorialPreview) return this.i18n.t('log.tutorialPreviewFinish');
         if (this.hasLegSurvey()) return this.i18n.t('experimentRun.finish.toQuestionnaire');
         if (this.isLast()) {
           return this.i18n.t(this.hasShiftSummary() ? 'experimentRun.finish.toReview' : 'experimentRun.finish.toQuestionnaire');
@@ -326,6 +329,11 @@ export class ExperimentRunService {
     const c = this.condition();
     const runId = this.experimentRunId();
     if (!c || !runId) return;
+    if (this.tutorialPreview) {
+      if (status === 'completed') this.phase.set('done');
+      else this.reset();
+      return;
+    }
     this.interactionLog.autosave();
     const header = this.interactionLog.header();
     const record = buildExperimentRunRecord(
@@ -375,6 +383,7 @@ export class ExperimentRunService {
   // ── Persistence (§5.3) ───────────────────────────────────────────────────
 
   private persist(): void {
+    if (this.tutorialPreview) return;
     const c = this.condition();
     const runId = this.experimentRunId();
     if (!c || !runId || this.phase() === 'done') return;
@@ -398,6 +407,7 @@ export class ExperimentRunService {
 
   /** An interrupted run in this browser, if any. */
   readPersisted(): ExperimentRunState | null {
+    if (this.tutorialPreview) return null;
     try {
       const raw = localStorage.getItem(EXPERIMENT_RUN_STORAGE_KEY);
       const state = raw ? (JSON.parse(raw) as ExperimentRunState) : null;
@@ -408,6 +418,7 @@ export class ExperimentRunService {
   }
 
   clearPersisted(): void {
+    if (this.tutorialPreview) return;
     try {
       localStorage.removeItem(EXPERIMENT_RUN_STORAGE_KEY);
     } catch {

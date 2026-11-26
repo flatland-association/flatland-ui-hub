@@ -582,6 +582,9 @@ output of `node frontend/scripts/data-log-ids.mjs`; `npm run i18n:check`
 fails when an id is not a translation key. Ids are not renamed between
 studies: a control whose meaning changes gets a new one.
 
+The removed map train popup no longer emits `map.closeTrainOptions` or
+`map.openHandlungsoptionen`. Their translation keys remain for existing logs.
+
 <!-- data-log-ids:start -->
 | Click id (`target`) | Template |
 |---|---|
@@ -600,7 +603,6 @@ studies: a control whose meaning changes gets a new one.
 | `log.action.<opt.action>` | `features/impact-panel/impact-panel.component.html` |
 | `log.reflectionOpen` | `features/decision-log/decision-log-panel.component.html` |
 | `log.showOpenReflections` | `features/decision-log/decision-log-panel.component.html` |
-| `map.closeTrainOptions` | `features/flatland-map/flatland-map.component.html` |
 | `mode.<m.id>` | `app.component.html` |
 | `panels.coLearningReflection` | `features/co-learning-reflection/co-learning-reflection.component.html` |
 | `proposals.inspectCourse` | `features/proposal-compare/proposal-compare.component.html` |

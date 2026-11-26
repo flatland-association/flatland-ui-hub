@@ -90,6 +90,18 @@
   font-weight: 600;
 }
 
+.tt-table td.tt-status {
+  white-space: normal;
+}
+
+.tt-action {
+  display: block;
+  margin-top: 2px;
+  color: var(--app-whatif-human);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
 .tt-status[data-tone='ok'] {
   color: var(--app-text-muted);
 }

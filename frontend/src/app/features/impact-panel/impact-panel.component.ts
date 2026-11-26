@@ -13,6 +13,7 @@ import { ActionInt, REROUTE_ACTION } from '../../core/models';
 import { LearningRecord } from '../../core/learning-store.service';
 import { matchingRule, measureOf } from '../../core/demo/rule-match';
 import { ClickLogService } from '../../core/interaction-log/click-log.service';
+import { PanelFrameService } from '../../core/layout/panel-frame';
 
 /**
  * Impact analysis panel (Phase 1): when a train malfunctions, shows which other
@@ -48,6 +49,7 @@ export class ImpactPanelComponent implements OnDestroy {
   private api = inject(ApiService);
   private colors = inject(AgentColorService);
   private identity = inject(TrainIdentityService);
+  private readonly frames = inject(PanelFrameService);
 
   trainName(handle: number): string {
     return this.identity.nameFor(handle);
@@ -197,6 +199,20 @@ export class ImpactPanelComponent implements OnDestroy {
   });
 
   constructor() {
+    // In a layout frame, the count goes in the frame's title, and the frame
+    // stays closed until a train is affected and closes once none is.
+    let framedHadImpact: boolean | null = null;
+    effect(() => {
+      if (!this.embedded) return;
+      const count = this.items().length;
+      untracked(() => {
+        this.frames.setCount('impact', count);
+        const has = count > 0;
+        if (has !== framedHadImpact) this.frames.setExpanded('impact', has);
+        framedHadImpact = has;
+      });
+    });
+
     // Auto-EXPAND when conflicts appear; never auto-collapse (that open/close
     // thrash was part of the chaotic feel). The user can collapse manually.
     effect(() => {
@@ -322,6 +338,7 @@ export class ImpactPanelComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.embedded) this.frames.setCount('impact', null);
     this._stopPoll();
     this._stopCountdown();
   }

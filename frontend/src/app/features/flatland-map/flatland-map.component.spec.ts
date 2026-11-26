@@ -1,59 +1,71 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { TourContextService } from '../../core/demo/tour-context.service';
 import { SessionStore } from '../../core/session.store';
 import { CurrentDelayService } from '../../core/timetable/current-delay.service';
 import { provideTranslocoTesting } from '../../testing/transloco-testing';
 import { FlatlandMapComponent } from './flatland-map.component';
 
-/** The "×" on a train's option strip (docs/plans/plan-b-small-changes.md,
- *  item 6, finding F-7). */
-describe('FlatlandMapComponent — closing a train\'s option strip', () => {
-  let c: FlatlandMapComponent;
-  let store: SessionStore;
-
-  beforeEach(() => {
+describe('FlatlandMapComponent — viewport background', () => {
+  it('covers the map viewport after panning and zooming', () => {
     TestBed.configureTestingModule({
       imports: [FlatlandMapComponent],
       providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
     });
-    store = TestBed.inject(SessionStore);
-    c = TestBed.createComponent(FlatlandMapComponent).componentInstance;
-  });
+    const store = TestBed.inject(SessionStore);
+    const grid = { width: 25, height: 6, num_agents: 0 };
+    store.session.set({ id: 'map-viewport', ...grid });
+    store.state.set({
+      ...grid, elapsed_steps: 0, max_episode_steps: 40, agents: [], rail_grid: [], rail_tiles: [], episode_done: false,
+    });
+    const fixture = TestBed.createComponent(FlatlandMapComponent);
+    fixture.componentInstance.panY.set(-40);
+    fixture.componentInstance.zoom.set(2);
+    fixture.detectChanges();
 
-  it('keeps the train selected when its strip is closed', () => {
-    c.toggleSelect(3);
-    expect(store.selectedHandle()).toBe(3);
-    c.closeTrainOptions(3);
-    TestBed.tick();
-    expect(c.trainOptionsClosedFor()).toBe(3);
-    expect(store.selectedHandle()).toBe(3);
+    const map = (fixture.nativeElement as HTMLElement).querySelector<SVGSVGElement>('svg.flatland-svg')!;
+    const bg = map.querySelector<SVGRectElement>('rect.bg')!;
+    const viewport = map.viewBox.baseVal;
+    expect([bg.x, bg.y, bg.width, bg.height].map(length => length.baseVal.value))
+      .toEqual([viewport.x, viewport.y, viewport.width, viewport.height]);
   });
+});
 
-  it('brings the strip back on the next click on that train, still selected', () => {
-    c.toggleSelect(3);
-    c.closeTrainOptions(3);
-    TestBed.tick();
-    c.toggleSelect(3);
-    TestBed.tick();
-    expect(c.trainOptionsClosedFor()).toBeNull();
+describe('FlatlandMapComponent — train selection', () => {
+  it('selects and deselects a train without showing an action popup', () => {
+    TestBed.configureTestingModule({
+      imports: [FlatlandMapComponent],
+      providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+    });
+    spyOn(TestBed.inject(TourContextService), 'assessmentOnly').and.returnValue(true);
+    const store = TestBed.inject(SessionStore);
+    const grid = { width: 25, height: 6, num_agents: 1 };
+    store.session.set({ id: 'map-selection', ...grid });
+    store.state.set({
+      ...grid, elapsed_steps: 4, max_episode_steps: 40, rail_grid: [], rail_tiles: [], episode_done: false,
+      agents: [{
+        handle: 3, position: [1, 2], direction: 1, initial_position: [1, 1], initial_direction: 1,
+        target: [1, 5], state: 'MOVING', speed: 1, earliest_departure: 0, latest_arrival: 18,
+        eta_to_depart: null, time_to_deadline: 14, delay: 0, is_visible: true, delay_color_intensity: 0,
+        cell_type: 'FORWARD_ONLY', next_decision: null, override_action: null,
+        malfunction_remaining: 0, is_malfunctioning: false,
+      }],
+    });
+    const fixture = TestBed.createComponent(FlatlandMapComponent);
+    fixture.detectChanges();
+
+    const map = fixture.nativeElement as HTMLElement;
+    const train = map.querySelector('.flatland-agent-marker')!;
+    train.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+
     expect(store.selectedHandle()).toBe(3);
-  });
+    expect(map.querySelector('.map-train-options')).toBeNull();
 
-  it('still deselects a train on a second click while its strip is open', () => {
-    c.toggleSelect(3);
-    c.toggleSelect(3);
+    train.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
     expect(store.selectedHandle()).toBeNull();
-  });
-
-  it('opens the strip of another train on a click on it', () => {
-    c.toggleSelect(3);
-    c.closeTrainOptions(3);
-    TestBed.tick();
-    c.toggleSelect(5);
-    TestBed.tick();
-    expect(c.trainOptionsClosedFor()).toBeNull();
-    expect(store.selectedHandle()).toBe(5);
   });
 });
 

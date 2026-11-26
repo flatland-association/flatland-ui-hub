@@ -7,7 +7,6 @@ import { SessionStore } from '../../core/session.store';
 import { UiConfigService } from '../../core/config/ui-config.service';
 import { TourContextService } from '../../core/demo/tour-context.service';
 import { ProposalChoiceService } from '../../core/proposals/proposal-choice.service';
-import { ProposalOption } from '../../core/events/event-types';
 import { TrainIdentityService } from '../../core/train-identity.service';
 import { AgentColorService } from '../../core/agent-color.service';
 import { TrainActionService } from '../../core/dispatch/train-action.service';
@@ -216,62 +215,12 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   private readonly proposalChoice = inject(ProposalChoiceService);
   private readonly clickLog = inject(ClickLogService);
 
-  /** The options the strip at the selected train offers — the proposals panel's. */
-  readonly trainOptionChoices: { option: ProposalOption; label: string }[] = [
-    // Translation keys, shared with the proposals panel the strip points to.
-    { option: 'hold', label: 'proposals.option.hold' },
-    { option: 'hold_until_clear', label: 'proposals.option.holdUntilClear' },
-    { option: 'proceed', label: 'proposals.option.proceed' },
-    { option: 'reroute', label: 'proposals.option.reroute' },
-  ];
-
-  /**
-   * Where to put the option strip for the selected train, in percent of the map,
-   * or null when there is none to show.
-   *
-   * Only in a tour whose Plan / KI / Mensch panel decides (`assessmentOnly`):
-   * picking on the map asks that panel to simulate the option, so without the
-   * panel the strip would ask nobody. HTML over the SVG rather than SVG shapes,
-   * because the corridor is shown at about 0.4 scale and map-unit text would be
-   * a few pixels tall. The viewBox is matched to the SVG's aspect ratio, so a
-   * map coordinate maps linearly onto the element.
-   */
-  readonly trainOptions = computed(() => {
-    if (!this.tourContext.assessmentOnly()) return null;
-    const handle = this.store.selectedHandle();
-    if (handle == null || handle === this.trainOptionsClosedFor()) return null;
-    const agent = this.agents().find((a) => a.handle === handle);
-    if (!agent?.position) return null;
-    const [x, y, w, h] = this.viewBox().split(' ').map(Number);
-    if (!(w > 0 && h > 0)) return null;
-    const left = ((this.agentX(agent) - x) / w) * 100;
-    const top = ((this.agentY(agent) - y) / h) * 100;
-    if (left < 0 || left > 100 || top < 0 || top > 100) return null;
-    return { handle, name: this.identity.nameFor(handle), left, top };
-  });
-
-  /** The train whose option strip the operator closed with its "×". The train
-   *  stays selected (the Handlungsoptionen keep showing it); the strip comes
-   *  back on the next click on a train (docs/plans/plan-b-small-changes.md, item 6). */
-  readonly trainOptionsClosedFor = signal<number | null>(null);
-
-  private readonly reopenTrainOptions = effect(() => {
-    const handle = this.store.selectedHandle();
-    untracked(() => {
-      if (handle !== this.trainOptionsClosedFor()) this.trainOptionsClosedFor.set(null);
-    });
-  });
-
-  closeTrainOptions(handle: number): void {
-    this.trainOptionsClosedFor.set(handle);
-  }
-
   /** Tour only (`mapTrainLabels`): named, larger targets for the trains. */
   readonly trainLabelsOn = computed(() => this.tourContext.mapTrainLabels());
 
   /**
-   * A name plate under every train on the map, in percent of the map like the
-   * option strip, so it stays readable at any zoom. It is also a click target:
+   * A name plate under every train on the map, positioned in percentages so
+   * it stays readable at any zoom. It is also a click target:
    * the dot itself is a few pixels on the corridor view.
    */
   readonly trainLabels = computed(() => {
@@ -338,18 +287,6 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     return out;
   });
 
-  chooseTrainOption(handle: number, option: ProposalOption): void {
-    this.clickLog.object({ kind: 'option', handle, option });
-    this.proposalChoice.choose(handle, option);
-  }
-
-  isTrainOptionChosen(option: ProposalOption): boolean {
-    return this.proposalChoice.current() === option;
-  }
-
-  trainOptionDisabled(handle: number, option: ProposalOption): boolean {
-    return option === 'reroute' && !this.proposalChoice.rerouteAvailable(handle);
-  }
   /** Set once the tour's column focus is applied, so steps and user zoom keep it. */
   private readonly focusApplied = signal(false);
 
@@ -519,7 +456,7 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     };
   });
 
-  readonly viewBox = computed(() => {
+  readonly viewBoxRect = computed(() => {
     const b = this.bbox();
 
     let x = b.minC * this.cellSize + this.panX();
@@ -547,6 +484,11 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
       }
     }
 
+    return { x, y, w, h };
+  });
+
+  readonly viewBox = computed(() => {
+    const { x, y, w, h } = this.viewBoxRect();
     return `${x} ${y} ${w} ${h}`;
   });
 
@@ -831,9 +773,8 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
    *
    * Was a ring at the place the conflict bites. A ring encircles an object — which
    * is why it is right around a disrupted train — and around a place it read as a
-   * target to aim at. The bracket annotates instead, and it spans min/max column of
-   * the window: the same two numbers the conflict bar in the option strip uses, so
-   * both show one measurement instead of two that can drift apart.
+   * target to aim at. The bracket annotates instead, spanning the window's
+   * minimum and maximum columns.
    */
   readonly contentionBracketMarks = computed(() => {
     if (!this.store.layerVisibility().contentions) return [];
@@ -2409,11 +2350,7 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
       return;
     }
     this.clickLog.object({ kind: 'agent', handle });
-    // A click on the train whose strip was closed with "×" brings the strip
-    // back and keeps the train selected, instead of deselecting it (F-7).
-    const reopen = handle === this.trainOptionsClosedFor() && this.store.selectedHandle() === handle;
-    this.trainOptionsClosedFor.set(null);
-    if (!reopen) this.store.toggleAgentSelection(handle);
+    this.store.toggleAgentSelection(handle);
   }
 
   /** Where on the grid a click landed, also on empty track or background (click log, Q32). */

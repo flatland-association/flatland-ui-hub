@@ -56,6 +56,7 @@
     }
   },
   "footer": {
+    "sessionStatus": "Session status",
     "mode": "mode",
     "guidedDemo": "Guided demo",
     "step": "Step:",
@@ -619,7 +620,7 @@
     "trainDetail": "Train detail",
     "agentInspector": "Agent Inspector",
     "decisionLog": "Decision log and reflection",
-    "riskAndImpact": "Situation: risk & impact",
+    "riskAndImpact": "Affected trains",
     "planAiHuman": "Action options",
     "riskUncertainty": "Risk & Uncertainty",
     "aiActivity": "AI Activity",
@@ -772,7 +773,9 @@
     "status": {
       "arrived": "arrived",
       "depIn": "dep in {{n}} steps",
-      "ready": "ready"
+      "ready": "ready",
+      "heldByYou": "Your hold command is active",
+      "reroutedByYou": "Your reroute is active"
     }
   },
   "layers": {
@@ -832,6 +835,7 @@
   "toolbar": {
     "pause": "Pause",
     "play": "Play",
+    "resume": "Resume",
     "speed": "Simulation speed",
     "speedLevel": {
       "1": "Very slow",
@@ -938,6 +942,9 @@
     "previewLabel": "Local preview · Sample decisions",
     "previewCompleted": "All sample reflections are complete.",
     "resetPreview": "Reset preview",
+    "tutorialPreviewLabel": "Plan B · Local tutorial preview",
+    "tutorialPreviewFinish": "Finish tutorial",
+    "tutorialPreviewCompleted": "Tutorial preview complete",
     "waitForPause": "Waiting for the simulation to pause.",
     "retryPause": "Retry pause",
     "titleTooltip": "Every decision this session: who decided, when, how long it took, accepted or overridden.",
@@ -1652,6 +1659,7 @@
   },
   "proposals": {
     "titleTooltip": "Plan, AI proposal and your choice for the selected train, all computed equally far ahead.",
+    "infoLabel": "More information about the options",
     "note": "Three courses for the chosen train: the plan without intervention, the AI’s proposal and your choice. None of it is carried out until you take one of the three.",
     "empty": "Choose a train — on the map, in the timetable or in the impact panel.",
     "optionAria": "Your option",
@@ -1663,6 +1671,7 @@
     "planSub": "without intervention",
     "aiSub": "re-plans all trains",
     "humanSub": "your choice",
+    "changeChoice": "Change action: {{label}}",
     "atDestination": "{{done}}/{{total}} trains at their destination",
     "taken": "✓ taken",
     "taking": "taking it…",
@@ -1672,6 +1681,8 @@
     "order": "Order: {{order}}",
     "placeholder": "Choose an option above, then we compute your course.",
     "compare": "Comparison",
+    "comparisonArrival": "Arrival step",
+    "comparisonDestination": "At destination",
     "notAvailable": "n/a",
     "aiMatchesPlan": "This AI course changes no arrival compared with the plan.",
     "hideAlternatives": "Hide further AI courses",
@@ -1697,7 +1708,9 @@
     "stepVsPlan": "Step {{n}} · {{delta}} vs. plan",
     "axis": {
       "lateness": "Delay against the timetable",
+      "latenessShort": "Delay",
       "time": "Time in the network",
+      "timeShort": "Network time",
       "unit": "steps"
     },
     "strandedOne": "With “{{name}}” at least one train does not arrive within the period considered — the figures are only partly comparable.",
@@ -1742,9 +1755,9 @@
     "released": "{{name}} — released {{rank}}. in the action",
     "predicted": " · {{delta}} steps predicted",
     "clickToPin": "Click the cell to pin",
-    "optionsAria": "Options for {{name}}",
     "compareInPanel": "{{name}} · compare in the panel",
     "closeTrainOptions": "Close the options",
+    "openHandlungsoptionen": "Open Action options",
     "panUp": "Pan up",
     "panLeft": "Pan left",
     "panRight": "Pan right",

@@ -82,11 +82,11 @@
     (mouseup)="onMouseUp()"
     (mouseleave)="onMouseLeave()"
     (wheel)="onWheel($event)">
-    <!-- Background -->
     <rect
-      x="0" y="0"
-      [attr.width]="store.width() * cellSize"
-      [attr.height]="store.height() * cellSize"
+      [attr.x]="viewBoxRect().x"
+      [attr.y]="viewBoxRect().y"
+      [attr.width]="viewBoxRect().w"
+      [attr.height]="viewBoxRect().h"
       class="bg" />
 
     <!-- Grid layer: thin cell borders for orientation -->
@@ -700,34 +700,6 @@
     </div>
   }
 
-
-  <!-- Options at the selected train (interview tour): picking one asks the
-       Plan / KI / Mensch panel to simulate it; committing stays there, where
-       the comparison is. -->
-  @if (trainOptions(); as t) {
-    <div
-      class="map-train-options"
-      role="group"
-      [attr.aria-label]="'map.optionsAria' | transloco: { name: t.name }"
-      [style.left.%]="t.left"
-      [style.top.%]="t.top">
-      <span class="map-train-options__name">{{ 'map.compareInPanel' | transloco: { name: t.name } }}</span>
-      <button type="button" class="map-train-options__close" data-log="map.closeTrainOptions"
-              [attr.aria-label]="'map.closeTrainOptions' | transloco" [title]="'map.closeTrainOptions' | transloco"
-              (click)="closeTrainOptions(t.handle); $event.stopPropagation()">×</button>
-      @for (c of trainOptionChoices; track c.option) {
-        <button
-          type="button"
-          class="map-train-options__btn"
-          [class.is-chosen]="isTrainOptionChosen(c.option)"
-          [disabled]="trainOptionDisabled(t.handle, c.option)"
-          [title]="(trainOptionDisabled(t.handle, c.option) ? 'map.noReroute' : 'map.compareTitle') | transloco"
-          (click)="chooseTrainOption(t.handle, c.option)">
-          {{ c.label | transloco }}
-        </button>
-      }
-    </div>
-  }
 
   <!-- "Time-distance from here / to here" at a clicked station (step 4 of
        docs/plans/zwl-route-selection.md). -->

@@ -88,6 +88,24 @@
   width: 100%;
 }
 
+:host-context(.layout-panel-shell--box) {
+  padding: 8px 0;
+
+  .sit-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .sit-cell {
+    padding-inline: 4px;
+  }
+
+  .sit-lbl {
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Run clock, promoted out of the footer (HMI review). */
 .sit-clock {
   display: flex;

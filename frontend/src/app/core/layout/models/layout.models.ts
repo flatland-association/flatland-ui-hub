@@ -60,6 +60,8 @@ export interface PanelInstance {
   zone: LayoutZone;
   order: number;
   collapsed: boolean;
+  /** Omitted retains the legacy accordion behavior. */
+  collapsible?: boolean;
   hidden: boolean;
   height?: number;
   width?: number;

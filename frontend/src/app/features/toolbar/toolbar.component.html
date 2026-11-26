@@ -1,21 +1,30 @@
-<div class="toolbar">
+<div class="toolbar" [class.toolbar--compact]="compact">
   @if (store.session()) {
-    <!-- Hidden as one region under a study condition such as Plan B
-         (#167, docs/plans/toolbar-under-guide.md D1, D6):
-         the run starts from the mode intro and keeps the tempo it was given. -->
-    @if (!uiConfig.isHidden('control.playback')) {
+    <!-- The local tutorial preview may pause without changing its tempo. -->
+    @if (showPlayButton()) {
       @if (store.playing()) {
-        <sbb-button size="m" data-log="toolbar.pause" (click)="togglePlay()" icon-name="pause-small">
-          {{ 'toolbar.pause' | transloco }}
+        <sbb-button [attr.size]="compact ? 's' : 'm'" data-log="toolbar.pause" (click)="togglePlay()" icon-name="pause-small"
+                    [attr.aria-label]="compact ? ('toolbar.pause' | transloco) : null"
+                    [attr.title]="compact ? ('toolbar.pause' | transloco) : null">
+          @if (!compact) {
+            {{ 'toolbar.pause' | transloco }}
+          }
         </sbb-button>
       } @else {
-        <sbb-button size="m" data-log="toolbar.play" (click)="togglePlay()"
-                    [attr.disabled]="store.episodeDone() ? '' : null"
+        @let playKey = tutorialPreview ? 'toolbar.resume' : 'toolbar.play';
+        <sbb-button [attr.size]="compact ? 's' : 'm'" data-log="toolbar.play" (click)="togglePlay()"
+                    [attr.disabled]="store.episodeDone() || (tutorialPreview && store.runError()) ? '' : null"
+                    [attr.aria-label]="compact ? (playKey | transloco) : null"
+                    [attr.title]="compact ? (playKey | transloco) : null"
                     icon-name="play-small">
-          {{ 'toolbar.play' | transloco }}
+          @if (!compact) {
+            {{ playKey | transloco }}
+          }
         </sbb-button>
       }
+    }
 
+    @if (showSpeedControl()) {
       <div class="speed-control">
         <label>{{ 'toolbar.speed' | transloco }}</label>
         <input
@@ -106,7 +115,7 @@
   }
 
   @if (store.session() && demoActive) {
-    @if (finishDividerShown()) {
+    @if (finishDividerShown() && !compact) {
       <sbb-divider orientation="vertical"></sbb-divider>
     }
     <sbb-secondary-button size="s" (click)="requestFinishDemoMode()">

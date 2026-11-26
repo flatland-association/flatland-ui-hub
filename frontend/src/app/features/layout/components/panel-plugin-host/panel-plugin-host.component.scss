@@ -468,3 +468,10 @@
 
 /* <<< toggle-view split orientation support */
 
+/* Static frames scroll their bodies instead of clipping content plugins. */
+:host-context(.layout-panel-shell--box) .panel-plugin-host--scroll:not([data-panel-type='view-tabs']) {
+  display: block;
+  height: auto;
+  overflow: visible;
+}
+

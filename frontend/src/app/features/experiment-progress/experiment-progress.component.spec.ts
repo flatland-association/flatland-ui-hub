@@ -72,6 +72,16 @@ describe('ExperimentProgressComponent', () => {
     expect(s).not.toContain(named);
   });
 
+  it('gives the count of scenarios left up to the run controls when it carries them', () => {
+    begin(TWO_LEGS);
+    steps();
+    expect(left()).not.toBe('');
+    fixture.componentRef.setInput('controls', true);
+    expect(steps().length).toBeGreaterThan(0);
+    expect(left()).toBe('');
+    expect(fixture.nativeElement.querySelector('.xp__controls')).not.toBeNull();
+  });
+
   it('draws no lines to a guide strip the condition hides', () => {
     begin(TWO_LEGS);
     const tour = TestBed.inject(TourContextService);

@@ -35,7 +35,12 @@
             <td class="tt-num">{{ r.departure ?? '—' }}</td>
             <td class="tt-num">{{ r.arrival ?? '—' }}</td>
             <td class="tt-now">{{ r.now }}</td>
-            <td class="tt-status" [attr.data-tone]="r.tone">{{ r.status }}</td>
+            <td class="tt-status" [attr.data-tone]="r.tone">
+              <span>{{ r.status }}</span>
+              @if (r.actionStatus) {
+                <span class="tt-action">{{ r.actionStatus }}</span>
+              }
+            </td>
           </tr>
         }
       </tbody>
