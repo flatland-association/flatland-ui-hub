@@ -15,7 +15,7 @@ from app.core import intervention_log, lab_session
 from app.core.override_manager import override_manager
 from app.core.notification_manager import notification_manager
 from app.core.proposal_agents.registry import proposal_agent_for
-from app.core.pf_ch_control import command_lock
+from app.core.pf_ch_control import command_transaction
 from app.core import proposal_preview
 from app.core.route_overrides import (
     REROUTE_ACTION,
@@ -726,7 +726,7 @@ def apply_proposal(session_id: str, req: ProposalApplyRequest):
 
 
 def _capture_proposal_source(session, handle, action, option, alternatives, via=None, start=None):
-    """Capture synchronously on ASGI while command_lock protects the live state."""
+    """Capture synchronously on ASGI while the session's command lock protects the live state."""
     if handle < 0 or handle >= len(session.env.agents):
         raise HTTPException(404, f"Agent {handle} not found")
     if action is not None and action not in (0, 1, 2, 3, 4):
@@ -870,7 +870,7 @@ async def get_proposals_endpoint(session_id: str, handle: int, action: int | Non
     session = session_manager.get(session_id)
     if session is None:
         raise HTTPException(404, f"Session {session_id} not found")
-    async with command_lock(session):
+    async with command_transaction(session):
         if session_manager.get(session_id) is not session:
             raise HTTPException(404, f"Session {session_id} not found")
         captured = _capture_proposal_source(session, handle, action, option, alternatives, via, start)
@@ -886,8 +886,9 @@ async def apply_proposal_endpoint(session_id: str, req: ProposalApplyRequest):
     if session is None:
         return apply_proposal(session_id, req)
     # Middleware leaves this endpoint's single transaction to us. Validation
-    # and installation are synchronous on ASGI, without an intervening await.
-    async with command_lock(session):
+    # and installation are synchronous on ASGI, without an intervening await;
+    # the session's one command lock serializes them with the play loop's step.
+    async with command_transaction(session):
         return apply_proposal(session_id, req)
 
 

@@ -12,7 +12,7 @@ from app.core.dispatcher import DEMO_SETUP, PREPARED_DEMOS, PROFILES, export_run
 from app.core.dispatcher_driver import broadcast_playback, request_stop
 from app.core.play_manager import play_manager
 from app.core.session_manager import ensure_policy_enabled, session_manager
-from app.core.pf_ch_control import is_specialist_policy, preflight_policy
+from app.core.pf_ch_control import is_specialist_policy
 
 router = APIRouter()
 
@@ -139,6 +139,12 @@ def export(session_id: str):
     return export_run(_session(session_id))
 
 
+#: Human-session previews: read-only forecasts, never serialized.
+_HUMAN_PREVIEWS = {"/what-if-override", "/director/whatif", "/director/verify"}
+#: Human-session endpoints that take `session.command_lock` themselves.
+_OWN_TRANSACTION = {"/play", "/step", "/policy", "/proposals/apply"}
+
+
 class DispatcherControlMiddleware(BaseHTTPMiddleware):
     """Serialize live mutations against the backend's worker-policy steps.
 
@@ -150,32 +156,29 @@ class DispatcherControlMiddleware(BaseHTTPMiddleware):
         match = re.match(r"^/session/([^/]+)(/.*)?$", request.url.path)
         session = session_manager.get(match[1]) if match else None
         if session and not getattr(session, "dispatcher", None):
-            playing = play_manager.get(session.id)
             path = match[2] or ""
-            requested_policy = await _requested_human_policy(request, path, session)
+            if (request.method in ("GET", "HEAD", "OPTIONS")
+                    or (request.method == "POST" and path in _HUMAN_PREVIEWS | _OWN_TRANSACTION)):
+                # Reads and previews stay free. The endpoints that may switch the
+                # actor, or install a course, own their transaction
+                # (`pf_ch_control.actor_transaction`, `overrides.apply_proposal_endpoint`):
+                # they decide it with the request FastAPI validated, so no body
+                # is parsed here.
+                return await call_next(request)
+            playing = play_manager.get(session.id)
             active_play = (getattr(playing, "running", False)
                            or getattr(session, "command_busy", False))
-            pf_ch_play = (is_specialist_policy(getattr(playing, "policy", None))
-                          and active_play)
-            if (is_specialist_policy(getattr(session, "policy", None)) or pf_ch_play
-                    or is_specialist_policy(requested_policy)):
-                if request.method in ("GET", "HEAD", "OPTIONS") or (
-                        request.method == "POST" and path in {
-                            "/what-if-override", "/director/whatif", "/director/verify"}):
-                    return await call_next(request)
+            if (is_specialist_policy(getattr(session, "policy", None))
+                    or (active_play and is_specialist_policy(getattr(playing, "policy", None)))):
                 reset_or_delete = ((request.method == "DELETE" and path == "")
                                    or (request.method == "POST" and path == "/reset"))
-                actor_change = (path == "/policy" and requested_policy is not None and active_play
-                                and requested_policy != getattr(playing, "policy", None)
-                                and any(is_specialist_policy(policy) for policy in (
-                                    requested_policy, getattr(playing, "policy", None))))
-                if reset_or_delete or actor_change or (request.method == "POST" and path == "/pause"):
+                if reset_or_delete or (request.method == "POST" and path == "/pause"):
                     # Signal before waiting: inference must drain without committing
                     # a proposal after Pause, Reset or deleting this session.
                     request_stop(session)
                     await broadcast_playback(session)
                 async with session.command_lock:
-                    if reset_or_delete or actor_change:
+                    if reset_or_delete:
                         await play_manager.stop(session.id)
                     # Only pure inference leaves ASGI; preserve the existing
                     # forecast paths while serializing live mutations.
@@ -242,29 +245,3 @@ class DispatcherControlMiddleware(BaseHTTPMiddleware):
             if request.method not in ("GET", "HEAD", "OPTIONS") and path not in run_control | previews:
                 session.dispatcher.event(session, "human_command", source="human", path=path, http_status=response.status_code)
             return response
-
-
-async def _requested_human_policy(request, path, session) -> str | None:
-    """Inspect only validated policy requests; rejection must not stop Play."""
-    if request.method != "POST" or path not in {"/policy", "/play"}:
-        return None
-    media = request.headers.get("content-type", "application/json").split(";")[0].strip().lower()
-    if media != "application/json" and not (media.startswith("application/") and media.endswith("+json")):
-        return None
-    try:
-        if path == "/policy":
-            from app.api.sessions import PolicyChangeRequest
-            requested = PolicyChangeRequest.model_validate_json(await request.body()).policy
-        else:
-            from app.api.websockets import PlayRequest
-            requested = PlayRequest.model_validate_json(await request.body()).policy
-    except (ValueError, TypeError):
-        return None
-    if not ensure_policy_enabled(session, requested):
-        return None
-    if is_specialist_policy(requested):
-        try:
-            preflight_policy(session.env, requested)
-        except HTTPException:
-            return None
-    return requested
