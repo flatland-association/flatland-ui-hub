@@ -30,6 +30,7 @@ export const MINUTE_KEYS: ReadonlySet<string> = new Set([
   'proposals.course.branch',
   'proposals.axis.unit',
   'proposals.compareNote',
+  'proposals.previewAsOf',
   'impact.steps',
   'impact.bufferNone',
   'notifications.train.malfunction.message',

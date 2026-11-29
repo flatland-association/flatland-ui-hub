@@ -1728,6 +1728,10 @@
     "taking": "wird übernommen…",
     "keepPlan": "Nicht eingreifen",
     "takeAi": "KI-Plan übernehmen",
+    "previewAi": "Vorschau",
+    "previewHuman": "Vorschau",
+    "previewAsOf": "Stand Schritt {{n}}",
+    "previewAsOfMin": "Stand Minute {{n}}",
     "takeHuman": "{{label}} übernehmen",
     "order": "Reihenfolge: {{order}}",
     "placeholder": "Wähle eine Option, dann rechnen wir deinen Verlauf.",
@@ -2005,7 +2009,9 @@
       "actual": "Ist und Prognose",
       "forecast": "Prognose",
       "conflict": "Prognostizierter Konflikt",
-      "plan": "Soll"
+      "plan": "Soll",
+      "previewAi": "Vorschau KI",
+      "previewHuman": "Vorschau Mensch"
     },
     "orientation": {
       "rotate": "Achsen drehen",

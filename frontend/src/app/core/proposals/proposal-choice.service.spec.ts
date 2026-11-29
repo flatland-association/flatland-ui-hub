@@ -116,3 +116,44 @@ describe('ProposalChoiceService — route mode', () => {
     expect(choice.rerouteAvailable(null)).toBeFalse();
   });
 });
+
+/** «Vorschau» per train (docs/plans/plan-b-round2-preview.md §1). */
+describe('ProposalChoiceService — previews', () => {
+  let store: SessionStore;
+  let choice: ProposalChoiceService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+    });
+    store = TestBed.inject(SessionStore);
+    choice = TestBed.inject(ProposalChoiceService);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('is off by default, and switches each course on its own', () => {
+    store.selectedHandle.set(0);
+    expect(choice.preview()).toEqual({ ai: false, human: false });
+    choice.setPreview('ai', true);
+    choice.setPreview('human', true);
+    choice.setPreview('ai', false);
+    expect(choice.preview()).toEqual({ ai: false, human: true });
+  });
+
+  it('belongs to one train: another train starts with none, and taking a course ends it', () => {
+    store.selectedHandle.set(0);
+    choice.setPreview('ai', true);
+    store.selectedHandle.set(1);
+    expect(choice.preview()).toEqual({ ai: false, human: false });
+    choice.setPreview('human', true);
+    choice.clearPreview();
+    expect(choice.preview()).toEqual({ ai: false, human: false });
+  });
+
+  it('needs a selected train', () => {
+    choice.setPreview('ai', true);
+    store.selectedHandle.set(0);
+    expect(choice.preview()).toEqual({ ai: false, human: false });
+  });
+});

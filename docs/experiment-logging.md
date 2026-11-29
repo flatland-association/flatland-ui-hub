@@ -626,6 +626,8 @@ studies: a control whose meaning changes gets a new one.
 | `panels.coLearningReflection` | `features/co-learning-reflection/co-learning-reflection.component.html` |
 | `proposals.inspectCourse` | `features/proposal-compare/proposal-compare.component.html` |
 | `proposals.keepPlan` | `features/proposal-compare/proposal-compare.component.html` |
+| `proposals.previewAi` | `features/proposal-compare/proposal-compare.component.html` |
+| `proposals.previewHuman` | `features/proposal-compare/proposal-compare.component.html` |
 | `proposals.refreshCourses` | `features/proposal-compare/proposal-compare.component.html` |
 | `proposals.takeAi` | `features/proposal-compare/proposal-compare.component.html` |
 | `proposals.takeHuman` | `features/proposal-compare/proposal-compare.component.html` |

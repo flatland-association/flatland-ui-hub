@@ -1728,6 +1728,10 @@
     "taking": "taking it…",
     "keepPlan": "Don’t intervene",
     "takeAi": "Take the AI plan",
+    "previewAi": "Preview",
+    "previewHuman": "Preview",
+    "previewAsOf": "As of step {{n}}",
+    "previewAsOfMin": "As of minute {{n}}",
     "takeHuman": "Take “{{label}}”",
     "order": "Order: {{order}}",
     "placeholder": "Choose an option, then we compute your course.",
@@ -2005,7 +2009,9 @@
       "actual": "Actual and forecast",
       "forecast": "Forecast",
       "conflict": "Forecast conflict",
-      "plan": "Timetable"
+      "plan": "Timetable",
+      "previewAi": "Preview AI",
+      "previewHuman": "Preview Human"
     },
     "orientation": {
       "rotate": "Rotate axes",

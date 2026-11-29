@@ -67,6 +67,30 @@ export class ProposalChoiceService {
     return choice && choice.handle === handle ? choice.option : null;
   });
 
+  /** Which courses the operator previews in the ZWL and on the map, per train
+   *  like the choice: selecting another train drops it, and taking a course
+   *  ends it (docs/plans/plan-b-round2-preview.md §1). Off by default. */
+  private readonly previewState = signal<{ handle: number; ai: boolean; human: boolean } | null>(null);
+
+  /** The previews switched on for the currently selected train. */
+  readonly preview = computed(() => {
+    const state = this.previewState();
+    const handle = this.store.selectedHandle();
+    return state && state.handle === handle ? { ai: state.ai, human: state.human } : { ai: false, human: false };
+  });
+
+  /** Switch the preview of one course on or off for the selected train. */
+  setPreview(course: 'ai' | 'human', on: boolean): void {
+    const handle = this.store.selectedHandle();
+    if (handle == null) return;
+    this.previewState.set({ ...this.preview(), [course]: on, handle });
+  }
+
+  /** A course was taken: nothing left to preview. */
+  clearPreview(): void {
+    this.previewState.set(null);
+  }
+
   /** Pick `option` for `handle`, selecting the train if it is not yet. The
    *  comparison is in the panel, so it opens, also for the train still
    *  selected after a course was taken (the map's «… · im Panel vergleichen»). */
