@@ -1,6 +1,7 @@
 import type { DispatcherConfig, DispatcherOperatorType, DispatcherState } from './dispatcher';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs';
 import { ApiService, DirectorDivergence, DirectorStrategy } from './api.service';
 import {
   VISUAL_ENCODING_PRESETS,
@@ -49,7 +50,7 @@ import {
   strategyLabelForAction,
   LONG_BLOCK_STEPS,
 } from './learning-store.service';
-import { AgentDTO, isFixedActorPolicy, PolicyInfo, PolicyName, RailTile, RouteAxisResponse, SceneGeography, SessionInfo, SessionState, StationRef } from './models';
+import { AgentDTO, PolicyInfo, PolicyName, RailTile, RouteAxisResponse, SceneGeography, SessionInfo, SessionState, StationRef } from './models';
 import { CombinedActionPreview } from './combined-actions/combined-actions-preview';
 import type { ProposalOption, ProposalsResult } from './events/event-types';
 import type { DrawnRoute, RouteDrawing } from './routing/route-drawing';
@@ -730,12 +731,44 @@ export class SessionStore {
     });
   }
 
+  /** Whether `policy` is a specialist (the catalog's `specialist`, backend
+   *  `PolicySpec.bundle`): a trained network bound to its infrastructures, which
+   *  the store never swaps for a fallback policy. */
+  isSpecialistPolicy(policy: string | null | undefined): boolean {
+    return !!policy && this._policies().some((p) => p.id === policy && p.specialist === true);
+  }
+
+  private _policiesRequested = false;
+  private _policiesSettled = false;
+  private readonly _afterPolicies: Array<() => void> = [];
+
+  /** Whether the catalog has answered (or failed): until then a specialist is
+   *  not recognised. */
+  private _policiesKnown(): boolean {
+    return this._policiesSettled || this._policies().length > 0;
+  }
+
+  /** Runs `run` once the catalog is known: a deep link can open a tour before
+   *  `/policies` answered, and its pinned specialist must be recognised. */
+  private _whenPoliciesKnown(run: () => void): void {
+    if (this._policiesKnown()) {
+      run();
+      return;
+    }
+    this._afterPolicies.push(run);
+    if (!this._policiesRequested) this.loadPolicies();
+  }
+
   loadPolicies(): void {
-    this.api.listPolicies().subscribe({
+    this._policiesRequested = true;
+    this.api.listPolicies().pipe(finalize(() => {
+      this._policiesSettled = true;
+      this._afterPolicies.splice(0).forEach((run) => run());
+    })).subscribe({
       next: (list) => {
         this._policies.set(list);
         const active = this.activePolicy();
-        if (this.session() && isFixedActorPolicy(active)
+        if (this.session() && this.isSpecialistPolicy(active)
             && !list.some((p) => p.id === active && p.show_in_ui)) {
           this._autoplaySessionId = null;
           this._openAtStep = 0;
@@ -763,7 +796,7 @@ export class SessionStore {
         const allowed = allowlist === null ? list : list.filter((p) => allowlist.includes(p.id));
         const choosable = allowed.length > 0 ? allowed : list;
         const current = this._activePolicy();
-        if (this.session() && isFixedActorPolicy(current)) return;
+        if (this.session() && this.isSpecialistPolicy(current)) return;
         if (!choosable.some((p) => p.id === current)) {
           const def = choosable.find((p) => p.is_default) ?? choosable[0];
           this._activePolicy.set(def.id as PolicyName);
@@ -1397,12 +1430,13 @@ export class SessionStore {
       this.pause();
     }
 
-    // A fixed RL actor (PF-CH, UC2) remains the driver when the operator
-    // changes mode. Other sessions enter Director with its planner and
-    // restore their prior policy on leaving, unless the operator chose
-    // another policy meanwhile.
+    // A policy the session was opened with pinned (a tour's `Tour.policy`, a
+    // study condition's `policy`) remains the driver when the operator changes
+    // mode: Director then runs with that driver. Other sessions enter Director
+    // with its planner and restore their prior policy on leaving, unless the
+    // operator chose another policy meanwhile.
     if (mode === 'director' && this.activePolicy() !== 'goal_directed'
-        && !isFixedActorPolicy(this.activePolicy())) {
+        && !this._pinsActivePolicy()) {
       this._policyBeforeDirector = this.activePolicy();
       this._applySessionPolicy('goal_directed');
     } else if (prev === 'director') {
@@ -2157,20 +2191,30 @@ export class SessionStore {
     const previous = this.session();
     if (previous && this.dispatcher() && this.dispatcherControlPending()) return;
     this.cancelDirectorComparison();
+    if (opts.policy && !this._policiesKnown()) {
+      // A tour's policy may be a specialist: wait for the catalog to say so.
+      const waiting = ++this.sessionCreationRevision;
+      this.loading.set(true);
+      this._whenPoliciesKnown(() => {
+        if (this.sessionCreationRevision === waiting) this.newSession(opts);
+      });
+      return;
+    }
     const revision = ++this.sessionCreationRevision;
-    const fixedActor = isFixedActorPolicy(opts.policy) ? opts.policy : null;
-    if (this._fixedActorDemoSessionId || fixedActor) this.ws.disconnect();
+    this._pinnedPolicy = (opts.policy as PolicyName | undefined) ?? opts.pinnedPolicy ?? null;
+    const specialist = this.isSpecialistPolicy(opts.policy) ? opts.policy! : null;
+    if (this._specialistDemoSessionId || specialist) this.ws.disconnect();
     // The replaced demo session is deleted only once its successor is open:
     // pollers still address it until then and would otherwise 404.
-    const replacedDemo = this._fixedActorDemoSessionId;
-    this._fixedActorDemoSessionId = null;
+    const replacedDemo = this._specialistDemoSessionId;
+    this._specialistDemoSessionId = null;
     this._autoplaySessionId = null;
     this._autoAdvancing = false;
     if (this.sessionOpening()) this.loading.set(false);
     this.openingSessionId = null;
     this.sessionOpening.set(false);
     if (previous && this.dispatcher()) {
-      this._deleteFixedActorDemo(replacedDemo);
+      this._deleteSpecialistDemo(replacedDemo);
       const control = this.beginControl('stop');
       if (control === null) return;
       this.api.dispatcherStop(previous.id, 'restart').subscribe({ next: () => {
@@ -2274,18 +2318,18 @@ export class SessionStore {
     this.api.createSession(payload).subscribe({
       next: (s) => {
         if (this.sessionCreationRevision !== revision) {
-          // A superseded fixed-actor demo session would otherwise stay in server memory.
-          if (fixedActor) this.api.deleteSession(s.id).subscribe({ error: () => undefined });
-          this._deleteFixedActorDemo(replacedDemo);
+          // A superseded specialist demo session would otherwise stay in server memory.
+          if (specialist) this.api.deleteSession(s.id).subscribe({ error: () => undefined });
+          this._deleteSpecialistDemo(replacedDemo);
           return;
         }
-        if (fixedActor) this._fixedActorDemoSessionId = s.id;
+        if (specialist) this._specialistDemoSessionId = s.id;
         if (s.dispatcher) this.interactionMode.set(s.dispatcher.mode);
         this.applyPlaybackStatus(s);
         this._autoplaySessionId = opts.autoPlay ? s.id : null;
         this.directorComparisonLauncher.set(opts.autoPlay && opts.dispatcher?.comparison ? s.id : null);
         this.session.set(s);
-        this._deleteFixedActorDemo(replacedDemo);
+        this._deleteSpecialistDemo(replacedDemo);
         this.openingSessionId = s.id;
         this.sessionOpening.set(true);
         this.sessionCreating.set(false);
@@ -2341,7 +2385,7 @@ export class SessionStore {
           if (!this.enabledControlPolicyIds().includes(policy)) {
             this.setEnabledControlPolicyIds([policy, ...this.enabledControlPolicyIds()]);
           }
-          if (this.interactionMode() === 'director') {
+          if (this.interactionMode() === 'director' && !opts.pinnedPolicy) {
             this._policyBeforeDirector = policy;
             this._applySessionPolicy('goal_directed');
           } else if (!opts.pinnedPolicy) {
@@ -2350,7 +2394,7 @@ export class SessionStore {
             this.setActivePolicy(policy);
           }
         } else if (this.interactionMode() === 'director'
-            && this.activePolicy() !== 'goal_directed') {
+            && this.activePolicy() !== 'goal_directed' && !opts.pinnedPolicy) {
           // A session born while Director mode is active runs under the
           // Director's planner from its first step — same coupling as
           // switching into the mode with a session already open.
@@ -2360,7 +2404,7 @@ export class SessionStore {
         openSession();
       },
       error: (e) => {
-        this._deleteFixedActorDemo(replacedDemo);
+        this._deleteSpecialistDemo(replacedDemo);
         if (this.sessionCreationRevision !== revision) return;
         this.error.set(typeof e.error?.detail === 'string' ? e.error.detail
           : Array.isArray(e.error?.detail) ? e.error.detail.map((detail: { msg: string }) => detail.msg).join('; ')
@@ -2371,19 +2415,27 @@ export class SessionStore {
     });
   }
 
-  private _fixedActorDemoSessionId: string | null = null;
+  private _specialistDemoSessionId: string | null = null;
+
+  /** The policy this session was opened with pinned, if any: a tour's
+   *  (`Tour.policy`) or a study condition's (`pinnedPolicy`). */
+  private _pinnedPolicy: PolicyName | null = null;
+
+  private _pinsActivePolicy(): boolean {
+    return this._pinnedPolicy !== null && this.activePolicy() === this._pinnedPolicy;
+  }
 
   /** Demo sessions do not participate in study/sandbox retention. Releasing
    *  them on restart/exit prevents retaining every environment and forecast. */
-  private _releaseFixedActorDemo(): void {
-    const sid = this._fixedActorDemoSessionId;
-    this._fixedActorDemoSessionId = null;
-    this._deleteFixedActorDemo(sid);
+  private _releaseSpecialistDemo(): void {
+    const sid = this._specialistDemoSessionId;
+    this._specialistDemoSessionId = null;
+    this._deleteSpecialistDemo(sid);
   }
 
-  private _deleteFixedActorDemo(sid: string | null): void {
+  private _deleteSpecialistDemo(sid: string | null): void {
     if (sid) this.api.deleteSession(sid).subscribe({ error: (e) => {
-      console.warn('Fixed actor session cleanup failed', e);
+      console.warn('Specialist session cleanup failed', e);
     } });
   }
 
@@ -2454,14 +2506,14 @@ export class SessionStore {
   }
 
   step(policy: PolicyName, n_steps: number = 1) {
-    this._stepWithPolicy(policy, n_steps, !isFixedActorPolicy(policy));
+    this._stepWithPolicy(policy, n_steps, !this.isSpecialistPolicy(policy));
   }
 
   private _stepWithPolicy(policy: PolicyName, n_steps: number, canRecover: boolean) {
     const s = this.session();
     if (!s) return;
-    // Nothing runs before a fixed RL actor (PF-CH, UC2) has been accepted.
-    if (this.sessionOpening() && (isFixedActorPolicy(policy) || isFixedActorPolicy(this.activePolicy()))) return;
+    // Nothing runs before a specialist (PF-CH, UC2 RL) has been accepted.
+    if (this.sessionOpening() && (this.isSpecialistPolicy(policy) || this.isSpecialistPolicy(this.activePolicy()))) return;
     if (this.episodeDone()) {
       this.message.set(this.i18n.t('status.episodeFinished'));
       return;
@@ -2507,7 +2559,7 @@ export class SessionStore {
         });
       },
       error: (e) => {
-        if (canRecover && !isFixedActorPolicy(policy) && this._isPolicyNotEnabledError(e)) {
+        if (canRecover && !this.isSpecialistPolicy(policy) && this._isPolicyNotEnabledError(e)) {
           this._recoverPolicyAndRetryStep(sessionId, n_steps);
           return;
         }
@@ -2540,7 +2592,8 @@ export class SessionStore {
    *  state so `session()` becomes null (which shows the welcome view). */
   endSession(): void {
     this.cancelDirectorComparison();
-    this._releaseFixedActorDemo();
+    this._releaseSpecialistDemo();
+    this._pinnedPolicy = null;
     this.sessionCreationRevision++;
     this._autoAdvancing = false;
     this._autoplaySessionId = null;
@@ -2643,8 +2696,8 @@ export class SessionStore {
   private _playWithPolicy(policy: PolicyName, speed: number, canRecover: boolean, comparisonToken?: string) {
     const s = this.session();
     if (!s) return;
-    // Nothing runs before a fixed RL actor (PF-CH, UC2) has been accepted.
-    if (this.sessionOpening() && (isFixedActorPolicy(policy) || isFixedActorPolicy(this.activePolicy()))) return;
+    // Nothing runs before a specialist (PF-CH, UC2 RL) has been accepted.
+    if (this.sessionOpening() && (this.isSpecialistPolicy(policy) || this.isSpecialistPolicy(this.activePolicy()))) return;
     if (this.episodeDone()) {
       this.message.set(this.i18n.t('status.episodeFinishedPlay'));
       return;
@@ -2661,7 +2714,7 @@ export class SessionStore {
       error: (e) => {
         this.finishControl(revision);
         if (this.session()?.id !== s.id) return;
-        if (canRecover && !isFixedActorPolicy(policy) && !comparisonToken && this._isPolicyNotEnabledError(e)) {
+        if (canRecover && !this.isSpecialistPolicy(policy) && !comparisonToken && this._isPolicyNotEnabledError(e)) {
           this._recoverPolicyAndRetryPlay(s.id, speed);
           return;
         }
