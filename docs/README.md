@@ -20,6 +20,7 @@ Docs are grouped by purpose. Start with **reference/** for the living truth.
 ## Workshop "Supportive AI & Co-Learning"
 
 - [plans/workshop-supportive-ai-colearning.md](plans/workshop-supportive-ai-colearning.md) — the design: six parts, the crossed experiment of Part 2 (`ws-*` conditions), new and modified files, data collection, risks and open decisions
+- [plans/workshop-entry-profile.md](plans/workshop-entry-profile.md) — plan: one installation that shows only what the workshop needs (`allow` in `ui-config.json`), the workbench for Part 4, the RL demo
 - [workshop/facilitator-guide.md](workshop/facilitator-guide.md) — run of show by the minute, server setup, links, saving the records, reading the results
 - [workshop/participant-guide.md](workshop/participant-guide.md) — instructions for participants: the two runs of Part 2 and the group work of Part 4
 - [workshop/experiment-design-canvas.md](workshop/experiment-design-canvas.md) — worksheet for Part 4: question, comparison, measures, pilot notes

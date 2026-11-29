@@ -7,6 +7,7 @@
 > **Documents:** [facilitator guide](../workshop/facilitator-guide.md) ·
 > [participant guide](../workshop/participant-guide.md) ·
 > [experiment design canvas](../workshop/experiment-design-canvas.md).
+> **Entry version:** [workshop entry profile](workshop-entry-profile.md) (plan).
 > Slide deck (37 slides): <https://claude.ai/artifact/BijGqFYQ9fsLzhkdCFn4fC>, private until shared.
 
 ## 1. What the workshop is
