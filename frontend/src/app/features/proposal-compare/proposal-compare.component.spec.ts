@@ -282,6 +282,19 @@ describe('ProposalCompareComponent — future AI courses', () => {
     expect(component.shownApplied()).toBeNull();
   });
 
+  /** Review finding F-3 on #234, in Recommendation: no Mensch box, also before the first courses. */
+  it('shows no options before the first courses where the layout hides the human\'s option', () => {
+    const { fixture, http } = create();
+    TestBed.inject(UiConfigService).apply({ hidden: ['widget.proposal-compare.human'] });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.pc-course--human')).withContext('loading').toBeNull();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush({ detail: 'boom' }, { status: 500, statusText: 'Error' }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-log="proposals.refreshCourses"]')).withContext('failed').not.toBeNull();
+    expect(el.querySelector('.pc-options')).withContext('failed').toBeNull();
+  });
+
   /** Review finding F-3 on #234: no courses yet must not mean no options. */
   it('offers the options while the first courses load, and after they failed, and asks again on a pick', () => {
     const { fixture, http } = create();

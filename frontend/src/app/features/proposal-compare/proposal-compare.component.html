@@ -189,9 +189,10 @@
       @if (shownApplied() === 'ai' && !decided()) {
         <p class="pc-caveat">{{ (r.ai_keeps_overrides ? 'proposals.aiTakenCaveatKept' : 'proposals.aiTakenCaveat') | transloco }}</p>
       }
-    } @else if (!decided()) {
+    } @else if (!decided() && humanShown()) {
       <!-- No courses yet: the first ones are loading, or they failed. The
-           options stay, so picking one asks again (review finding F-3 on #234). -->
+           options stay, so picking one asks again (review finding F-3 on #234).
+           Not where the layout leaves the human's own option out. -->
       <div class="pc-courses">
         <section class="pc-course pc-course--human pc-course--empty">
           <header class="pc-course-head">
