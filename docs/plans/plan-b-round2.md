@@ -14,7 +14,7 @@ or not). The work is split into six PRs. Each has its own plan.
 | B | [plan-b-round2-colearning.md](plan-b-round2-colearning.md) | New preset `preset-plan-b-colearning`: layout, minutes, Mensch options in the Mensch box | A |
 | C | [plan-b-round2-recommendation.md](plan-b-round2-recommendation.md) | New preset `preset-plan-b-recommendation` for the control group | B |
 | D | [plan-b-round2-experiments.md](plan-b-round2-experiments.md) | Two tutorial experiments, 8 + 8 round 2 experiments, round 1 hidden | B, C, #201 (merged in; see the end of this page) |
-| E | [plan-b-round2-preview.md](plan-b-round2-preview.md) | "Vorschau": the KI or Mensch course in the ZWL and on the map before taking it | B |
+| E | [plan-b-round2-preview.md](plan-b-round2-preview.md) | "Vorschau": the KI or Mensch course in the ZWL and on the map before taking it | B; branched from D, since it changes the same boxes as C and D |
 
 ## Decisions taken with the study lead
 

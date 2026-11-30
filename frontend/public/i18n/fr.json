@@ -1728,6 +1728,10 @@
     "taking": "adoption…",
     "keepPlan": "Ne pas intervenir",
     "takeAi": "Adopter le plan de l’IA",
+    "previewAi": "Aperçu",
+    "previewHuman": "Aperçu",
+    "previewAsOf": "État au pas {{n}}",
+    "previewAsOfMin": "État à la minute {{n}}",
     "takeHuman": "Adopter « {{label}} »",
     "order": "Ordre : {{order}}",
     "placeholder": "Choisissez une option, nous calculerons alors votre déroulement.",
@@ -2005,7 +2009,9 @@
       "actual": "Réel et prévision",
       "forecast": "Prévision",
       "conflict": "Conflit prévu",
-      "plan": "Horaire prévu"
+      "plan": "Horaire prévu",
+      "previewAi": "Aperçu IA",
+      "previewHuman": "Aperçu Humain"
     },
     "orientation": {
       "rotate": "Pivoter les axes",

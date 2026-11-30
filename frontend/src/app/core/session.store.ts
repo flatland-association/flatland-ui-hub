@@ -206,6 +206,11 @@ export class SessionStore {
     baseline: WhatIfTrajById;
     branch: WhatIfTrajById;
     handles: number[];
+    /** Who wrote it: `'proposals'` is the Handlungsoptionen's «Vorschau» (KI course
+     *  in `baseline`, Mensch course in `branch`), which the ZWL draws too. What-if
+     *  Compare leaves it unset: its baseline can be the timetable plan, and the
+     *  ZWL doesn't show it (review finding F-6 on #240). */
+    source?: 'proposals';
   } | null>(null);
 
   /**

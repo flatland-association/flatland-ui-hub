@@ -793,6 +793,47 @@ export class ZwlComponent implements AfterViewInit, OnDestroy {
     return out.sort((a, b) => a.handle - b.handle);
   });
 
+  /** The courses previewed in the Handlungsoptionen («Vorschau»,
+   *  docs/plans/plan-b-round2-preview.md §2): the KI course and the Mensch
+   *  course of the selected train after now, dashed in their colours and
+   *  starting where the train is. `store.whatIfPreview` is the same signal the
+   *  map draws; the Handlungsoptionen set it only while a preview is switched
+   *  on. What-if Compare's courses (no `source`) are not drawn here: their
+   *  baseline can be the timetable plan, not a KI course (review finding F-6). */
+  readonly previewLines = computed<{ id: string; variant: 'ai' | 'human'; d: string }[]>(() => {
+    const preview = this.store.whatIfPreview();
+    const axis = this.axis();
+    if (!preview || preview.source !== 'proposals' || !axis) return [];
+    const now = this.now();
+    const selected = this.store.selectedHandle();
+    const out: { id: string; variant: 'ai' | 'human'; d: string }[] = [];
+    for (const handle of preview.handles.filter((h) => h === selected)) {
+      const past = this.points().get(handle)?.past ?? [];
+      const lastPast = past[past.length - 1];
+      const slots: ['ai' | 'human', Record<string, { step: number; row: number; col: number }[]>][] = [
+        ['ai', preview.baseline],
+        ['human', preview.branch],
+      ];
+      for (const [variant, trajById] of slots) {
+        const ahead = (trajById[String(handle)] ?? [])
+          .filter((p) => p.step > now)
+          .map((p) => ({ step: p.step, row: Number(p.row), col: Number(p.col) }))
+          .sort((a, b) => a.step - b.step);
+        if (ahead.length === 0) continue;
+        const run = onAxis(axis, ahead);
+        const d = this.pathD(lastPast ? [lastPast, ...run] : run);
+        if (d) out.push({ id: `${variant}-${handle}`, variant, d });
+      }
+    }
+    return out;
+  });
+
+  /** Which previews the legend names, while they are drawn. */
+  readonly previewLegend = computed(() => {
+    const lines = this.previewLines();
+    return { ai: lines.some((l) => l.variant === 'ai'), human: lines.some((l) => l.variant === 'human') };
+  });
+
   /** Each train's name sits where its line crosses the now-line, just above
    *  it, and moves with it (docs/plans/plan-b-small-changes.md, item 5). A
    *  train whose line doesn't reach the now-line (not departed yet, already

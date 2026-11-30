@@ -5,6 +5,7 @@ import { ImpactItem } from '../events/event-types';
 import { PanelFrameService } from '../layout/panel-frame';
 import { ReplayService } from '../replay/replay.service';
 import { SessionStore } from '../session.store';
+import { SessionInfo } from '../models';
 import { provideTranslocoTesting } from '../../testing/transloco-testing';
 import { ProposalChoiceService } from './proposal-choice.service';
 
@@ -114,5 +115,64 @@ describe('ProposalChoiceService — route mode', () => {
     expect(choice.rerouteAvailable(0)).toBeTrue();
     expect(choice.rerouteAvailable(1)).toBeFalse();
     expect(choice.rerouteAvailable(null)).toBeFalse();
+  });
+});
+
+/** «Vorschau» (docs/plans/plan-b-round2-preview.md §1; review finding F-1 on #240). */
+describe('ProposalChoiceService — previews', () => {
+  let store: SessionStore;
+  let choice: ProposalChoiceService;
+  const off = { ai: false, human: false };
+  const select = (handle: number | null) => {
+    store.selectedHandle.set(handle);
+    TestBed.tick();
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+    });
+    store = TestBed.inject(SessionStore);
+    choice = TestBed.inject(ProposalChoiceService);
+    TestBed.tick();
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('is off by default, and switches each course on its own', () => {
+    select(0);
+    expect(choice.preview()).toEqual(off);
+    choice.setPreview('ai', true);
+    choice.setPreview('human', true);
+    choice.setPreview('ai', false);
+    expect(choice.preview()).toEqual({ ai: false, human: true });
+  });
+
+  it('goes off with another train and stays off when the first one comes back', () => {
+    select(0);
+    choice.setPreview('ai', true);
+    select(1);
+    expect(choice.preview()).toEqual(off);
+    select(0);
+    expect(choice.preview()).withContext('A → B → A').toEqual(off);
+  });
+
+  it('goes off with another session, also for a train with the same handle', () => {
+    store.session.set({ id: 'leg-1' } as SessionInfo);
+    select(0);
+    choice.setPreview('ai', true);
+    store.session.set({ id: 'leg-2' } as SessionInfo);
+    TestBed.tick();
+    expect(choice.preview()).toEqual(off);
+  });
+
+  it('ends once a course is taken, and needs a selected train', () => {
+    select(0);
+    choice.setPreview('human', true);
+    choice.clearPreview();
+    expect(choice.preview()).toEqual(off);
+    select(null);
+    choice.setPreview('ai', true);
+    expect(choice.preview()).toEqual(off);
   });
 });

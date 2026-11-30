@@ -13,7 +13,9 @@ import { ProposalOption, ProposalsResult, ProposalVariant } from '../../core/eve
 import { ProposalChoiceService } from '../../core/proposals/proposal-choice.service';
 import { PanelFrameService } from '../../core/layout/panel-frame';
 import { ReplayService } from '../../core/replay/replay.service';
+import { ClickLogService } from '../../core/interaction-log/click-log.service';
 import { TimeKeyPipe } from '../../core/time-unit/time-unit.service';
+import '@sbb-esta/lyne-elements/toggle-check.js';
 
 /** One option the operator can put next to the plan and the AI. */
 interface OptionChoice {
@@ -103,6 +105,7 @@ export class ProposalCompareComponent implements OnDestroy {
   /** Closes this panel's frame after a choice (D25). */
   private readonly frames = inject(PanelFrameService);
   private readonly replay = inject(ReplayService);
+  private readonly clickLog = inject(ClickLogService);
 
   /** Flatland action ints behind the committable options. */
   private static readonly STOP = 4;
@@ -161,6 +164,15 @@ export class ProposalCompareComponent implements OnDestroy {
         if (handle != null) this.load(option);
       });
     });
+    // The preview follows the toggles and the courses shown: a new option, a
+    // selected KI alternative or a course still being computed redraws it.
+    effect(() => {
+      if (this.decided()) return;
+      const r = this.liveResult();
+      const handle = this.targetHandle();
+      const on = this.preview();
+      untracked(() => this.drawPreview(r, handle, on));
+    });
   }
 
   /** The choice is made: close the frame, except in a replay, which restores
@@ -203,7 +215,6 @@ export class ProposalCompareComponent implements OnDestroy {
         if (generation !== this.loadGeneration || this.store.session()?.id !== sess.id || this.targetHandle() !== handle) return;
         this.liveResult.set(r);
         this.loading.set(false);
-        this.drawPreview(r, handle);
       },
       error: (err) => {
         if (generation !== this.loadGeneration || this.store.session()?.id !== sess.id || this.targetHandle() !== handle) return;
@@ -218,8 +229,8 @@ export class ProposalCompareComponent implements OnDestroy {
               ? this.i18n.t('proposals.noDrawnRoute')
               : (err?.error?.detail ?? this.i18n.t('proposals.computeFailed')),
         );
+        // Plan and KI stay, and so does a KI preview that is on.
         this.loading.set(false);
-        this.store.whatIfPreview.set(null);
       },
     });
   }
@@ -249,25 +260,37 @@ export class ProposalCompareComponent implements OnDestroy {
       ai_matches_plan: course.matches_plan ?? false,
     };
     this.liveResult.set(next);
-    this.drawPreview(next, handle);
+  }
+
+  /** The previews switched on for the shown train («Vorschau» in the KI and
+   *  Mensch boxes, docs/plans/plan-b-round2-preview.md §1). */
+  readonly preview = this.choice.preview;
+
+  /** The Mensch course can be previewed once it is computed. */
+  readonly humanPreviewable = computed(() => !!this.human()?.trajectories);
+
+  /** A «Vorschau» switch. The click log says which way it went (review
+   *  finding F-7 on #240): its id alone can't tell on from off. */
+  setPreview(course: 'ai' | 'human', on: boolean): void {
+    this.choice.setPreview(course, on);
+    const handle = this.targetHandle();
+    if (handle != null) this.clickLog.object({ kind: 'preview', handle, course, on });
   }
 
   /**
-   * Two paths on the map, which is what the overlay holds: the operator's course
-   * in blue against the AI's in yellow once an option is picked, and the AI's
-   * against the plan before that.
+   * The courses switched on, for the map and the ZWL: the KI course in the
+   * overlay's yellow slot, the Mensch course in its blue one. Nothing is drawn
+   * unless the operator asks for it; the plan is the forecast already shown.
    */
-  private drawPreview(r: ProposalsResult, handle: number): void {
-    const human = r.variants.find((v) => v.id === 'human')?.trajectories;
-    const ai = r.variants.find((v) => v.id === 'ai')?.trajectories;
-    const plan = r.variants.find((v) => v.id === 'plan')?.trajectories;
-    const yellow = ai ?? plan;
-    const blue = human ?? plan;
-    if (!yellow || !blue || yellow === blue) {
+  private drawPreview(r: ProposalsResult | null, handle: number | null, on: { ai: boolean; human: boolean }): void {
+    const course = (id: string) => r?.variants.find((v) => v.id === id)?.trajectories;
+    const ai = on.ai ? course('ai') : undefined;
+    const human = on.human ? course('human') : undefined;
+    if (handle == null || (!ai && !human)) {
       this.store.whatIfPreview.set(null);
       return;
     }
-    this.store.whatIfPreview.set({ baseline: yellow, branch: blue, handles: [handle] });
+    this.store.whatIfPreview.set({ baseline: ai ?? {}, branch: human ?? {}, handles: [handle], source: 'proposals' });
   }
 
   /**
@@ -314,6 +337,7 @@ export class ProposalCompareComponent implements OnDestroy {
         if (this.targetHandle() === handle) {
           this.applying.set(null);
           this.appliedVariant.set(variant);
+          this.choice.clearPreview();
           this.store.whatIfPreview.set(null);
           this.closeFrame();
         }
@@ -357,6 +381,7 @@ export class ProposalCompareComponent implements OnDestroy {
     this.committed.set(true);
     this.appliedVariant.set('human');
     this.keepSnapshot(handle, 'human', this.shownOptions());
+    this.choice.clearPreview();
     this.store.whatIfPreview.set(null);
     this.closeFrame();
   }

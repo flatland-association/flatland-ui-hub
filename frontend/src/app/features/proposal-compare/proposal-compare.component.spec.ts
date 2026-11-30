@@ -9,6 +9,7 @@ import { provideTranslocoTesting } from '../../testing/transloco-testing';
 import { ProposalCompareComponent } from './proposal-compare.component';
 import { PanelFrameService } from '../../core/layout/panel-frame';
 import { ReplayService } from '../../core/replay/replay.service';
+import { ClickLogService } from '../../core/interaction-log/click-log.service';
 import { ProposalChoiceService } from '../../core/proposals/proposal-choice.service';
 import { proposalSnapshot } from '../../testing/proposal-snapshot';
 
@@ -225,6 +226,74 @@ describe('ProposalCompareComponent — future AI courses', () => {
       expect(fixture.nativeElement.textContent).toContain(text);
     });
   }
+
+  /** docs/plans/plan-b-round2-preview.md §1–§3. */
+  it('draws a course in the map and the ZWL only while its «Vorschau» is on, and stops once a course is taken', () => {
+    const { fixture, component, http, store } = create();
+    const result = courses();
+    const aiCourse = { '0': [{ step: 8, row: 1, col: 2 }] };
+    result.variants[1].trajectories = aiCourse;
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(result));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(store.whatIfPreview()).toBeNull();
+    // KI only: the Mensch box has no course to preview before an option is picked.
+    expect(el.querySelector('.pc-course--ai [data-log="proposals.previewAi"]')).not.toBeNull();
+    expect(el.querySelector('[data-log="proposals.previewHuman"]')).toBeNull();
+
+    component.setPreview('ai', true);
+    fixture.detectChanges();
+    expect(store.whatIfPreview()).toEqual({ baseline: aiCourse, branch: {}, handles: [0], source: 'proposals' });
+    expect(el.querySelector('.pc-course--ai .pc-preview-asof')?.textContent).toContain('7');
+
+    component.take('ai');
+    http.expectOne((r) => r.url.endsWith('/proposals/apply')).flush({ applied: 'ai', label: '', step: 7, policy: 'plan' });
+    fixture.detectChanges();
+    expect(store.whatIfPreview()).toBeNull();
+    expect(component.preview()).toEqual({ ai: false, human: false });
+  });
+
+  it('offers the Mensch preview once the option\'s course is computed', () => {
+    const { fixture, component, http, store } = create();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    component.choose('hold');
+    fixture.detectChanges();
+    const human = { ...proposalSnapshot().result.variants[0], id: 'human', trajectories: { '0': [{ step: 9, row: 1, col: 1 }] } };
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush({ ...courses(), variants: [...courses().variants, human] }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.pc-course--human [data-log="proposals.previewHuman"]')).not.toBeNull();
+    component.setPreview('human', true);
+    fixture.detectChanges();
+    expect(store.whatIfPreview()?.branch).toEqual(human.trajectories);
+    expect(store.whatIfPreview()?.baseline).toEqual({});
+  });
+
+  /** Review finding F-7 on #240: the click log says which way the switch went. */
+  it('tells the click log whether a «Vorschau» click switched on or off', () => {
+    const { fixture, component, http } = create();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    const object = spyOn(TestBed.inject(ClickLogService), 'object');
+    component.setPreview('ai', true);
+    component.setPreview('ai', false);
+    expect(object.calls.allArgs()).toEqual([
+      [{ kind: 'preview', handle: 0, course: 'ai', on: true }],
+      [{ kind: 'preview', handle: 0, course: 'ai', on: false }],
+    ]);
+  });
+
+  it('drops the preview when another train is selected', () => {
+    const { fixture, component, http, store } = create();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    component.setPreview('ai', true);
+    fixture.detectChanges();
+    expect(store.whatIfPreview()).not.toBeNull();
+    store.selectedHandle.set(1);
+    fixture.detectChanges();
+    expect(component.preview()).toEqual({ ai: false, human: false });
+    expect(store.whatIfPreview()).toBeNull();
+  });
 
   it('discards a stale preview on conflict without recording an accepted decision', () => {
     const { fixture, component, http, store } = create();

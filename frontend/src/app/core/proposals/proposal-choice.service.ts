@@ -29,6 +29,13 @@ export class ProposalChoiceService {
   private readonly replay = inject(ReplayService);
 
   constructor() {
+    // Another train or another session (a new scenario starts its handles at 0
+    // again): the switches go off rather than wait for that train to come back.
+    effect(() => {
+      this.store.selectedHandle();
+      this.store.session()?.id;
+      untracked(() => this.clearPreview());
+    });
     let lastHandle: number | null = null;
     effect(() => {
       const handle = this.store.selectedHandle();
@@ -66,6 +73,27 @@ export class ProposalChoiceService {
     const choice = this.choice();
     return choice && choice.handle === handle ? choice.option : null;
   });
+
+  /** Which courses the operator previews in the ZWL and on the map, for the
+   *  selected train (docs/plans/plan-b-round2-preview.md §1). Off by default,
+   *  and off again whenever the train or the session changes, and once a
+   *  course is taken: a preview is only ever on after a click on it for this
+   *  train (review finding F-1 on #240). */
+  private readonly previewState = signal<{ ai: boolean; human: boolean }>({ ai: false, human: false });
+
+  /** The previews switched on for the selected train. */
+  readonly preview = this.previewState.asReadonly();
+
+  /** Switch the preview of one course on or off for the selected train. */
+  setPreview(course: 'ai' | 'human', on: boolean): void {
+    if (this.store.selectedHandle() == null) return;
+    this.previewState.update((state) => ({ ...state, [course]: on }));
+  }
+
+  /** A course was taken: nothing left to preview. */
+  clearPreview(): void {
+    this.previewState.set({ ai: false, human: false });
+  }
 
   /** Pick `option` for `handle`, selecting the train if it is not yet. The
    *  comparison is in the panel, so it opens, also for the train still
