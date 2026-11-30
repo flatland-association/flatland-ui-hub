@@ -813,7 +813,7 @@ export class AppComponent implements OnInit {
   setExperimentKind(kind: string): void {
     if (kind !== 'condition' && kind !== 'tour') return;
     this.experimentKind.set(kind);
-    const list = kind === 'tour' ? this.guidedConditions : this.studyConditions;
+    const list = kind === 'tour' ? this.guidedPickerConditions() : this.studyPickerConditions();
     if (!list.some((c) => conditionId(c) === conditionId(this.selectedStudyCondition())) && list[0]) {
       this.setStudyCondition(conditionId(list[0]));
     }
@@ -825,6 +825,16 @@ export class AppComponent implements OnInit {
   readonly selectedStudyCondition = computed(
     () => STUDY_CONDITIONS.find((c) => conditionId(c) === this._studyConditionId()) ?? STUDY_CONDITIONS[0],
   );
+  /** What each picker offers: its listed conditions, plus an unlisted one of its
+   *  kind while it is selected (a deep link such as `#/experiment/plan-b-p05`),
+   *  so the picker names the condition Start runs and switching the kind back
+   *  keeps it (review finding F-9 on #238). */
+  readonly guidedPickerConditions = computed(() => this.withSelectedUnlisted(this.guidedConditions, true));
+  readonly studyPickerConditions = computed(() => this.withSelectedUnlisted(this.studyConditions, false));
+  private withSelectedUnlisted(listed: readonly StudyCondition[], guided: boolean): readonly StudyCondition[] {
+    const selected = this.selectedStudyCondition();
+    return selected.unlisted && isGuidedCondition(selected) === guided ? [...listed, selected] : listed;
+  }
   /** Set by `applyWelcomeDeepLink()` from `#/experiment/<layoutId>/<scenarioId>`
    *  when the scenario presets have not loaded yet; applied once they have
    *  (planScenarioPresets needs them to validate the id). */
