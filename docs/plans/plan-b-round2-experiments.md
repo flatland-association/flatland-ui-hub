@@ -95,7 +95,9 @@ The scenario card and the Schichtbilanz need a briefing
   Recommendation briefing (item 3) leaves it out; nothing else to do here.
 - Minutes (PR B): `tourUi.guide.step` (the overview's "Schritt n") and
   `tourUi.debrief.kpi.totalDelay` (the table's column) get `…Min` siblings
-  and join `MINUTE_KEYS`; the debrief template uses the `timeKey` pipe there.
+  and join `MINUTE_KEYS`; the debrief template uses the `timeKey` pipe there,
+  also for the selected moments and the intervention list, and so does the
+  replay's Schichtbilanz for its delay column (review finding F-8).
 - From #201 (f9d00093): "Kein Eingriff" reads as its button,
   `proposals.keepPlan` ("Nicht eingreifen" with PR A), through the log
   field `proposal`; nothing to do here.

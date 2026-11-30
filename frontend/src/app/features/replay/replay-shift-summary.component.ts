@@ -1,5 +1,6 @@
 import { CUSTOM_ELEMENTS_SCHEMA, ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TimeKeyPipe } from '../../core/time-unit/time-unit.service';
 import { ReplayService } from '../../core/replay/replay.service';
 import { OverviewLeg, interventionsFrom } from '../../core/shift-review';
 import { LanguageService } from '../../core/i18n/language.service';
@@ -15,7 +16,7 @@ import { ReflectionOverviewComponent } from '../reflection-overview/reflection-o
 @Component({
   selector: 'app-replay-shift-summary',
   standalone: true,
-  imports: [TranslocoPipe, ReflectionOverviewComponent],
+  imports: [TranslocoPipe, ReflectionOverviewComponent, TimeKeyPipe],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
     <section class="replay-summary" data-test="replay-shift-summary">
@@ -26,7 +27,7 @@ import { ReflectionOverviewComponent } from '../reflection-overview/reflection-o
             <th scope="col">{{ 'experimentRun.review.leg' | transloco }}</th>
             <th scope="col">{{ 'tourUi.debrief.kpi.arrived' | transloco }}</th>
             <th scope="col">{{ 'tourUi.debrief.kpi.delayed' | transloco }}</th>
-            <th scope="col">{{ 'tourUi.debrief.kpi.totalDelay' | transloco }}</th>
+            <th scope="col">{{ 'tourUi.debrief.kpi.totalDelay' | timeKey | transloco }}</th>
             <th scope="col">{{ 'tourUi.debrief.kpi.malfunctions' | transloco }}</th>
             <th scope="col">{{ 'experimentRun.review.interventions' | transloco }}</th>
           </tr>
