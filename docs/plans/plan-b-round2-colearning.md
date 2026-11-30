@@ -59,12 +59,12 @@ touched.
 
 - **Setting:** "Zeiteinheit: Schritte / Minuten" in the Settings dialog
   (advanced tab, next to "Entscheidungszeit", `app.component.html:950-955`),
-  default Schritte, persisted with the other session settings
-  (`persistSessionSettings`, `app.component.ts:1675-1735`).
+  default Schritte. Stored in this browser under its own key
+  (`flatland.timeUnit`), not with the other session settings.
 - **New service** `TimeUnitService` (`core/time-unit/time-unit.service.ts`):
   a `unit` signal (`'steps' | 'minutes'`) and `key(k)`, which returns
   `k + 'Min'` when minutes are on and `k` is in `MINUTE_KEYS`, else `k`.
-  The setting is remembered per browser (like smooth motion).
+  The setting is remembered per browser.
 - **Fixed per preset:** `UiConfig` gets `timeUnit?: 'steps' | 'minutes'`;
   when the preset sets it, it wins over the setting. A new control id
   `control.timeUnit` hides the setting. `PLAN_B_COLEARNING` (and C) set
@@ -91,6 +91,11 @@ touched.
   that form, and a spec checks every `Min` sibling in en/de/fr. None of these
   keys are click ids.
 - `ui-config.schema.json` knows `timeUnit` and `control.timeUnit`.
+- **Recorded and replayed** (review finding F-2): the unit in effect goes
+  into every session record (`uiRestrictions.values['control.timeUnit']`,
+  hidden or not, and as `ui_state` when it changes). A replay shows a leg
+  in that unit, else its layout's, else steps; never the viewer's own
+  setting.
 - Wording **(decided)**: "min" after numbers ("+3 min", "in 5 min"),
   "Minuten" in sentences.
 - The briefings of round 2 (PR D) are written in minutes directly.

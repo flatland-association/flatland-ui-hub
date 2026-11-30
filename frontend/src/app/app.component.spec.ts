@@ -10,6 +10,7 @@ import { briefingById, TourBriefing } from './core/demo/tour-briefings';
 import { StudyCondition } from './core/demo/study-conditions';
 import { ReplayService } from './core/replay/replay.service';
 import type { SessionRecord } from './core/interaction-log/session-record';
+import { TimeUnitService } from './core/time-unit/time-unit.service';
 import { UiConfigService } from './core/config/ui-config.service';
 
 describe('AppComponent', () => {
@@ -132,6 +133,41 @@ describe('AppComponent', () => {
     replay.load([record()]);
     fixture.detectChanges();
     expect(uiConfig.isHidden('control.guide')).toBeTrue();
+  });
+
+  // Review finding F-2 on #234: a leg replays in the unit it was recorded with,
+  // never in the viewer's own setting.
+  it('replays a run in the time unit it was recorded with', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    const replay = TestBed.inject(ReplayService);
+    const time = TestBed.inject(TimeUnitService);
+    const record = (layoutId: string, values?: Record<string, unknown>) =>
+      ({
+        schema: 'flatland-session-record',
+        version: 3,
+        header: {
+          sessionId: 's1', startedAt: 1000, endedAt: 1500, mode: 'co-learning', layoutId, scenarioId: 'wal',
+          disturbanceIds: [], grid: { width: 3, height: 2, numAgents: 1 }, conditionId: 'plan-b-p01', legId: 'tutorial',
+          ...(values ? { uiRestrictions: { hidden: [], collapsedByDefault: [], policyAllowlist: null, values } } : {}),
+        },
+        decisions: [], context: [], surveys: [], learning: [],
+        states: [{ seq: 1, t: 1100, simStep: 0, maxSteps: 10, episodeDone: false, agents: [], map: { width: 3, height: 2, rail_grid: [[0]], rail_tiles: [], decision_cells: [] } }],
+      }) as unknown as SessionRecord;
+    time.setPreference('steps');
+
+    replay.load([record('preset-plan-b-colearning', { 'control.timeUnit': 'minutes' })]);
+    fixture.detectChanges();
+    expect(time.unit()).withContext('recorded in minutes').toBe('minutes');
+
+    time.setPreference('minutes');
+    replay.load([record('preset-plan-b', { 'control.timeUnit': 'steps' })]);
+    fixture.detectChanges();
+    expect(time.unit()).withContext('recorded in steps, viewer prefers minutes').toBe('steps');
+
+    replay.load([record('preset-plan-b')]);
+    fixture.detectChanges();
+    expect(time.unit()).withContext('older record, round 1 layout').toBe('steps');
+    time.setPreference('steps');
   });
 
   // docs/plans/reflection-inline.md §4.4 (D6, D13): the toolbar's finish waits for every reflection.
