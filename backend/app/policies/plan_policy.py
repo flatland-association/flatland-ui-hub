@@ -410,6 +410,8 @@ def accept_trainrun_plan(env: RailEnv, trainruns: TrainrunDict) -> None:
     install_trainrun_plan(env, trainruns)
     env._accepted_trainrun_plan = True
     env._plan_off_plan = set()
+    # A new course: no train held at its takeover until `note_course_holds` says so.
+    env._plan_course_holds = set()
 
 
 def _nodes(route) -> List[Tuple[int, int, int]]:
@@ -447,6 +449,7 @@ def revert_accepted_plan(env: RailEnv) -> None:
     env._baseline_trainrun_plan = None
     env._accepted_trainrun_plan = False
     env._plan_course_routes = {}
+    env._plan_course_holds = set()
 
 
 def planned_arrival_steps(env: RailEnv) -> Dict[int, int]:
