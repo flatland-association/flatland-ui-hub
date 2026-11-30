@@ -131,8 +131,10 @@ plan chose on its own are marked **(default)** and can still be changed.
   countdown auto-apply is `'ai'`, and `systemHold` is `'system'`.
 - **Change** **(decided)**:
   - "System" goes from the summary.
-  - KI = entries owned by `'ai'` plus taken KI plans (`origin === 'proposals'`
-    and `action === 'accept'`).
+  - KI = entries owned by `'ai'` plus every AI answer taken
+    (`action === 'accept'`): a KI plan in «Handlungsoptionen», and an
+    unchanged AI order in Combined Actions, which has no origin (review
+    finding F-5).
   - Mensch = the other human entries: "Kein Eingriff" and the human's own
     option.
   - Display only: `accountableOwner` stays as stored, so the study data,
