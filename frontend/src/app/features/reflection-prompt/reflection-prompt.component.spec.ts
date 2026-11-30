@@ -229,6 +229,24 @@ describe('reflection-prompt: unsent answers', () => {
     expect(ids).toEqual(['rationale.yes', 'rationale.no']);
   });
 
+  /** docs/plans/plan-b-round2-general.md, item 6; review finding F-10 on #233. */
+  it('confirms a rule only with a factor, not with «Weiss nicht» alone', () => {
+    const fixture = TestBed.createComponent(ReflectionPromptComponent);
+    fixture.detectChanges();
+    const prompt = fixture.componentInstance;
+    const yes = () => (fixture.nativeElement.querySelector('[data-log="rationale.yes"]') as HTMLButtonElement).disabled;
+    expect(yes()).withContext('nothing chosen').toBeTrue();
+    prompt.toggleFactor('unknown');
+    fixture.detectChanges();
+    expect(yes()).withContext('«Weiss nicht» alone').toBeTrue();
+    const seq = store.openReflections()[0].decisionSeq;
+    prompt.submit('yes');
+    expect(store.openReflections()[0].decisionSeq).withContext('not sent').toBe(seq);
+    prompt.toggleFactor('delay');
+    fixture.detectChanges();
+    expect(yes()).withContext('a factor').toBeFalse();
+  });
+
   it('drops them once sent', () => {
     const first = store.openReflections()[0].decisionSeq;
     const fixture = TestBed.createComponent(ReflectionPromptComponent);

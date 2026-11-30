@@ -158,9 +158,11 @@ export class ReflectionPromptComponent {
   }
 
   /** A reason is what makes a hypothesis worth confirming; rejecting one needs
-   *  none. "Weiss nicht" counts as an answer. */
+   *  none. "Weiss nicht" names no reason, so after it only "Nein" is left: a
+   *  rule without a factor has no value axis to learn from (review finding
+   *  F-10 on #233). */
   canConfirm(): boolean {
-    return this.selectedFactors().size > 0;
+    return [...this.selectedFactors()].some((id) => id !== 'unknown');
   }
 
   submit(response: 'yes' | 'no'): void {
