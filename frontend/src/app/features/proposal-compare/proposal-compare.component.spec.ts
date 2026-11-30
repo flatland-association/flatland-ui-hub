@@ -242,7 +242,7 @@ describe('ProposalCompareComponent — future AI courses', () => {
 
     component.setPreview('ai', true);
     fixture.detectChanges();
-    expect(store.whatIfPreview()).toEqual({ baseline: aiCourse, branch: {}, handles: [0] });
+    expect(store.whatIfPreview()).toEqual({ baseline: aiCourse, branch: {}, handles: [0], source: 'proposals' });
     expect(el.querySelector('.pc-course--ai .pc-preview-asof')?.textContent).toContain('7');
 
     component.take('ai');

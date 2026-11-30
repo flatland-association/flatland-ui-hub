@@ -160,6 +160,7 @@ describe('ZwlComponent — previewed courses', () => {
     stub['now'] = () => 10;
     stub['points'] = () => new Map([[0, { past: [{ step: 10, pos: 3, place: null }], forecast: [] }]]);
     stub['pt'] = (step: number, pos: number) => [step, pos];
+    store.selectedHandle.set(0);
   });
 
   afterEach(() => TestBed.resetTestingModule());
@@ -174,6 +175,7 @@ describe('ZwlComponent — previewed courses', () => {
       baseline: { '0': [{ step: 9, row: 0, col: 2 }, { step: 12, row: 0, col: 5 }, { step: 11, row: 0, col: 4 }] },
       branch: {},
       handles: [0],
+      source: 'proposals',
     });
     expect(c.previewLines()).toEqual([{ id: 'ai-0', variant: 'ai', d: 'M10.0 3.0 L11.0 4.0 L12.0 5.0' }]);
     expect(c.previewLegend()).toEqual({ ai: true, human: false });
@@ -184,8 +186,21 @@ describe('ZwlComponent — previewed courses', () => {
       baseline: { '0': [{ step: 11, row: 0, col: 4 }] },
       branch: { '0': [{ step: 11, row: 0, col: 3 }] },
       handles: [0],
+      source: 'proposals',
     });
     expect(c.previewLines().map((l) => l.variant)).toEqual(['ai', 'human']);
     expect(c.previewLegend()).toEqual({ ai: true, human: true });
+  });
+
+  /** Review finding F-6 on #240: What-if Compare writes the same signal, its
+   *  baseline possibly the timetable plan; and its preview outlives a train change. */
+  it('draws only the Handlungsoptionen previews, and only for the selected train', () => {
+    const course = { '0': [{ step: 11, row: 0, col: 4 }] };
+    store.whatIfPreview.set({ baseline: course, branch: course, handles: [0] });
+    expect(c.previewLines()).withContext('What-if Compare').toEqual([]);
+    store.whatIfPreview.set({ baseline: course, branch: {}, handles: [0], source: 'proposals' });
+    store.selectedHandle.set(1);
+    expect(c.previewLines()).withContext('another train selected').toEqual([]);
+    expect(c.previewLegend()).toEqual({ ai: false, human: false });
   });
 });

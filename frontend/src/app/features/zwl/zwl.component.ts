@@ -797,14 +797,17 @@ export class ZwlComponent implements AfterViewInit, OnDestroy {
    *  docs/plans/plan-b-round2-preview.md §2): the KI course and the Mensch
    *  course of the selected train after now, dashed in their colours and
    *  starting where the train is. `store.whatIfPreview` is the same signal the
-   *  map draws; it is set only while a preview is switched on. */
+   *  map draws; the Handlungsoptionen set it only while a preview is switched
+   *  on. What-if Compare's courses (no `source`) are not drawn here: their
+   *  baseline can be the timetable plan, not a KI course (review finding F-6). */
   readonly previewLines = computed<{ id: string; variant: 'ai' | 'human'; d: string }[]>(() => {
     const preview = this.store.whatIfPreview();
     const axis = this.axis();
-    if (!preview || !axis) return [];
+    if (!preview || preview.source !== 'proposals' || !axis) return [];
     const now = this.now();
+    const selected = this.store.selectedHandle();
     const out: { id: string; variant: 'ai' | 'human'; d: string }[] = [];
-    for (const handle of preview.handles) {
+    for (const handle of preview.handles.filter((h) => h === selected)) {
       const past = this.points().get(handle)?.past ?? [];
       const lastPast = past[past.length - 1];
       const slots: ['ai' | 'human', Record<string, { step: number; row: number; col: number }[]>][] = [

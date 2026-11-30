@@ -284,7 +284,7 @@ export class ProposalCompareComponent implements OnDestroy {
       this.store.whatIfPreview.set(null);
       return;
     }
-    this.store.whatIfPreview.set({ baseline: ai ?? {}, branch: human ?? {}, handles: [handle] });
+    this.store.whatIfPreview.set({ baseline: ai ?? {}, branch: human ?? {}, handles: [handle], source: 'proposals' });
   }
 
   /**

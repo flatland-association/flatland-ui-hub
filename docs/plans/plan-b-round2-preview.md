@@ -73,8 +73,11 @@ Before this PR (line numbers as on PR D):
 - The legend of the ZWL gets "Vorschau KI" / "Vorschau Mensch" entries
   while a preview is shown.
 - The What-if Compare widget (`whatif-compare`, User Study 2) writes the
-  same signal, so where it sits next to a ZWL, its two branches now show
-  there too, with the same colours and legend.
+  same signal, but its baseline can be the timetable plan, and it keeps its
+  preview across a train change. The ZWL draws only the Handlungsoptionen's
+  (`whatIfPreview.source === 'proposals'`) and only for the selected train,
+  so User Study 2's screens show no new element (review finding F-6). The
+  map draws What-if Compare's courses as before.
 
 ### 3. Lifetime
 
