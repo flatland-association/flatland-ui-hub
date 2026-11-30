@@ -38,12 +38,13 @@ Before this PR (line numbers as on PR D):
   toggle, exists **(decided)**.
 - Both can be on at once. The Mensch switch appears once an option is
   chosen and its course is computed; the empty Mensch box has nothing to
-  preview and shows no switch **(as built, instead of a disabled one)**. Default off **(default)**; they reset
-  when another train is selected or a course is taken.
-- New state in `ProposalChoiceService` (`core/proposals/proposal-choice.service.ts`),
-  keyed by train like the picked option: `preview` (computed
-  `{ ai, human }` for the selected train), `setPreview(course, on)` and
-  `clearPreview()`, which taking a course calls.
+  preview and shows no switch **(as built, instead of a disabled one)**. Default off **(default)**; they go
+  off when another train is selected, when the session changes (a new
+  scenario starts its handles at 0 again) and when a course is taken, so a
+  preview is only ever on after a click on it (review finding F-1).
+- New state in `ProposalChoiceService` (`core/proposals/proposal-choice.service.ts`):
+  `preview` (`{ ai, human }`), `setPreview(course, on)` and `clearPreview()`,
+  which taking a course and an effect on train and session call.
 - New `data-log` ids `proposals.previewAi`, `proposals.previewHuman` (their
   translation keys), so the study data shows who looked before deciding.
 
