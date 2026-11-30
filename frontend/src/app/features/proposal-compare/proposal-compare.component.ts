@@ -13,6 +13,7 @@ import { ProposalOption, ProposalsResult, ProposalVariant } from '../../core/eve
 import { ProposalChoiceService } from '../../core/proposals/proposal-choice.service';
 import { PanelFrameService } from '../../core/layout/panel-frame';
 import { ReplayService } from '../../core/replay/replay.service';
+import { ClickLogService } from '../../core/interaction-log/click-log.service';
 import { TimeKeyPipe } from '../../core/time-unit/time-unit.service';
 import '@sbb-esta/lyne-elements/toggle-check.js';
 
@@ -104,6 +105,7 @@ export class ProposalCompareComponent implements OnDestroy {
   /** Closes this panel's frame after a choice (D25). */
   private readonly frames = inject(PanelFrameService);
   private readonly replay = inject(ReplayService);
+  private readonly clickLog = inject(ClickLogService);
 
   /** Flatland action ints behind the committable options. */
   private static readonly STOP = 4;
@@ -267,8 +269,12 @@ export class ProposalCompareComponent implements OnDestroy {
   /** The Mensch course can be previewed once it is computed. */
   readonly humanPreviewable = computed(() => !!this.human()?.trajectories);
 
+  /** A «Vorschau» switch. The click log says which way it went (review
+   *  finding F-7 on #240): its id alone can't tell on from off. */
   setPreview(course: 'ai' | 'human', on: boolean): void {
     this.choice.setPreview(course, on);
+    const handle = this.targetHandle();
+    if (handle != null) this.clickLog.object({ kind: 'preview', handle, course, on });
   }
 
   /**

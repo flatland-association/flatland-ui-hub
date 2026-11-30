@@ -9,6 +9,7 @@ import { provideTranslocoTesting } from '../../testing/transloco-testing';
 import { ProposalCompareComponent } from './proposal-compare.component';
 import { PanelFrameService } from '../../core/layout/panel-frame';
 import { ReplayService } from '../../core/replay/replay.service';
+import { ClickLogService } from '../../core/interaction-log/click-log.service';
 import { ProposalChoiceService } from '../../core/proposals/proposal-choice.service';
 import { proposalSnapshot } from '../../testing/proposal-snapshot';
 
@@ -265,6 +266,20 @@ describe('ProposalCompareComponent — future AI courses', () => {
     fixture.detectChanges();
     expect(store.whatIfPreview()?.branch).toEqual(human.trajectories);
     expect(store.whatIfPreview()?.baseline).toEqual({});
+  });
+
+  /** Review finding F-7 on #240: the click log says which way the switch went. */
+  it('tells the click log whether a «Vorschau» click switched on or off', () => {
+    const { fixture, component, http } = create();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    const object = spyOn(TestBed.inject(ClickLogService), 'object');
+    component.setPreview('ai', true);
+    component.setPreview('ai', false);
+    expect(object.calls.allArgs()).toEqual([
+      [{ kind: 'preview', handle: 0, course: 'ai', on: true }],
+      [{ kind: 'preview', handle: 0, course: 'ai', on: false }],
+    ]);
   });
 
   it('drops the preview when another train is selected', () => {

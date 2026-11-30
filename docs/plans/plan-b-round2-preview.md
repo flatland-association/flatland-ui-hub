@@ -47,6 +47,9 @@ Before this PR (line numbers as on PR D):
   which taking a course and an effect on train and session call.
 - New `data-log` ids `proposals.previewAi`, `proposals.previewHuman` (their
   translation keys), so the study data shows who looked before deciding.
+  Each click carries `object: {kind: 'preview', handle, course, on}`, since
+  the id alone can't tell on from off (review finding F-7;
+  `docs/experiment-logging.md`).
 
 ### 2. What is drawn
 

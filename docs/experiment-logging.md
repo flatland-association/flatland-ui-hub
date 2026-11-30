@@ -589,6 +589,17 @@ which screen:
   since removed step buttons; `at`
   is the grid cell on the map
   and the sim step and position along the line on the Marey chart.
+- **«Vorschau» switches** in «Handlungsoptionen» (`proposals.previewAi`,
+  `proposals.previewHuman`) say what the click did, since a switch can be
+  turned on and off:
+
+  ```json
+  { "target": "proposals.previewAi", "panel": "proposal-compare", "view": "session",
+    "object": { "kind": "preview", "handle": 1, "course": "ai", "on": true } }
+  ```
+
+  The switches start off for every train and session and go off when a
+  course is taken; those resets are not clicks and are not logged.
 - **Text fields:** a click into one is logged with `"field": true`; what is
   typed is never logged.
 - **The browser window** at session start is in the header,
