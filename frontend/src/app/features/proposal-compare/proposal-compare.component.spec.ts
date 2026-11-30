@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { UiConfigService } from '../../core/config/ui-config.service';
 import { TestBed } from '@angular/core/testing';
 import { provideTourContextStub } from '../../testing/tour-context-stub';
 import { SessionInfo } from '../../core/models';
@@ -195,6 +196,20 @@ describe('ProposalCompareComponent — future AI courses', () => {
     expect([...groups[0].querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Hold', 'Proceed', 'Change route']);
   });
 
+  /** docs/plans/plan-b-round2-recommendation.md, item 2. */
+  it('leaves the Mensch box, its options and its bar out where the layout hides the human\'s option', () => {
+    const { fixture, component, http } = create();
+    TestBed.inject(UiConfigService).apply({ hidden: ['widget.proposal-compare.human'] });
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.pc-course--human')).toBeNull();
+    expect(el.querySelector('.pc-options')).toBeNull();
+    expect(el.querySelectorAll('.pc-course').length).toBe(2);
+    expect(el.textContent).toContain('Two courses for the chosen train');
+    expect(component.comparison()![0].bars.map((b) => b.id)).toEqual(['plan', 'ai']);
+  });
+
   /** docs/plans/uc2-rl-keep-human-decisions.md: uc2_rl keeps the other trains' stops. */
   for (const [keeps, text] of [
     [true, 'trains with your decision (stop, turn, reroute) keep it'],
@@ -265,6 +280,19 @@ describe('ProposalCompareComponent — future AI courses', () => {
     expect(store.decisionLog().length).toBe(before);
     expect(frames).not.toHaveBeenCalled();
     expect(component.shownApplied()).toBeNull();
+  });
+
+  /** Review finding F-3 on #234, in Recommendation: no Mensch box, also before the first courses. */
+  it('shows no options before the first courses where the layout hides the human\'s option', () => {
+    const { fixture, http } = create();
+    TestBed.inject(UiConfigService).apply({ hidden: ['widget.proposal-compare.human'] });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.pc-course--human')).withContext('loading').toBeNull();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush({ detail: 'boom' }, { status: 500, statusText: 'Error' }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-log="proposals.refreshCourses"]')).withContext('failed').not.toBeNull();
+    expect(el.querySelector('.pc-options')).withContext('failed').toBeNull();
   });
 
   /** Review finding F-3 on #234: no courses yet must not mean no options. */
