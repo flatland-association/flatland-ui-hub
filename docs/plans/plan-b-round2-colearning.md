@@ -110,6 +110,9 @@ touched.
   with PR A); below them the placeholder, "wird gerechnet…" or the computed
   course with its take button, as today. Applies to every preset with
   Handlungsoptionen **(default; it is the same panel everywhere)**.
+- **Before the first courses** (review finding F-3): while they load, and
+  after they failed, the Mensch box still shows the option buttons
+  (disabled while loading), so picking one asks again.
 - "Kein Eingriff" / "Nicht eingreifen" and the missing subline come from
   PR A item 9.
 
