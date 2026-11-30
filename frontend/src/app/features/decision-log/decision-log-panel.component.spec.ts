@@ -435,4 +435,13 @@ describe('DecisionLogPanelComponent — summary counts', () => {
       entry('system', 'hold'),                 // safe-default hold
     ])).toEqual({ human: 3, ai: 2 });
   });
+
+  /** Review finding F-5 on #233: Combined Actions records taking the AI's order
+   *  as `accept` without an origin; it is the AI's answer taken all the same. */
+  it('counts an AI order taken in Combined Actions as KI, a changed one as Mensch', () => {
+    expect(summaryCounts([
+      { ...entry('human', 'accept'), handle: -1 },    // AI order taken as it was
+      { ...entry('human', 'override'), handle: -1 },  // order changed first
+    ])).toEqual({ human: 1, ai: 1 });
+  });
 });
