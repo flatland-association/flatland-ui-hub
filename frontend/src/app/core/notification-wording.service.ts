@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { AppNotification } from './events/event-types';
 import { LanguageService } from './i18n/language.service';
+import { TimeUnitService } from './time-unit/time-unit.service';
 import { TrainIdentityService } from './train-identity.service';
 
 /**
@@ -16,6 +17,7 @@ import { TrainIdentityService } from './train-identity.service';
 export class NotificationWordingService {
   private readonly i18n = inject(LanguageService);
   private readonly identity = inject(TrainIdentityService);
+  private readonly time = inject(TimeUnitService);
 
   titleOf(n: AppNotification): string {
     const p = n.params ?? {};
@@ -33,7 +35,7 @@ export class NotificationWordingService {
     if (n.code === 'disturbance.event' && p['disturbance'] != null) {
       return this.i18n.t(`disturbances.${p['disturbance']}.events.${p['event']}.description`, undefined, this.named(n.message, nameFor));
     }
-    if (n.code) return this.i18n.t(`notifications.${n.code}.message`, this.resolvedParams(n, nameFor), this.named(n.message, nameFor));
+    if (n.code) return this.counted(n, `notifications.${n.code}.message`, this.named(n.message, nameFor), nameFor);
     return this.named(n.message, nameFor);
   }
 
@@ -44,7 +46,22 @@ export class NotificationWordingService {
    */
   shortMessageOf(n: AppNotification): string | null {
     if (!n.code) return null;
-    return this.i18n.t(`notifications.${n.code}.short`, this.resolvedParams(n), '') || null;
+    return this.counted(n, `notifications.${n.code}.short`, '') || null;
+  }
+
+  /** The key's wording, from its `…One` variant when the notification counts
+   *  one step and that variant exists ("noch 1 Schritt"), as the repo's other
+   *  `…One` keys do. */
+  private counted(
+    n: AppNotification, key: string, fallback: string,
+    nameFor: (handle: number) => string = (h) => this.identity.nameFor(h),
+  ): string {
+    const params = this.resolvedParams(n, nameFor);
+    // In minutes the key has its own sibling ("noch 1 min"), which has no
+    // singular to pick.
+    const inMinutes = this.time.key(key) !== key;
+    const one = n.params?.['steps'] === 1 && !inMinutes ? this.i18n.t(`${key}One`, params, '') : '';
+    return one || this.i18n.t(key, params, fallback);
   }
 
   /** Backend texts name trains by handle; show the shared name instead. */

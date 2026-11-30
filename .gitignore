@@ -46,3 +46,6 @@ CLAUDE.local.md
 # so vollgeschrieben, dass echte Änderungen darin untergingen.
 * 2.*
 * 2
+
+# Session and run exports the app downloads (study data, never commit).
+/flatland-*.json.gz

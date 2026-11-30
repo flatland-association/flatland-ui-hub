@@ -485,13 +485,20 @@
         "title": "Störung",
         "message": "{{train}} ist gestört (noch {{steps}} Schritte).",
         "messageMin": "{{train}} ist gestört (noch {{steps}} min).",
+        "messageOne": "{{train}} ist gestört (noch 1 Schritt).",
         "short": "Störung, noch {{steps}} Schritte.",
-        "shortMin": "Störung, noch {{steps}} min."
+        "shortMin": "Störung, noch {{steps}} min.",
+        "shortOne": "Störung, noch 1 Schritt."
       },
       "overridePending": {
         "title": "Eingriff aktiv",
         "message": "{{train}}: Eingriff {{direction}} steht an.",
         "short": "Eingriff {{direction}} steht an."
+      },
+      "systemHold": {
+        "title": "Vom System angehalten",
+        "message": "{{train}}: vom System angehalten, bis entschieden ist.",
+        "short": "Vom System angehalten, bis entschieden ist."
       },
       "decisionPending": {
         "title": "Entscheidung steht an",
@@ -719,6 +726,7 @@
     "name": "Zug {{n}}",
     "slackLeft": "noch {{n}}",
     "late": "+{{n}} Schritte spät",
+    "lateOne": "+1 Schritt spät",
     "now": "jetzt",
     "inSteps": "in {{n}}",
     "arr": "Ank.",
@@ -852,6 +860,9 @@
     "status": {
       "arrived": "angekommen",
       "depIn": "ab in {{n}} Schritten",
+      "depInOne": "ab in 1 Schritt",
+      "disruption": "⚠ Störung, noch {{n}} Schritte",
+      "disruptionOne": "⚠ Störung, noch 1 Schritt",
       "ready": "bereit"
     }
   },
@@ -1792,7 +1803,13 @@
     },
     "drawRoute": "Drück auf der Karte auf den Zug und zieh seinen Fahrweg über die Weichen. Loslassen zeigt den Verlauf; Esc bricht ab.",
     "noDrawnRoute": "Durch die gezogenen Zellen führt kein Fahrweg.",
-    "drawnRouteLeft": "Der Zug hat den gezogenen Fahrweg schon verlassen. Zieh ihn neu, ab dort, wo der Zug jetzt ist."
+    "drawnRouteLeft": "Der Zug hat den gezogenen Fahrweg schon verlassen. Zieh ihn neu, ab dort, wo der Zug jetzt ist.",
+    "aiValidFor": "Noch {{seconds}} s übernehmbar, danach wird er neu berechnet.",
+    "aiRecomputing": "Neuer KI-Verlauf wird gerechnet…",
+    "aiPending": "Der KI-Verlauf übernimmt in etwa {{seconds}} s. Bis dahin fahren die Züge wie jetzt.",
+    "aiPendingPaused": "Der KI-Verlauf übernimmt, sobald die Simulation weiterläuft. Bis dahin fahren die Züge wie jetzt.",
+    "aiRefreshed": "Der vorherige KI-Verlauf passte nicht mehr zur Lage. Dieser ist neu berechnet.",
+    "courseRejected": "Der KI-Verlauf passte zum vorgesehenen Zeitpunkt nicht mehr zur Lage und wurde nicht ausgeführt. Wähle bitte erneut einen Verlauf."
   },
   "zwl": {
     "empty": "Wähle einen Zug, um seinen Zeit-Weg-Verlauf zu sehen.",
