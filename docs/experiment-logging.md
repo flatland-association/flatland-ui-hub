@@ -271,6 +271,27 @@ otherwise; `backs` counts how often the dialog was closed without "Ja"
 have records made before #180; `header.finishConfirm` tells the two apart. The two buttons are also clicks
 (`experimentRun.finishConfirm.yes`, `experimentRun.finishConfirm.back`).
 
+**Events at a decision.** Every decision entry (`decisions` of a session
+record) carries `events`: the disturbance messages the TMS showed when the
+decision was made, for any train, the decided train's own first, each as
+`{code, params, title, message, relatedElement}` (`code` is
+`train.malfunction` or `disturbance.event`; `title` and `message` are the
+server's English text). Absent when none was open, and in records made
+before 2026-11-25. A guided condition's leg also keeps its decisions with
+them in its entry of the run record's `legs`: `decisions[]` gains
+`reason` (the stated reason), `reflection` (the guided reflection
+answers, question id → answer) and `events`. The Schichtbilanz's overview
+Szenario | Ereignisse | Entscheidungen | Reflexion is built from these
+(#209, `docs/plans/plan-b-control-group.md` §4.5).
+
+**Course taken in the Handlungsoptionen.** A decision made with a course's
+button in `proposal-compare` carries `proposal`: `plan` ("Plan behalten",
+logged as `proceed`) or `ai` ("KI-Plan übernehmen", logged as `accept`). It
+tells "Plan behalten" from the panel's own option "Weiterfahren", which is
+also `proceed` with `origin: 'proposals'`. Absent on every other decision
+and in records made before 2026-11-27; a leg's `decisions[]` in the run
+record keeps it too.
+
 ### UI state: panels and viewports
 
 Clicks don't show what was visible: a panel collapsed by default, or a
@@ -715,18 +736,24 @@ runs"):
   text left out) and the scores as `<part>.<score>`, e.g. `nasa-tlx.raw`,
   `trust.trust`, `trust.distrust`, `ueq-s.pragmatic`, `understanding.perceived`.
   Scores are computed when exporting, with the app's own scoring. Plan B's
-  questionnaire has item columns (`pb_1` … `pb_37`, `pb_ai_use`, `pb_age`,
-  `pb_gender`, `pb_years`) but no scores: none are defined for it.
+  questionnaire has item columns (`pb_1` … `pb_38`, `pb_ai_use`, `pb_age`,
+  `pb_gender`, `pb_years`) but no scores: none are defined for it. Its
+  agreement items can also hold `unknown` ("Weiss nicht", round 2 on);
+  `pb_3` is only asked in round 1, so its column is empty from round 2 on.
 - **codebook**: every item of every questionnaire the app can show, once:
   `survey_id, survey_part, page, item_id, question, type, min, max, step,
-  unit, options, reverse, subscale, instrument, source`.
+  unit, options, reverse, subscale, instrument, source, retired`.
   - `survey_id` names every questionnaire that asks the item, e.g.
     `post-session-recommendation, post-session-co-learning,
     post-session-director` for a shared building block, `plan-b-final` for
     Plan B's.
   - `options` lists a choice's answers (`nie | seltener als einmal pro
     Monat | …`) or a scale's labels with the value each is stored as
-    (`1=stimme überhaupt nicht zu; …; 7=stimme voll und ganz zu`).
+    (`1=stimme überhaupt nicht zu; …; 7=stimme voll und ganz zu`), and a
+    matrix's "don't know" answer with its stored id (`…; unknown=Weiss
+    nicht`). "Weiss nicht" is a string, so `scored_value` stays empty.
+  - `retired` marks an item no longer asked but kept for answers recorded
+    before it was dropped (`pb_3`, dropped for round 2).
   - `page` is the page of a paged questionnaire (Plan B's), `unit` and
     `step` belong to number fields.
   - `source` is the item's file and position in AI4REALNET `hmisurveys`,

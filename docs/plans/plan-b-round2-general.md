@@ -96,8 +96,10 @@ plan chose on its own are marked **(default)** and can still be changed.
     choosing it clears the others, choosing another clears it
     (`toggleFactor`, `toggleMissing`). In "gut" it is one more single choice.
   - "Nichts" in "missing" becomes exclusive the same way **(decided)**.
-  - "Weiss nicht" alone is enough for "Ja, als Regel" (`canConfirm`)
-    **(default)**. As a factor it goes into the rationale text like every
+  - "Weiss nicht" alone is not enough for "Ja, als Regel" (`canConfirm`):
+    after it only "Nein" is left, since a rule without a factor has no value
+    axis **(changed after review finding F-10; first default was that it is
+    enough)**. As a factor it goes into the rationale text like every
     other chip (the text is the only record of the factors), and it carries no
     value axis: `valueAxisFromRationaleIds` has no entry for `unknown`.
   - Keys: `rationale.chip.unknown`, `reflectionPrompt.gut.unknown`,
@@ -131,8 +133,10 @@ plan chose on its own are marked **(default)** and can still be changed.
   countdown auto-apply is `'ai'`, and `systemHold` is `'system'`.
 - **Change** **(decided)**:
   - "System" goes from the summary.
-  - KI = entries owned by `'ai'` plus taken KI plans (`origin === 'proposals'`
-    and `action === 'accept'`).
+  - KI = entries owned by `'ai'` plus every AI answer taken
+    (`action === 'accept'`): a KI plan in «Handlungsoptionen», and an
+    unchanged AI order in Combined Actions, which has no origin (review
+    finding F-5).
   - Mensch = the other human entries: "Kein Eingriff" and the human's own
     option.
   - Display only: `accountableOwner` stays as stored, so the study data,
@@ -173,7 +177,7 @@ plan chose on its own are marked **(default)** and can still be changed.
 | `backend/app/core/hmi_mock.py` | `episode.timeUp` when time ran out (item 4) |
 | `backend/tests/test_notification_codes.py` | Both endings (item 4) |
 | `frontend/src/app/features/reflection-prompt/reflection-prompt.component.{ts,scss}` | Button style; `unknown` options, exclusive toggles (items 5, 6) |
-| `frontend/src/app/features/reflection-prompt/reflection-prompt.component.spec.ts` | Exclusivity, confirm with "Weiss nicht" |
+| `frontend/src/app/features/reflection-prompt/reflection-prompt.component.spec.ts` | Exclusivity; no rule with "Weiss nicht" alone |
 | `frontend/src/app/core/demo/tour-briefings.ts` | ZWL hints (items 2, 3), "kein Eingriff" (item 9) |
 | `frontend/src/app/features/proposal-compare/proposal-compare.component.{ts,html}` | Without `hold_until_clear`; no `planSub` (items 7, 9) |
 | `frontend/src/app/features/flatland-map/flatland-map.component.ts` | Option strip without `hold_until_clear` (item 7) |
