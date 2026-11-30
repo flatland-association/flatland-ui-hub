@@ -8,6 +8,8 @@ import { SessionStore } from '../../core/session.store';
 import { TourContextService } from '../../core/demo/tour-context.service';
 import { briefingById } from '../../core/demo/tour-briefings';
 import { TourDebriefComponent } from './tour-debrief.component';
+import { UiConfigService } from '../../core/config/ui-config.service';
+import { SessionInfo } from '../../core/models';
 
 const TWO_LEGS: StudyCondition = {
   id: 'spec-2x',
@@ -164,5 +166,29 @@ describe('TourDebriefComponent', () => {
     store = TestBed.inject(SessionStore);
     afterLastLeg(TWO_LEGS, false);
     expect(render().querySelectorAll('app-reflection-overview thead th').length).toBe(3);
+  });
+
+  // docs/plans/plan-b-round2-experiments.md items 4, 5: a tutorial, in minutes.
+  it('ends an experiment without a questionnaire with "Finish", and counts the delay in minutes where the layout says so', () => {
+    afterLastLeg({ ...TWO_LEGS, surveyParts: [] });
+    TestBed.inject(UiConfigService).apply({ timeUnit: 'minutes' });
+    const el = render();
+    expect(nextLabel(el)).toBe('Finish');
+    expect(el.querySelector('.db-legs')!.textContent).toContain('minutes of delay in total');
+  });
+
+  // Review finding F-8 on #238: the selected moments count in minutes as well.
+  it('names the selected moments in minutes where the layout says so', () => {
+    TestBed.inject(TourContextService).set({ ...briefingById('plan-b')!, language: undefined, reasonDialog: true });
+    run.start(TWO_LEGS, false);
+    store.startDemo(TWO_LEGS.legs!.map(() => TWO_LEGS.mode), false);
+    while (!store.demoIsLast()) store.advanceDemo();
+    store.session.set({ id: 'sess-1' } as SessionInfo);
+    store.recordProposalChoice(0, 'override'); // a human override scores as a moment
+    store.endShift();
+    TestBed.inject(UiConfigService).apply({ timeUnit: 'minutes' });
+    const moments = [...render().querySelectorAll('.db-moment')].map((m) => m.textContent!);
+    expect(moments.length).withContext('moments selected').toBeGreaterThan(0);
+    expect(moments.every((m) => m.includes('Minute') && !m.includes('Step'))).toBeTrue();
   });
 });

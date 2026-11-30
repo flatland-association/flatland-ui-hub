@@ -55,7 +55,7 @@ import { AlgorithmsGalleryComponent } from './features/algorithms-gallery/algori
 import { ScenarioGalleryComponent } from './features/scenario-gallery/scenario-gallery.component';
 import { ContributeComponent } from './features/contribute/contribute.component';
 import { TOURS, TOUR_ALIASES, Tour, TourVariant, tourBriefingId, tourById } from './core/demo/tours';
-import { ExperimentLeg, STUDY_CONDITIONS, StudyCondition, conditionId, conditionScenarioId, hasFinishConfirm, hasShiftSummary, isGuidedCondition } from './core/demo/study-conditions';
+import { ExperimentLeg, STUDY_CONDITIONS, StudyCondition, conditionId, conditionScenarioId, hasFinalSurvey, hasFinishConfirm, hasShiftSummary, isGuidedCondition } from './core/demo/study-conditions';
 import { ExperimentRunService, ExperimentRunState, SubmittedQuestionnaire, newExperimentRunId } from './core/demo/experiment-run.service';
 import { ExperimentProgressComponent } from './features/experiment-progress/experiment-progress.component';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -800,19 +800,20 @@ export class AppComponent implements OnInit {
   };
 
   /** Experiment conditions (`core/demo/study-conditions.ts`): User Study 2 and 3. */
-  readonly studyConditions = STUDY_CONDITIONS.filter((c) => !isGuidedCondition(c));
+  readonly studyConditions = STUDY_CONDITIONS.filter((c) => !isGuidedCondition(c) && !c.unlisted);
   /** Guided conditions: the "Geführtes Experiment" of one participant each. */
-  readonly guidedConditions = STUDY_CONDITIONS.filter((c) => isGuidedCondition(c));
+  readonly guidedConditions = STUDY_CONDITIONS.filter((c) => isGuidedCondition(c) && !c.unlisted);
   readonly experimentRun = inject(ExperimentRunService);
   readonly conditionId = conditionId;
   readonly hasShiftSummary = hasShiftSummary;
+  readonly hasFinalSurvey = hasFinalSurvey;
   /** Experiments door: a fixed study condition, or a guided condition
    *  ('tour', the "Geführtes Experiment (mit Umfrage)" choice). */
   readonly experimentKind = signal<'condition' | 'tour'>('condition');
   setExperimentKind(kind: string): void {
     if (kind !== 'condition' && kind !== 'tour') return;
     this.experimentKind.set(kind);
-    const list = kind === 'tour' ? this.guidedConditions : this.studyConditions;
+    const list = kind === 'tour' ? this.guidedPickerConditions() : this.studyPickerConditions();
     if (!list.some((c) => conditionId(c) === conditionId(this.selectedStudyCondition())) && list[0]) {
       this.setStudyCondition(conditionId(list[0]));
     }
@@ -824,6 +825,16 @@ export class AppComponent implements OnInit {
   readonly selectedStudyCondition = computed(
     () => STUDY_CONDITIONS.find((c) => conditionId(c) === this._studyConditionId()) ?? STUDY_CONDITIONS[0],
   );
+  /** What each picker offers: its listed conditions, plus an unlisted one of its
+   *  kind while it is selected (a deep link such as `#/experiment/plan-b-p05`),
+   *  so the picker names the condition Start runs and switching the kind back
+   *  keeps it (review finding F-9 on #238). */
+  readonly guidedPickerConditions = computed(() => this.withSelectedUnlisted(this.guidedConditions, true));
+  readonly studyPickerConditions = computed(() => this.withSelectedUnlisted(this.studyConditions, false));
+  private withSelectedUnlisted(listed: readonly StudyCondition[], guided: boolean): readonly StudyCondition[] {
+    const selected = this.selectedStudyCondition();
+    return selected.unlisted && isGuidedCondition(selected) === guided ? [...listed, selected] : listed;
+  }
   /** Set by `applyWelcomeDeepLink()` from `#/experiment/<layoutId>/<scenarioId>`
    *  when the scenario presets have not loaded yet; applied once they have
    *  (planScenarioPresets needs them to validate the id). */
@@ -1006,9 +1017,11 @@ export class AppComponent implements OnInit {
         const condition = this.selectedStudyCondition();
         if (isGuidedCondition(condition)) {
           const one = condition.legs!.length === 1;
-          const key = hasShiftSummary(condition)
-            ? (one ? 'experimentRun.summaryOne' : 'experimentRun.summary')
-            : (one ? 'experimentRun.summaryOneNoShiftSummary' : 'experimentRun.summaryNoShiftSummary');
+          const key = !hasFinalSurvey(condition)
+            ? (one ? 'experimentRun.summaryOneNoSurvey' : 'experimentRun.summaryNoSurvey')
+            : hasShiftSummary(condition)
+              ? (one ? 'experimentRun.summaryOne' : 'experimentRun.summary')
+              : (one ? 'experimentRun.summaryOneNoShiftSummary' : 'experimentRun.summaryNoShiftSummary');
           return this.i18n.t(key, {
             name: this.experimentRun.conditionName(condition),
             n: condition.legs!.length,
@@ -1214,6 +1227,11 @@ export class AppComponent implements OnInit {
         else this.openExperimentSurvey();
         return;
       case 'review':
+        // A tutorial ends with its Schichtbilanz (docs/plans/plan-b-round2-experiments.md item 5).
+        if (!run.hasFinalSurvey()) {
+          this.completeExperiment();
+          return;
+        }
         run.setPhase('finalSurvey');
         this.openExperimentSurvey();
         return;
@@ -1231,6 +1249,10 @@ export class AppComponent implements OnInit {
   private nextLegOrReview(): void {
     const run = this.experimentRun;
     if (run.isLast()) {
+      if (!run.hasShiftSummary() && !run.hasFinalSurvey()) {
+        this.completeExperiment();
+        return;
+      }
       if (!run.hasShiftSummary()) {
         // Left paused, not ended: an ended shift opens the shift screen, live
         // and in the replay (docs/plans/remove-shift-summary.md D3).

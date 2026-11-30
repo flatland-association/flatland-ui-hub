@@ -40,7 +40,7 @@
                 <th scope="col">{{ 'experimentRun.review.leg' | transloco }}</th>
                 <th scope="col">{{ 'tourUi.debrief.kpi.arrived' | transloco }}</th>
                 <th scope="col">{{ 'tourUi.debrief.kpi.delayed' | transloco }}</th>
-                <th scope="col">{{ 'tourUi.debrief.kpi.totalDelay' | transloco }}</th>
+                <th scope="col">{{ 'tourUi.debrief.kpi.totalDelay' | timeKey | transloco }}</th>
                 <th scope="col">{{ 'tourUi.debrief.kpi.malfunctions' | transloco }}</th>
                 <th scope="col">{{ 'experimentRun.review.interventions' | transloco }}</th>
               </tr>
@@ -78,7 +78,7 @@
           <div class="db-kpis">
             <span class="db-kpi"><strong>{{ r.kpis.arrived }}/{{ r.kpis.total }}</strong> {{ 'tourUi.debrief.kpi.arrived' | transloco }}</span>
             <span class="db-kpi" [class.is-warn]="r.kpis.delayed > 0"><strong>{{ r.kpis.delayed }}</strong> {{ 'tourUi.debrief.kpi.delayed' | transloco }}</span>
-            <span class="db-kpi"><strong>{{ r.kpis.totalDelay }}</strong> {{ 'tourUi.debrief.kpi.totalDelay' | transloco }}</span>
+            <span class="db-kpi"><strong>{{ r.kpis.totalDelay }}</strong> {{ 'tourUi.debrief.kpi.totalDelay' | timeKey | transloco }}</span>
             <span class="db-kpi" [class.is-alert]="r.kpis.malfunctions > 0"><strong>{{ r.kpis.malfunctions }}</strong> {{ 'tourUi.debrief.kpi.malfunctions' | transloco }}</span>
           </div>
           }
@@ -98,7 +98,7 @@
               <ul class="db-list">
                 @for (i of interventions(); track i.seq) {
                   <li class="db-item">
-                    <span class="db-item__step">{{ 'tourUi.guide.step' | transloco: { n: i.step } }}</span>
+                    <span class="db-item__step">{{ 'tourUi.guide.step' | timeKey | transloco: { n: i.step } }}</span>
                     <span><strong>{{ trainName(i.handle) }}</strong> · {{ actionLabel(i.action) }}</span>
                     @if (i.reason) {
                       <span class="db-item__reason">{{ 'tourUi.debrief.reason' | transloco: { reason: i.reason } }}</span>
@@ -136,7 +136,7 @@
               @for (m of r.moments; track m.entry.seq) {
                 <div class="db-moment">
                   <span class="db-badge">{{ caseLabel(m.caseType) }}</span>
-                  <span>{{ 'tourUi.guide.step' | transloco: { n: m.entry.simStep } }} · {{ trainName(m.entry.handle) }}</span>
+                  <span>{{ 'tourUi.guide.step' | timeKey | transloco: { n: m.entry.simStep } }} · {{ trainName(m.entry.handle) }}</span>
                   <span class="db-moment__why">{{ 'tourUi.debrief.selectedBecause' | transloco: { why: m.reasons.join(' · ') } }}</span>
                 </div>
               }
@@ -332,7 +332,7 @@
       } @else if (!store.demoIsLast()) {
         {{ 'tourUi.debrief.toNextShift' | transloco }}
       } @else if (inExperiment()) {
-        {{ 'experimentRun.finish.toFinalSurvey' | transloco }}
+        {{ (hasFinalSurvey() ? 'experimentRun.finish.toFinalSurvey' : 'experimentRun.finish.complete') | transloco }}
       } @else if (store.demoSurveyEnabled()) {
         {{ 'tourUi.debrief.toSurvey' | transloco }}
       } @else {

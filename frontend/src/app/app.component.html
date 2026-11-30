@@ -648,19 +648,19 @@
                     <select
                       [value]="conditionId(selectedStudyCondition())"
                       (change)="setStudyCondition($any($event.target).value)">
-                      @for (condition of guidedConditions; track conditionId(condition)) {
+                      @for (condition of guidedPickerConditions(); track conditionId(condition)) {
                         <option [value]="conditionId(condition)" [selected]="conditionId(condition) === conditionId(selectedStudyCondition())">{{ experimentRun.conditionName(condition) }}</option>
                       }
                     </select>
                   </label>
-                  <p class="welcome-tour-meta">{{ (hasShiftSummary(selectedStudyCondition()) ? 'experimentRun.meta' : 'experimentRun.metaNoShiftSummary') | transloco: { n: selectedStudyCondition().legs?.length ?? 1 } }}</p>
+                  <p class="welcome-tour-meta">{{ (!hasFinalSurvey(selectedStudyCondition()) ? 'experimentRun.metaNoSurvey' : hasShiftSummary(selectedStudyCondition()) ? 'experimentRun.meta' : 'experimentRun.metaNoShiftSummary') | transloco: { n: selectedStudyCondition().legs?.length ?? 1 } }}</p>
                 } @else {
                 <label class="welcome-layout-choice">
                   <span>{{ 'welcome.field.condition' | transloco }}</span>
                   <select
                     [value]="conditionId(selectedStudyCondition())"
                     (change)="setStudyCondition($any($event.target).value)">
-                    @for (condition of studyConditions; track conditionId(condition)) {
+                    @for (condition of studyPickerConditions(); track conditionId(condition)) {
                       <option [value]="conditionId(condition)" [selected]="conditionId(condition) === conditionId(selectedStudyCondition())">{{ condition.label }}</option>
                     }
                   </select>
