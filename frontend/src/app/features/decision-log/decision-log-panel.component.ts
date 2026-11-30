@@ -311,10 +311,11 @@ export class DecisionLogPanelComponent {
 }
 
 /**
- * Mensch and KI as the decision log's summary shows them: a taken KI plan
- * (`origin: 'proposals'`, `action: 'accept'`) and the KI's own decisions count
- * as KI; every other human decision — "Kein Eingriff", the human's own option,
- * a click on the map — as Mensch. A system hold is neither. Display only: the
+ * Mensch and KI as the decision log's summary shows them: the AI's answer
+ * taken (`action: 'accept'`: a KI plan in «Handlungsoptionen», an unchanged AI
+ * order in Combined Actions) and the KI's own decisions count as KI; every
+ * other human decision — "Kein Eingriff", the human's own option, a changed
+ * order, a click on the map — as Mensch. A system hold is neither. Display only: the
  * stored `accountableOwner` stays as recorded.
  */
 export function summaryCounts(entries: readonly DecisionLogEntry[]): { human: number; ai: number } {
@@ -323,7 +324,7 @@ export function summaryCounts(entries: readonly DecisionLogEntry[]): { human: nu
   for (const e of entries) {
     if (e.accountableOwner === 'ai') ai++;
     else if (e.accountableOwner === 'human') {
-      if (e.origin === 'proposals' && e.action === 'accept') ai++;
+      if (e.action === 'accept') ai++;
       else human++;
     }
   }
