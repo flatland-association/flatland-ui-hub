@@ -51,3 +51,6 @@ CLAUDE.local.md
 backend/lab/runs/
 backend/lab/checkpoints/
 backend/lab/online/
+
+# Session and run exports the app downloads (study data, never commit).
+/flatland-*.json.gz

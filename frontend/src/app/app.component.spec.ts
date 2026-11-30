@@ -10,6 +10,7 @@ import { briefingById, TourBriefing } from './core/demo/tour-briefings';
 import { StudyCondition } from './core/demo/study-conditions';
 import { ReplayService } from './core/replay/replay.service';
 import type { SessionRecord } from './core/interaction-log/session-record';
+import { TimeUnitService } from './core/time-unit/time-unit.service';
 import { UiConfigService } from './core/config/ui-config.service';
 
 describe('AppComponent', () => {
@@ -93,6 +94,22 @@ describe('AppComponent', () => {
   });
 
   // docs/plans/hide-scenario-bar.md §4.4: Plan B hides the strip, the toolbar stays at the top.
+  // docs/plans/plan-b-control-group.md D-14, F-13: a tour too.
+  it('names the mode in a tour\'s footer only where the mode strip is shown', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    const cmp = fixture.componentInstance;
+    const store = TestBed.inject(SessionStore);
+    store.startDemo(['co-learning'], false);
+    store.session.set({ id: 'sess-1', width: 1, height: 1, num_agents: 0 } as SessionInfo);
+    const footer = () => {
+      fixture.detectChanges();
+      return (fixture.nativeElement.querySelector('.footer-demo-progress')?.textContent ?? '').replace(/\s+/g, ' ');
+    };
+    expect(footer()).toContain(cmp.currentModeLabel());
+    TestBed.inject(UiConfigService).apply({ hidden: ['control.modeTabs'] });
+    expect(footer()).not.toContain(cmp.currentModeLabel());
+  });
+
   it('leaves the guide strip out where the condition hides it, and keeps the toolbar at the top', () => {
     const cmp = TestBed.createComponent(AppComponent).componentInstance;
     const store = TestBed.inject(SessionStore);
@@ -139,6 +156,41 @@ describe('AppComponent', () => {
     replay.load([record()]);
     fixture.detectChanges();
     expect(uiConfig.isHidden('control.guide')).toBeTrue();
+  });
+
+  // Review finding F-2 on #234: a leg replays in the unit it was recorded with,
+  // never in the viewer's own setting.
+  it('replays a run in the time unit it was recorded with', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    const replay = TestBed.inject(ReplayService);
+    const time = TestBed.inject(TimeUnitService);
+    const record = (layoutId: string, values?: Record<string, unknown>) =>
+      ({
+        schema: 'flatland-session-record',
+        version: 3,
+        header: {
+          sessionId: 's1', startedAt: 1000, endedAt: 1500, mode: 'co-learning', layoutId, scenarioId: 'wal',
+          disturbanceIds: [], grid: { width: 3, height: 2, numAgents: 1 }, conditionId: 'plan-b-p01', legId: 'tutorial',
+          ...(values ? { uiRestrictions: { hidden: [], collapsedByDefault: [], policyAllowlist: null, values } } : {}),
+        },
+        decisions: [], context: [], surveys: [], learning: [],
+        states: [{ seq: 1, t: 1100, simStep: 0, maxSteps: 10, episodeDone: false, agents: [], map: { width: 3, height: 2, rail_grid: [[0]], rail_tiles: [], decision_cells: [] } }],
+      }) as unknown as SessionRecord;
+    time.setPreference('steps');
+
+    replay.load([record('preset-plan-b-colearning', { 'control.timeUnit': 'minutes' })]);
+    fixture.detectChanges();
+    expect(time.unit()).withContext('recorded in minutes').toBe('minutes');
+
+    time.setPreference('minutes');
+    replay.load([record('preset-plan-b', { 'control.timeUnit': 'steps' })]);
+    fixture.detectChanges();
+    expect(time.unit()).withContext('recorded in steps, viewer prefers minutes').toBe('steps');
+
+    replay.load([record('preset-plan-b')]);
+    fixture.detectChanges();
+    expect(time.unit()).withContext('older record, round 1 layout').toBe('steps');
+    time.setPreference('steps');
   });
 
   // docs/plans/reflection-inline.md §4.4 (D6, D13): the toolbar's finish waits for every reflection.
@@ -316,6 +368,21 @@ describe('AppComponent', () => {
       app.activeExperiment.set(CONDITION);
       app.experimentRun.start(CONDITION, false);
       store.startDemo(CONDITION.legs!.map(() => CONDITION.mode), false);
+    });
+
+    // docs/plans/plan-b-control-group.md D-14: where the layout hides the mode
+    // strip, the footer doesn't name the mode either.
+    it('names the mode in the footer only where the mode strip is shown', () => {
+      store.session.set({ id: 's1', width: 1, height: 1, num_agents: 0 } as any);
+      const footer = () => {
+        fixture.detectChanges();
+        return (fixture.nativeElement.querySelector('.footer-demo-progress')?.textContent ?? '').replace(/\s+/g, ' ');
+      };
+      expect(footer()).toContain(app.currentModeLabel());
+      TestBed.inject(UiConfigService).apply({ hidden: ['control.modeTabs'] });
+      const hidden = footer();
+      expect(hidden).toContain(app.experimentRun.currentLegLabel());
+      expect(hidden).not.toContain(app.currentModeLabel());
     });
 
     it('pins the condition policy at a leg start and enables it on the session', () => {
@@ -513,6 +580,55 @@ describe('AppComponent', () => {
       app.startGuidedCondition(CONDITION);
       expect(created.length).toBe(1);
       expect(app.missingExperimentScenario()).toBeNull();
+    });
+  });
+
+  // docs/plans/plan-b-round2-experiments.md items 1, 2, 5.
+  describe('Plan B round 2 in the picker and without a questionnaire', () => {
+    it('offers round 2 and round 1\'s example, not round 1\'s other participants, who still open by id', () => {
+      const app: any = TestBed.createComponent(AppComponent).componentInstance;
+      const offered = app.guidedConditions.map((c: StudyCondition) => c.id);
+      expect(offered).toContain('plan-b-r2-colearning-p01');
+      expect(offered).toContain('plan-b-r2-tutorial-recommendation');
+      expect(offered).toContain('plan-b-p01');
+      expect(offered).not.toContain('plan-b-p02');
+      app.setStudyCondition('plan-b-p02');
+      expect(app.selectedStudyCondition().id).toBe('plan-b-p02');
+    });
+
+    // Review finding F-9 on #238: a deep-linked round 1 participant is named in
+    // the picker, and switching the kind back keeps it.
+    it('names a selected unlisted condition in the picker, and keeps it when the kind is chosen again', () => {
+      const fixture = TestBed.createComponent(AppComponent);
+      const app: any = fixture.componentInstance;
+      app.setStudyCondition('plan-b-p05');
+      app.setExperimentKind('tour');
+      expect(app.selectedStudyCondition().id).withContext('kept on choosing the kind').toBe('plan-b-p05');
+      expect(app.guidedPickerConditions().map((c: StudyCondition) => c.id)).toContain('plan-b-p05');
+      expect(app.studyPickerConditions().map((c: StudyCondition) => c.id)).not.toContain('plan-b-p05');
+      app.setStudyCondition('plan-b-p01');
+      expect(app.guidedPickerConditions().map((c: StudyCondition) => c.id)).not.toContain('plan-b-p05');
+    });
+
+    it('ends a tutorial after its Schichtbilanz, without a questionnaire', () => {
+      const app: any = TestBed.createComponent(AppComponent).componentInstance;
+      const store = TestBed.inject(SessionStore);
+      const tutorial: StudyCondition = {
+        id: 'spec-tutorial', layoutId: 'preset-plan-b-colearning', mode: 'co-learning', label: 'Spec tutorial',
+        briefingIds: { en: 'plan-b-r2-colearning' }, surveyParts: [],
+        legs: [{ id: 'tutorial', scenarioId: 'tutorial', disturbanceIds: [], seed: 42 }],
+      };
+      spyOn(app, 'createSession');
+      spyOn(app, 'resolveWelcomeSessionOpts').and.returnValue({ scenarioPresetId: 'x', policyControlIds: ['plan'] });
+      const finish = spyOn(app.experimentRun, 'finish');
+      app.activeExperiment.set(tutorial);
+      app.experimentRun.start(tutorial, false);
+      store.startDemo(['co-learning'], false);
+      app.advanceExperiment('clicked');
+      expect(app.experimentRun.phase()).toBe('review');
+      app.advanceExperiment('clicked');
+      expect(app.surveyActive()).toBeFalse();
+      expect(finish).toHaveBeenCalledWith('completed');
     });
   });
 });

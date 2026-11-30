@@ -18,7 +18,7 @@
 <ng-template #pcContent>
   @if (!decided()) {
     <p class="pc-note">
-      {{ 'proposals.note' | transloco }}
+      {{ (humanShown() ? 'proposals.note' : 'proposals.noteNoHuman') | transloco }}
     </p>
   }
 
@@ -31,19 +31,9 @@
     </div>
 
     @if (!decided()) {
-    <div class="pc-options" role="group" [attr.aria-label]="'proposals.optionAria' | transloco">
-      @for (c of optionChoices; track c.option) {
-        <button type="button"
-                class="pc-option"
-                [class.is-chosen]="isChosen(c.option)"
-                [disabled]="isDisabled(c.option) || loading()"
-                [title]="(isDisabled(c.option) ? 'proposals.noReroute' : c.hint) | transloco"
-                (click)="choose(c.option)">
-          {{ c.label | transloco }}
-        </button>
-      }
-    </div>
-
+    @if (courseRejected()) {
+      <p class="pc-caveat">{{ 'proposals.courseRejected' | transloco }}</p>
+    }
     @if (loading()) {
       <p class="pc-loading">{{ 'proposals.loading' | transloco }}</p>
     } @else if (failed(); as message) {
@@ -60,7 +50,6 @@
           <section class="pc-course pc-course--plan">
             <header class="pc-course-head">
               <span class="pc-course-name">{{ 'proposals.plan' | transloco }}</span>
-              <span class="pc-course-sub">{{ 'proposals.planSub' | transloco }}</span>
             </header>
             <p class="pc-arrival">{{ arrivalText(v) }}</p>
             <p class="pc-system">{{ 'proposals.atDestination' | transloco: { done: v.system.done, total: v.system.total } }}</p>
@@ -75,10 +64,9 @@
         }
 
         @if (ai(); as v) {
-          <section class="pc-course pc-course--ai">
+          <section class="pc-course pc-course--ai" [class.is-stale]="loading() && !shownApplied() && !decided()">
             <header class="pc-course-head">
               <span class="pc-course-name">{{ 'proposals.ai' | transloco }}</span>
-              <span class="pc-course-sub">{{ 'proposals.aiSub' | transloco }}</span>
             </header>
             <p class="pc-arrival"
                [class.good]="betterThanPlan(v)"
@@ -90,26 +78,69 @@
             @if (v.intervention) {
               <p class="pc-priority">{{ courseText(v) }}</p>
             }
+            @if (!decided() && !shownApplied()) {
+              <div class="pc-preview">
+                <sbb-toggle-check size="xs" data-log="proposals.previewAi"
+                                  [checked]="preview().ai"
+                                  (change)="setPreview('ai', $any($event.target).checked)">
+                  {{ 'proposals.previewAi' | transloco }}
+                </sbb-toggle-check>
+                @if (preview().ai) {
+                  <span class="pc-preview-asof">{{ 'proposals.previewAsOf' | timeKey | transloco: { n: r.source_step ?? r.step } }}</span>
+                }
+              </div>
+            }
             @if (shownApplied() === 'ai') {
               <p class="pc-taken">{{ 'proposals.taken' | transloco }}</p>
+              @if (pendingActivation() !== null) {
+                <p class="pc-system pc-deadline">
+                  {{ pendingSecondsLeft() === null ? ('proposals.aiPendingPaused' | transloco) : ('proposals.aiPending' | transloco: { seconds: pendingSecondsLeft() }) }}
+                </p>
+              }
             } @else if (!decided()) {
-              <button type="button" class="pc-take pc-take--ai" data-log="proposals.takeAi" [disabled]="loading() || applying() !== null" (click)="take('ai')">
+              <button type="button" class="pc-take pc-take--ai" data-log="proposals.takeAi" [disabled]="loading() || applying() !== null || aiSecondsLeft() === 0" (click)="take('ai')">
                 {{ (applying() === 'ai' ? 'proposals.taking' : 'proposals.takeAi') | transloco }}
               </button>
+              @if (loading()) {
+                <p class="pc-system pc-deadline">{{ 'proposals.aiRecomputing' | transloco }}</p>
+              } @else if (aiSecondsLeft() !== null) {
+                <p class="pc-system pc-deadline">{{ 'proposals.aiValidFor' | transloco: { seconds: aiSecondsLeft() } }}</p>
+              }
+              @if (aiRefreshed()) {
+                <p class="pc-caveat">{{ 'proposals.aiRefreshed' | transloco }}</p>
+              }
             }
           </section>
         }
 
-        @if (human(); as v) {
+        @if (!humanShown()) {
+          <!-- No Mensch box: the layout leaves the human's own option out
+               (widget.proposal-compare.human, plan-b-round2-recommendation.md, item 2). -->
+        } @else if (human(); as v) {
           <section class="pc-course pc-course--human">
             <header class="pc-course-head">
               <span class="pc-course-name">{{ 'proposals.human' | transloco }}</span>
-              <span class="pc-course-sub">{{ humanLabel() }}</span>
             </header>
+            @if (!decided()) {
+              <ng-container [ngTemplateOutlet]="pcOptions"></ng-container>
+            }
             <p class="pc-arrival"
                [class.good]="betterThanPlan(v)"
                [class.bad]="worseThanPlan(v)">{{ arrivalText(v) }}</p>
             <p class="pc-system">{{ 'proposals.atDestination' | transloco: { done: v.system.done, total: v.system.total } }}</p>
+            @if (!decided() && !shownApplied()) {
+              <div class="pc-preview">
+                <sbb-toggle-check size="xs" data-log="proposals.previewHuman"
+                                  [checked]="preview().human"
+                                [disabled]="!humanPreviewable()"
+                                  (change)="setPreview('human', $any($event.target).checked)">
+                  {{ 'proposals.previewHuman' | transloco }}
+                </sbb-toggle-check>
+                @if (preview().human) {
+                  <span class="pc-preview-asof">{{ 'proposals.previewAsOf' | timeKey | transloco: { n: r.source_step ?? r.step } }}</span>
+                }
+              </div>
+            }
             @if (shownApplied() === 'human') {
               <p class="pc-taken">{{ 'proposals.taken' | transloco }}</p>
             } @else if (!decided()) {
@@ -124,8 +155,8 @@
           <section class="pc-course pc-course--human pc-course--empty">
             <header class="pc-course-head">
               <span class="pc-course-name">{{ 'proposals.human' | transloco }}</span>
-              <span class="pc-course-sub">{{ 'proposals.humanSub' | transloco }}</span>
             </header>
+            <ng-container [ngTemplateOutlet]="pcOptions"></ng-container>
             @if (awaitingRoute()) {
               <p class="pc-placeholder pc-placeholder--route">{{ 'proposals.drawRoute' | transloco }}</p>
             } @else if (loading() && chosenOption(); as option) {
@@ -140,7 +171,7 @@
       @if (comparison(); as axes) {
         <section class="pc-compare">
           <div class="pc-compare-head">{{ 'proposals.compare' | transloco }}</div>
-          <p class="pc-compare-note">{{ 'proposals.compareNote' | transloco }}</p>
+          <p class="pc-compare-note">{{ 'proposals.compareNote' | timeKey | transloco }}</p>
           @for (axis of axes; track axis.id) {
             <div class="pc-axis">
               <span class="pc-axis-label">{{ axis.label }}</span>
@@ -193,12 +224,39 @@
         }
       }
 
-      @if (chosenOption() === 'hold_until_clear' && shownApplied() !== 'human' && !decided()) {
-        <p class="pc-caveat">{{ 'proposals.holdCaveat' | transloco }}</p>
-      }
-      @if (shownApplied() === 'ai' && !decided()) {
+      @if (shownApplied() === 'ai' && pendingActivation() === null && !decided()) {
         <p class="pc-caveat">{{ (r.ai_keeps_overrides ? 'proposals.aiTakenCaveatKept' : 'proposals.aiTakenCaveat') | transloco }}</p>
       }
+    } @else if (!decided() && humanShown()) {
+      <!-- No courses yet: the first ones are loading, or they failed. The
+           options stay, so picking one asks again (review finding F-3 on #234).
+           Not where the layout leaves the human's own option out. -->
+      <div class="pc-courses">
+        <section class="pc-course pc-course--human pc-course--empty">
+          <header class="pc-course-head">
+            <span class="pc-course-name">{{ 'proposals.human' | transloco }}</span>
+          </header>
+          <ng-container [ngTemplateOutlet]="pcOptions"></ng-container>
+        </section>
+      </div>
     }
   }
+</ng-template>
+
+<!-- The human's options, inside the Mensch box: choose there, and the course
+     computed for the choice appears below them in the same box
+     (docs/plans/plan-b-round2-colearning.md, item 3). -->
+<ng-template #pcOptions>
+  <div class="pc-options" role="group" [attr.aria-label]="'proposals.optionAria' | transloco">
+    @for (c of optionChoices; track c.option) {
+      <button type="button"
+              class="pc-option"
+              [class.is-chosen]="isChosen(c.option)"
+              [disabled]="isDisabled(c.option) || loading()"
+              [title]="(isDisabled(c.option) ? 'proposals.noReroute' : c.hint) | transloco"
+              (click)="choose(c.option)">
+        {{ c.label | transloco }}
+      </button>
+    }
+  </div>
 </ng-template>

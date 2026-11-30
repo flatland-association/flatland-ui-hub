@@ -457,6 +457,11 @@ def carry_to_fork(source: RailEnv, target: RailEnv) -> None:
     course_routes = getattr(source, "_plan_course_routes", None)
     if course_routes:
         target._plan_course_routes = {h: list(r) for h, r in course_routes.items()}
+    # The trains held when the course was taken: their runs are cut short
+    # (`PlanPolicy._drop_exhausted_course`), in the fork as live.
+    course_holds = getattr(source, "_plan_course_holds", None)
+    if course_holds:
+        target._plan_course_holds = set(course_holds)
     plan = getattr(source, "_route_reference_plan", None) or getattr(source, "_trainrun_plan", None)
     if plan:
         target._route_reference_plan = plan

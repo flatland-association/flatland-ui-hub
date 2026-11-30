@@ -98,6 +98,8 @@ naming and semantics with it. In short:
 The full list is in brief §6.
 
 - **Keep mode semantics in the `InteractionMode` union.** No parallel flags.
+  The few per-briefing adjustments allowed for study conditions are listed,
+  with their reason, in brief §6.
 - **Leave these alone:** trajectory compression
   (`session.store.ts _recordTrajectory`), the scenario-refresh throttling in
   `scenario-panel`, and the `_recoverPolicyAndRetry*` fallbacks.

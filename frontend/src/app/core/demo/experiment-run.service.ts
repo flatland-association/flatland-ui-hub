@@ -1,5 +1,6 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { SessionStore } from '../session.store';
+import { AgentDTO } from '../models';
 import { LanguageService } from '../i18n/language.service';
 import { InteractionLogService } from '../interaction-log/interaction-log.service';
 import {
@@ -7,10 +8,10 @@ import {
   buildExperimentRunRecord,
   experimentRunRecordFileName,
 } from '../interaction-log/experiment-run-record';
-import { interventionsFrom, shiftKpis } from '../shift-review';
+import { shiftDecisionsFrom, shiftKpis } from '../shift-review';
 import { LegFinishReason, ShiftRecord, TourContextService } from './tour-context.service';
 import { TourGuideService } from './tour-guide.service';
-import { ExperimentLeg, StudyCondition, conditionId, hasFinishConfirm, hasShiftSummary } from './study-conditions';
+import { ExperimentLeg, StudyCondition, conditionId, hasFinishConfirm, hasShiftSummary, hasFinalSurvey } from './study-conditions';
 
 /**
  * Where a guided condition's run stands (docs/plans/experiment-workflow.md §5).
@@ -73,6 +74,16 @@ export class ExperimentRunService {
     return this.startedAt;
   }
   private legStartedAt = 0;
+  /** The trains seen broken down in the current session: the leg's KPI
+   *  `malfunctions` counts these, not the trains broken down at the end of the
+   *  leg, which was almost always 0 (plan-b-log-findings.md §4.4). */
+  private brokeDown: { sessionId: string | null; handles: Set<number> } = { sessionId: null, handles: new Set() };
+  private readonly _watchBreakdowns = effect(() => {
+    const sessionId = this.store.session()?.id ?? null;
+    const agents = this.store.agents();
+    if (sessionId !== this.brokeDown.sessionId) this.brokeDown = { sessionId, handles: new Set() };
+    for (const a of agents) if (a.is_malfunctioning || (a.malfunction_remaining ?? 0) > 0) this.brokeDown.handles.add(a.handle);
+  });
   private questionnaires: ExperimentQuestionnaire[] = [];
   private resumedAt: number[] = [];
 
@@ -87,6 +98,8 @@ export class ExperimentRunService {
   readonly hasLegSurvey = computed(() => (this.condition()?.legSurveyParts?.length ?? 0) > 0);
   /** The Schichtbilanz comes after the last leg; a condition can leave it out (#174). */
   readonly hasShiftSummary = computed(() => hasShiftSummary(this.condition()));
+  /** A final questionnaire follows; a tutorial has none (`surveyParts: []`). */
+  readonly hasFinalSurvey = computed(() => hasFinalSurvey(this.condition()));
   /** A hand-made finish asks "Aktuelles Szenario abschliessen?" first (#180). */
   readonly hasFinishConfirm = computed(() => hasFinishConfirm(this.condition()));
   /** How often the finish dialog was closed without "Ja" in the current leg.
@@ -133,13 +146,14 @@ export class ExperimentRunService {
       case 'running':
         if (this.hasLegSurvey()) return this.i18n.t('experimentRun.finish.toQuestionnaire');
         if (this.isLast()) {
-          return this.i18n.t(this.hasShiftSummary() ? 'experimentRun.finish.toReview' : 'experimentRun.finish.toQuestionnaire');
+          if (this.hasShiftSummary()) return this.i18n.t('experimentRun.finish.toReview');
+          return this.i18n.t(this.hasFinalSurvey() ? 'experimentRun.finish.toQuestionnaire' : 'experimentRun.finish.complete');
         }
         return this.i18n.t('experimentRun.finish.toLeg', { next: this.legLabel(this.legIndex() + 1) });
       case 'legSurvey':
         return this.i18n.t('experimentRun.finish.toQuestionnaire');
       case 'review':
-        return this.i18n.t('experimentRun.finish.toFinalSurvey');
+        return this.i18n.t(this.hasFinalSurvey() ? 'experimentRun.finish.toFinalSurvey' : 'experimentRun.finish.complete');
       case 'finalSurvey':
         // Without the Schichtbilanz the way back to a closed questionnaire is
         // this button (#174); with it, the Schichtbilanz's own button.
@@ -205,6 +219,13 @@ export class ExperimentRunService {
     this.persist();
   }
 
+  /** Trains that broke down during the leg's session, the ones broken down now included. */
+  private malfunctionsThisLeg(sessionId: string | null | undefined, agents: readonly AgentDTO[]): number {
+    const handles = new Set(this.brokeDown.sessionId === (sessionId ?? null) ? this.brokeDown.handles : []);
+    for (const a of agents) if (a.is_malfunctioning || (a.malfunction_remaining ?? 0) > 0) handles.add(a.handle);
+    return handles.size;
+  }
+
   /** A leg's session was started. */
   legStarted(): void {
     this.legStartedAt = Date.now();
@@ -238,12 +259,10 @@ export class ExperimentRunService {
     // The leg is over: it does not play on behind its questionnaire.
     if (this.store.playing()) this.store.pause();
     const agents = this.store.agents();
-    const decisions = interventionsFrom(this.store.decisionLog()).map((i) => ({
-      handle: i.handle,
-      action: i.action,
-      simStep: i.step,
-      decisionTimeMs: this.store.decisionLog().find((e) => e.seq === i.seq)?.decisionTimeMs ?? null,
-    }));
+    // With the reasons, reflections and events, for the Schichtbilanz's overview
+    // (docs/plans/plan-b-control-group.md §4.5): "Szenario abschliessen" waits
+    // for open reflections, so they are complete here.
+    const decisions = shiftDecisionsFrom(this.store.decisionLog());
     const finishedAt = Date.now();
     const runError = this.store.runError();
     // From the dialog itself, not from the reason: a `clicked` finish can also
@@ -260,7 +279,7 @@ export class ExperimentRunService {
         .map((e) => e.preferenceHypothesis as string),
       ruleApplied: null,
       legId: leg.id,
-      kpis: shiftKpis(agents),
+      kpis: { ...shiftKpis(agents), malfunctions: this.malfunctionsThisLeg(sessionId, agents) },
       interventions: decisions.length,
       finishReason: reason,
       startedAt: this.legStartedAt,

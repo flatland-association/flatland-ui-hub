@@ -59,6 +59,7 @@
     "mode": "mode",
     "guidedDemo": "Démo guidée",
     "step": "Pas :",
+    "stepMin": "Minute :",
     "grid": "Grille :",
     "agents": "Trains :",
     "interventions": "Interventions :",
@@ -247,7 +248,7 @@
       "short": "Corridor PF–CH : l’IA régule"
     },
     "plan-b-p01": {
-      "name": "Plan B · participant·e 01",
+      "name": "Plan B manche 1 exemple",
       "description": "Tutoriel et quatre scénarios en mode Co-Learning avec l’interface d’étude réduite, puis le questionnaire."
     },
     "dispatcher-recommendation": {
@@ -335,6 +336,78 @@
     "ws-b2-rec-single-track": {
       "name": "Workshop B2 · IA de soutien (recommandation)",
       "description": "Expérience d’atelier : une perturbation au Walensee avec une IA qui recommande et montre son incertitude, puis le questionnaire."
+    },
+    "plan-b-r2-tutorial-colearning": {
+      "name": "Tutoriel Co-Learning",
+      "description": "Le scénario tutoriel en mode Co-Learning avec l’interface d’étude de la manche 2, puis le bilan de service. Sans questionnaire."
+    },
+    "plan-b-r2-tutorial-recommendation": {
+      "name": "Tutoriel Recommendations",
+      "description": "Le scénario tutoriel en mode Recommendation avec l’interface d’étude de la manche 2, puis le bilan de service. Sans questionnaire."
+    },
+    "plan-b-r2-colearning-p01": {
+      "name": "Manche 2 · Co-Learning · participant·e 01",
+      "description": "Trois scénarios en mode Co-Learning avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-colearning-p02": {
+      "name": "Manche 2 · Co-Learning · participant·e 02",
+      "description": "Trois scénarios en mode Co-Learning avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-colearning-p03": {
+      "name": "Manche 2 · Co-Learning · participant·e 03",
+      "description": "Trois scénarios en mode Co-Learning avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-colearning-p04": {
+      "name": "Manche 2 · Co-Learning · participant·e 04",
+      "description": "Trois scénarios en mode Co-Learning avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-colearning-p05": {
+      "name": "Manche 2 · Co-Learning · participant·e 05",
+      "description": "Trois scénarios en mode Co-Learning avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-colearning-p06": {
+      "name": "Manche 2 · Co-Learning · participant·e 06",
+      "description": "Trois scénarios en mode Co-Learning avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-colearning-p07": {
+      "name": "Manche 2 · Co-Learning · participant·e 07",
+      "description": "Trois scénarios en mode Co-Learning avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-colearning-p08": {
+      "name": "Manche 2 · Co-Learning · participant·e 08",
+      "description": "Trois scénarios en mode Co-Learning avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-recommendation-p01": {
+      "name": "Manche 2 · Recommendation · participant·e 01",
+      "description": "Trois scénarios en mode Recommendation (groupe de contrôle) avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-recommendation-p02": {
+      "name": "Manche 2 · Recommendation · participant·e 02",
+      "description": "Trois scénarios en mode Recommendation (groupe de contrôle) avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-recommendation-p03": {
+      "name": "Manche 2 · Recommendation · participant·e 03",
+      "description": "Trois scénarios en mode Recommendation (groupe de contrôle) avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-recommendation-p04": {
+      "name": "Manche 2 · Recommendation · participant·e 04",
+      "description": "Trois scénarios en mode Recommendation (groupe de contrôle) avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-recommendation-p05": {
+      "name": "Manche 2 · Recommendation · participant·e 05",
+      "description": "Trois scénarios en mode Recommendation (groupe de contrôle) avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-recommendation-p06": {
+      "name": "Manche 2 · Recommendation · participant·e 06",
+      "description": "Trois scénarios en mode Recommendation (groupe de contrôle) avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-recommendation-p07": {
+      "name": "Manche 2 · Recommendation · participant·e 07",
+      "description": "Trois scénarios en mode Recommendation (groupe de contrôle) avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
+    },
+    "plan-b-r2-recommendation-p08": {
+      "name": "Manche 2 · Recommendation · participant·e 08",
+      "description": "Trois scénarios en mode Recommendation (groupe de contrôle) avec l’interface d’étude de la manche 2, puis le bilan de service et le questionnaire."
     },
     "plan-b-uc2": {
       "name": "Plan B · UC2-01",
@@ -475,18 +548,31 @@
       "finished": {
         "title": "Épisode terminé",
         "message": "Tous les trains ont atteint leur destination."
+      },
+      "timeUp": {
+        "title": "Épisode terminé",
+        "message": "Le temps est écoulé : {{notArrived}} trains sur {{total}} ne sont pas arrivés."
       }
     },
     "train": {
       "malfunction": {
         "title": "Panne",
         "message": "{{train}} est en panne (encore {{steps}} pas).",
-        "short": "Panne, encore {{steps}} pas."
+        "messageMin": "{{train}} est en panne (encore {{steps}} min).",
+        "messageOne": "{{train}} est en panne (encore 1 pas).",
+        "short": "Panne, encore {{steps}} pas.",
+        "shortMin": "Panne, encore {{steps}} min.",
+        "shortOne": "Panne, encore 1 pas."
       },
       "overridePending": {
         "title": "Intervention active",
         "message": "{{train}} : intervention {{direction}} en attente.",
         "short": "Intervention {{direction}} en attente."
+      },
+      "systemHold": {
+        "title": "Retenu par le système",
+        "message": "{{train}} : retenu par le système jusqu’à une décision.",
+        "short": "Retenu par le système jusqu’à une décision."
       },
       "decisionPending": {
         "title": "Décision en attente",
@@ -744,6 +830,7 @@
     "name": "Train {{n}}",
     "slackLeft": "reste {{n}}",
     "late": "+{{n}} pas de retard",
+    "lateOne": "+1 pas de retard",
     "now": "maintenant",
     "inSteps": "dans {{n}}",
     "arr": "Arr.",
@@ -783,6 +870,7 @@
     "arrived": "{{n}}/{{total}} arrivés",
     "arrivedPct": "{{pct}} % arrivés",
     "step": "Pas",
+    "stepMin": "Minute",
     "active": "actifs",
     "delayed": "en retard",
     "malfunctionOne": "panne",
@@ -877,6 +965,9 @@
     "status": {
       "arrived": "arrivé",
       "depIn": "départ dans {{n}} pas",
+      "depInOne": "départ dans 1 pas",
+      "disruption": "⚠ perturbation, encore {{n}} pas",
+      "disruptionOne": "⚠ perturbation, encore 1 pas",
       "ready": "prêt"
     }
   },
@@ -914,6 +1005,7 @@
     "conflict": "Conflit · {{n}} trains",
     "conflictAt": "Conflit à {{name}} · {{n}} trains",
     "inSteps": "· dans {{s}} pas",
+    "inStepsMin": "· dans {{s}} min",
     "trains": "{{n}} trains passent ailleurs",
     "trainsOne": "Un train passe ailleurs",
     "trainsWaiting": "{{n}} passent ailleurs · {{w}} attendent",
@@ -951,6 +1043,7 @@
     "policy": "Politique",
     "episodeFinished": "Épisode terminé",
     "stepsRemaining": "Pas restants",
+    "stepsRemainingMin": "Minutes restantes",
     "finishSurvey": "Terminer et questionnaire",
     "finishModeSurvey": "Terminer le mode et questionnaire →",
     "finishTour": "Terminer la visite",
@@ -1069,6 +1162,7 @@
     "viewDecision": "Voir",
     "hideDecision": "Masquer",
     "decidedAt": "Déjà décidé · pas {{n}} · pour information",
+    "decidedAtMin": "Déjà décidé · minute {{n}} · pour information",
     "reflectionDone": "Réflexion enregistrée"
   },
   "rationale": {
@@ -1090,7 +1184,8 @@
       "deadlock": "Éviter le blocage",
       "critical": "Situation critique",
       "experience": "Expérience",
-      "other": "Autre"
+      "other": "Autre",
+      "unknown": "Je ne sais pas"
     }
   },
   "effect": {
@@ -1143,8 +1238,10 @@
     "reachesIn": "Atteint l’endroit dans",
     "clearsIn": "Endroit libre dans",
     "steps": "{{n}} pas",
+    "stepsMin": "{{n}} min",
     "buffer": "Marge de temps",
     "bufferNone": "aucune — le train serait à l’arrêt {{n}} pas",
+    "bufferNoneMin": "aucune — le train resterait à l’arrêt {{n}} min",
     "bufferTight": "tout juste suffisante",
     "measures": "Mesures possibles",
     "measureHold": "Maintenir",
@@ -1731,13 +1828,14 @@
     }
   },
   "proposals": {
-    "titleTooltip": "Plan, proposition de l’IA et votre choix pour le train sélectionné, tous calculés aussi loin.",
-    "note": "Trois déroulements pour le train choisi : le plan sans intervention, la proposition de l’IA et votre choix. Rien n’est appliqué tant que vous n’en adoptez pas un.",
+    "titleTooltip": "Aucune intervention, proposition de l’IA et votre choix pour le train sélectionné, tous calculés aussi loin.",
+    "note": "Trois déroulements pour le train choisi : aucune intervention, la proposition de l’IA et votre choix. Rien n’est appliqué tant que vous n’en adoptez pas un.",
+    "noteNoHuman": "Deux déroulements pour le train choisi : aucune intervention et la proposition de l’IA. Rien n’est appliqué tant que vous n’en adoptez pas un.",
     "empty": "Choisissez un train — sur la carte, dans l’horaire ou dans le panneau d’impact.",
     "optionAria": "Votre option",
     "noReroute": "Aucun autre itinéraire pour ce train ici.",
     "loading": "Calcul des déroulements…",
-    "plan": "Plan",
+    "plan": "Aucune intervention",
     "ai": "IA",
     "human": "Humain",
     "planSub": "sans intervention",
@@ -1746,14 +1844,18 @@
     "atDestination": "{{done}}/{{total}} trains à destination",
     "taken": "✓ adopté",
     "taking": "adoption…",
-    "keepPlan": "Garder le plan",
+    "keepPlan": "Ne pas intervenir",
     "takeAi": "Adopter le plan de l’IA",
+    "previewAi": "Aperçu",
+    "previewHuman": "Aperçu",
+    "previewAsOf": "État au pas {{n}}",
+    "previewAsOfMin": "État à la minute {{n}}",
     "takeHuman": "Adopter « {{label}} »",
     "order": "Ordre : {{order}}",
-    "placeholder": "Choisissez une option ci-dessus, nous calculerons alors votre déroulement.",
+    "placeholder": "Choisissez une option, nous calculerons alors votre déroulement.",
     "compare": "Comparaison",
     "notAvailable": "n/d",
-    "aiMatchesPlan": "Ce déroulement de l’IA ne change aucune arrivée par rapport au plan.",
+    "aiMatchesPlan": "Ce déroulement de l’IA ne change aucune arrivée par rapport à « Aucune intervention ».",
     "hideAlternatives": "Masquer les autres déroulements de l’IA",
     "showAlternatives": "Autres déroulements de l’IA ({{n}})",
     "holdCaveat": "Dans le prototype, le train s’arrête ainsi ; vous le libérez vous-même dès que l’endroit est dégagé.",
@@ -1773,14 +1875,18 @@
     "applyFailed": "Le déroulement n’a pas pu être adopté.",
     "notArriving": "n’arrive pas",
     "step": "Pas {{n}}",
+    "stepMin": "Minute {{n}}",
     "stepOnPlan": "Pas {{n}} · selon le plan",
+    "stepOnPlanMin": "Minute {{n}} · selon le plan",
     "stepVsPlan": "Pas {{n}} · {{delta}} par rapport au plan",
+    "stepVsPlanMin": "Minute {{n}} · {{delta}} par rapport au plan",
     "axis": {
       "lateness": "Retard par rapport à l’horaire",
       "time": "Temps dans le réseau",
       "unit": "pas",
       "stops": "Arrêts non desservis",
-      "stopsUnit": "arrêts"
+      "stopsUnit": "arrêts",
+      "unitMin": "min"
     },
     "strandedOne": "Avec « {{name}} », au moins un train n’arrive pas dans la période considérée — les chiffres ne sont que partiellement comparables.",
     "strandedMany": "Avec {{names}}, des trains n’arrivent pas dans la période considérée — les chiffres ne sont que partiellement comparables.",
@@ -1788,21 +1894,31 @@
     "quoted": "« {{name}} »",
     "computing": "Calcul de « {{option}} » …",
     "compareNote": "Totaux sur tous les trains, en pas de simulation.",
+    "compareNoteMin": "Totaux sur tous les trains, en minutes.",
     "previewExpired": "La simulation ou le plan a changé. Recalculez les déroulements avant d’en adopter un.",
     "refreshCourses": "Recalculer les déroulements",
     "inspectCourse": "Afficher ce déroulement",
     "course": {
       "rl": "Déroulement propre au modèle",
       "branch": "Prendre la branche {{direction}} au pas {{step}}",
+      "branchMin": "Prendre la branche {{direction}} à la minute {{step}}",
       "wait": "Attendre {{n}} pas à partir du pas {{step}}",
+      "waitMin": "Attendre {{n}} minutes à partir de la minute {{step}}",
       "left": "à gauche",
       "forward": "tout droit",
       "right": "à droite",
-      "waitOne": "Attendre un pas à partir du pas {{step}}"
+      "waitOne": "Attendre un pas à partir du pas {{step}}",
+      "waitOneMin": "Attendre une minute à partir de la minute {{step}}"
     },
     "drawRoute": "Appuyez sur le train sur la carte et tracez son itinéraire sur les aiguillages. Relâchez pour voir le déroulement ; Échap annule.",
     "noDrawnRoute": "Aucun itinéraire ne passe par les cases tracées.",
-    "drawnRouteLeft": "Le train a déjà quitté l’itinéraire tracé. Trace-le à nouveau depuis sa position actuelle."
+    "drawnRouteLeft": "Le train a déjà quitté l’itinéraire tracé. Trace-le à nouveau depuis sa position actuelle.",
+    "aiValidFor": "Peut encore être adopté pendant {{seconds}} s ; ensuite, il est recalculé.",
+    "aiRecomputing": "Nouveau parcours IA en cours de calcul…",
+    "aiPending": "Le déroulement de l’IA prend le relais dans environ {{seconds}} s. D’ici là, les trains circulent comme maintenant.",
+    "aiPendingPaused": "Le déroulement de l’IA prend le relais dès que la simulation reprend. D’ici là, les trains circulent comme maintenant.",
+    "aiRefreshed": "Le déroulement précédent de l’IA ne correspondait plus à la situation. Celui-ci est nouveau.",
+    "courseRejected": "Le déroulement de l’IA ne correspondait plus à la situation au moment prévu ; il n’a pas été appliqué. Choisissez à nouveau un déroulement."
   },
   "zwl": {
     "empty": "Sélectionnez un train pour voir sa trajectoire espace-temps.",
@@ -1818,11 +1934,14 @@
     "contentionAtStation": "Conflit à {{name}}",
     "contentionAtCell": "Conflit à la cellule {{row}}, {{col}}",
     "contentionDetail": "{{trains}} trains · dans {{n}} pas",
+    "contentionDetailMin": "{{trains}} trains · dans {{n}} min",
     "contentionDetailNow": "{{trains}} trains · maintenant",
     "holdMark": "Le train {{train}} attend ici {{n}} pas au lieu d’être détourné",
+    "holdMarkMin": "Le train {{train}} attend ici {{n}} min au lieu de changer d’itinéraire",
     "agentTitle": "{{name}} (train {{train}}) : {{problems}}",
     "released": "{{name}} — libéré en position {{rank}} de l’action",
     "predicted": " · {{delta}} pas prévus",
+    "predictedMin": " · {{delta}} min prévues",
     "clickToPin": "Cliquez sur la cellule pour l’épingler",
     "optionsAria": "Options pour {{name}}",
     "compareInPanel": "{{name}} · comparer dans le panneau",
@@ -1836,6 +1955,7 @@
     "opacity": "Opacité des tuiles de voie",
     "problem": {
       "malfunctionLeft": "Perturbation — encore {{n}} pas",
+      "malfunctionLeftMin": "Perturbation — encore {{n}} min",
       "malfunction": "Perturbation",
       "delay": "Retard {{n}}",
       "blockedBy": "bloqué par le train {{train}} en ({{row}}, {{col}}) — y arrive dans {{eta}}, libre dans {{clears}}",
@@ -1957,7 +2077,9 @@
     "impact": {
       "template": "Quand {{block}} et {{reroute}}, tu choisis {{strategy}}.",
       "blockLong": "le tronçon reste bloqué encore {{n}} pas",
+      "blockLongMin": "la section reste bloquée encore {{n}} minutes",
       "blockShort": "le tronçon se libère d’ici {{n}} pas",
+      "blockShortMin": "la section se libère dans {{n}} minutes",
       "reroute": "un autre itinéraire existe",
       "noReroute": "aucun autre itinéraire n’existe"
     }
@@ -1975,14 +2097,16 @@
     "gut": {
       "fit": "Elle allait dans le sens de la décision",
       "against": "Elle allait dans l’autre sens",
-      "none": "Aucune"
+      "none": "Aucune",
+      "unknown": "Je ne sais pas"
     },
     "missing": {
       "duration": "La durée de la perturbation",
       "connections": "L’effet sur les correspondances",
       "otherTrains": "Ce que font les autres trains",
       "nothing": "Rien",
-      "other": "Autre chose"
+      "other": "Autre chose",
+      "unknown": "Je ne sais pas"
     }
   },
   "zwd": {
@@ -2037,8 +2161,10 @@
     "fitTraffic": "Ajuster au trafic",
     "singleTrack": "voie unique",
     "timeUnit": "Pas",
+    "timeUnitMin": "min",
     "toNow": "Revenir à maintenant",
     "delaySteps": "{{n}} pas",
+    "delayStepsMin": "{{n}} min",
     "kind": {
       "blocked": "Blocage",
       "swap_attempt": "Face-à-face",
@@ -2048,16 +2174,19 @@
       "label": "Conflits prévus",
       "none": "Aucun conflit prévu",
       "inMin": "dans {{min}} pas",
+      "inMinMin": "dans {{min}} min",
       "now": "maintenant",
       "unnamed": "Section sans nom",
       "offView": "hors de cette vue",
       "near": "près de {{name}}"
     },
     "legend": {
-      "actual": "Réel",
+      "actual": "Réel et prévision",
       "forecast": "Prévision",
       "conflict": "Conflit prévu",
-      "plan": "Horaire prévu"
+      "plan": "Horaire prévu",
+      "previewAi": "Aperçu IA",
+      "previewHuman": "Aperçu Humain"
     },
     "orientation": {
       "rotate": "Pivoter les axes",
@@ -2099,6 +2228,7 @@
       "module": "Module Co-Learning",
       "afterEpisode": "après l’épisode",
       "step": "Étape {{n}}",
+      "stepMin": "Minute {{n}}",
       "afterLive": "Toutes les étapes pendant la marche sont terminées. Terminez le service : suivent le bilan, la simulation d’événement et ce que l’IA a appris.",
       "afterLiveNoDebrief": "Toutes les étapes sont faites. Continue à rouler, compare la policy apprise avec son point de départ, ou termine le service.",
       "afterLiveNoShiftSummary": "Toutes les étapes pendant la marche sont terminées. Terminez le scénario quand vous êtes prêt·e.",
@@ -2128,7 +2258,8 @@
         "arrived": "arrivés",
         "delayed": "en retard",
         "totalDelay": "pas de retard au total",
-        "malfunctions": "perturbation(s) à la fin"
+        "totalDelayMin": "minutes de retard au total",
+        "malfunctions": "encore perturbé(s) à la clôture"
       },
       "interventions": "Vos interventions ({{n}})",
       "noInterventions": "Vous n’êtes pas intervenu vous-même pendant ce service.",
@@ -2628,6 +2759,12 @@
       "hint": "Enregistré dans ce navigateur et ajouté à l’export de session, pour l’analyse et la relecture. Désactivé par défaut.",
       "enforced": "Fixé par cette expérience.",
       "enforcedDeployment": "Fixé pour cette installation."
+    },
+    "timeUnit": {
+      "label": "Unité de temps",
+      "title": "Afficher les durées en pas de simulation ou en minutes. Un pas est affiché comme une minute ; seul le libellé change.",
+      "steps": "Pas",
+      "minutes": "Minutes"
     }
   },
   "tile": {
@@ -3159,12 +3296,16 @@
     "meta": "Scénarios : {{n}} · puis bilan de service et questionnaire",
     "summaryNoShiftSummary": "{{name}} : {{n}} scénarios en mode {{mode}}, puis un questionnaire.",
     "summaryOneNoShiftSummary": "{{name}} : un scénario en mode {{mode}}, puis un questionnaire.",
+    "summaryNoSurvey": "{{name}} : {{n}} scénarios en mode {{mode}}, puis le bilan de service, sans questionnaire.",
+    "summaryOneNoSurvey": "{{name}} : un scénario en mode {{mode}}, puis le bilan de service, sans questionnaire.",
     "metaNoShiftSummary": "Scénarios : {{n}} · puis questionnaire",
+    "metaNoSurvey": "Scénarios : {{n}} · puis bilan de service, sans questionnaire",
     "finish": {
       "toQuestionnaire": "Terminer le scénario → questionnaire",
       "toLeg": "Terminer le scénario → {{next}}",
       "toReview": "Terminer le scénario → bilan de service",
-      "toFinalSurvey": "Vers le questionnaire"
+      "toFinalSurvey": "Vers le questionnaire",
+      "complete": "Terminer"
     },
     "finishConfirm": {
       "title": "Terminer le scénario en cours ?",
@@ -3201,7 +3342,12 @@
       "leg": "Scénario",
       "interventions": "Interventions",
       "total": "Total",
-      "lastLeg": "Ci-dessous, le dernier scénario en détail."
+      "overviewTitle": "Tes décisions et réflexions",
+      "overviewTitleNoReflection": "Tes décisions",
+      "events": "Événements",
+      "decisions": "Décisions",
+      "reflection": "Réflexion",
+      "noDecisions": "Aucune intervention"
     },
     "media": {
       "workingScreenAlt": "L’écran de travail : la situation à gauche, le plan de voies au centre, les modules Co-Learning à droite.",
@@ -3674,6 +3820,14 @@
     "uc2Rl": {
       "name": "UC2 RL",
       "purpose": "Supervise the trained UC2/tutorial policy on the original native scenarios."
+    },
+    "planBColearning": {
+      "name": "Plan B · Tour 2 · Co-Learning",
+      "purpose": "Plan B, tour 2, groupe Co-Learning : événements et risque à gauche, le diagramme espace-temps au-dessus du schéma de voies au centre, options d’action et journal des décisions à droite."
+    },
+    "planBRecommendation": {
+      "name": "Plan B · Tour 2 · Recommendation",
+      "purpose": "Plan B, tour 2, groupe Recommendation : comme Co-Learning, mais sans option propre de l’humain ; l’IA propose, l’humain l’adopte ou n’intervient pas."
     }
   }
 }

@@ -11,6 +11,7 @@ import { UiStateRegistry } from '../../core/interaction-log/ui-state-registry.se
 import { TourContextService } from '../../core/demo/tour-context.service';
 import { ReflectionPromptComponent } from '../reflection-prompt/reflection-prompt.component';
 import { ProposalCompareComponent } from '../proposal-compare/proposal-compare.component';
+import { TimeKeyPipe } from '../../core/time-unit/time-unit.service';
 
 /** Translation key per logged action (i18n plan, phase 3). */
 const ACTION_KEY: Record<DecisionAction, string> = {
@@ -66,7 +67,7 @@ export function scrollIntoPanel(el: HTMLElement): void {
 @Component({
   selector: 'app-decision-log-panel',
   standalone: true,
-  imports: [CommonModule, TranslocoPipe, ReflectionPromptComponent, ProposalCompareComponent],
+  imports: [CommonModule, TranslocoPipe, ReflectionPromptComponent, ProposalCompareComponent, TimeKeyPipe],
   templateUrl: './decision-log-panel.component.html',
   styleUrl: './decision-log-panel.component.scss',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
@@ -111,9 +112,10 @@ export class DecisionLogPanelComponent {
   readonly aiCount = computed(() =>
     this.store.decisionLog().filter((e) => e.accountableOwner === 'ai').length,
   );
-  readonly systemCount = computed(() =>
-    this.store.decisionLog().filter((e) => e.accountableOwner === 'system').length,
-  );
+  /** The summary's counts, which read who chose the course rather than who
+   *  clicked (plan-b-round2-general.md, item 8). The counts above stay by
+   *  `accountableOwner`, for the override rate and the Director note. */
+  readonly summary = computed(() => summaryCounts(this.store.decisionLog()));
 
   /** Override rate = human-owned decisions ÷ human+ai decisions (system excluded:
    *  a safe-default hold is neither an accept nor an override). */
@@ -306,4 +308,25 @@ export class DecisionLogPanelComponent {
   formatTime(t: number): string {
     return new Date(t).toLocaleTimeString();
   }
+}
+
+/**
+ * Mensch and KI as the decision log's summary shows them: the AI's answer
+ * taken (`action: 'accept'`: a KI plan in «Handlungsoptionen», an unchanged AI
+ * order in Combined Actions) and the KI's own decisions count as KI; every
+ * other human decision — "Kein Eingriff", the human's own option, a changed
+ * order, a click on the map — as Mensch. A system hold is neither. Display only: the
+ * stored `accountableOwner` stays as recorded.
+ */
+export function summaryCounts(entries: readonly DecisionLogEntry[]): { human: number; ai: number } {
+  let human = 0;
+  let ai = 0;
+  for (const e of entries) {
+    if (e.accountableOwner === 'ai') ai++;
+    else if (e.accountableOwner === 'human') {
+      if (e.action === 'accept') ai++;
+      else human++;
+    }
+  }
+  return { human, ai };
 }

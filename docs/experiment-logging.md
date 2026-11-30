@@ -271,6 +271,27 @@ otherwise; `backs` counts how often the dialog was closed without "Ja"
 have records made before #180; `header.finishConfirm` tells the two apart. The two buttons are also clicks
 (`experimentRun.finishConfirm.yes`, `experimentRun.finishConfirm.back`).
 
+**Events at a decision.** Every decision entry (`decisions` of a session
+record) carries `events`: the disturbance messages the TMS showed when the
+decision was made, for any train, the decided train's own first, each as
+`{code, params, title, message, relatedElement}` (`code` is
+`train.malfunction` or `disturbance.event`; `title` and `message` are the
+server's English text). Absent when none was open, and in records made
+before 2026-11-25. A guided condition's leg also keeps its decisions with
+them in its entry of the run record's `legs`: `decisions[]` gains
+`reason` (the stated reason), `reflection` (the guided reflection
+answers, question id → answer) and `events`. The Schichtbilanz's overview
+Szenario | Ereignisse | Entscheidungen | Reflexion is built from these
+(#209, `docs/plans/plan-b-control-group.md` §4.5).
+
+**Course taken in the Handlungsoptionen.** A decision made with a course's
+button in `proposal-compare` carries `proposal`: `plan` ("Plan behalten",
+logged as `proceed`) or `ai` ("KI-Plan übernehmen", logged as `accept`). It
+tells "Plan behalten" from the panel's own option "Weiterfahren", which is
+also `proceed` with `origin: 'proposals'`. Absent on every other decision
+and in records made before 2026-11-27; a leg's `decisions[]` in the run
+record keeps it too.
+
 ### UI state: panels and viewports
 
 Clicks don't show what was visible: a panel collapsed by default, or a
@@ -303,18 +324,22 @@ opened or closed and per zoom or pan.
 the deployment (`ui-config.json`) and the condition's layout removed when
 the session started, so a missing click on a hidden control reads as "not
 there", not "not used". For a hidden stored setting it also has the value
-in effect, read from the app, so a drift between machines shows:
+in effect, read from the app, so a drift between machines shows. The time
+unit (`control.timeUnit`, `steps` or `minutes`) is always there, hidden or
+not, since every time on screen depends on it:
 
 ```json
 "uiRestrictions": { "hidden": ["control.contrast", "control.studyLogging"], "collapsedByDefault": [],
-                    "policyAllowlist": null, "values": { "control.contrast": "default", "control.studyLogging": true } }
+                    "policyAllowlist": null,
+                    "values": { "control.contrast": "default", "control.studyLogging": true, "control.timeUnit": "minutes" } }
 ```
 
 A change during the session (a layout's restrictions applied or cleared)
 is a `ui_state` event with the key `uiRestrictions` and the same shape.
 
-A replay sets these back, so it shows the same panels and the same map
-section. On a screen of another size the map is cropped slightly
+A replay sets these back, so it shows the same panels, the same map
+section and the same time unit (an older record without one: its layout's
+unit, else steps). On a screen of another size the map is cropped slightly
 differently, because the visible area follows the screen's proportions
 (`header.screen` has the original size). The mouse cursor is not logged.
 
@@ -324,8 +349,9 @@ differently, because the visible area follows the screen's proportions
 
 **What is logged:** every call the app makes to the backend, as the browser
 saw it, in the record's `calls` stream (only while "Study logging" is on).
-A response identical to the previous one of the same call (polling) is
-stored as a reference, `response_same_as`, instead of again. WebSocket
+A GET response identical to the previous one of the same call (polling) is
+stored as a reference, `response_same_as`, instead of again; commands
+(POST, PUT, DELETE) always keep their own response. WebSocket
 connect, close, episode end and errors are entries with `method: "WS"`;
 the state messages themselves are in the `states` stream.
 
@@ -362,8 +388,8 @@ browser side was lost (a closed tab, a crashed browser).
  "response": {"ok": true}, "client": {"seq": 412, "t": 1761725040000, "participant": "P07"}}
 ```
 
-A repeated identical response of the same call is written as
-`"response_same_as": <seq>`. WebSocket events are lines with
+A repeated identical GET response of the same call is written as
+`"response_same_as": <seq>`; commands always keep their response. WebSocket events are lines with
 `"method": "WS"` and `"event"` (`connect`, `disconnect`, `episode_done`,
 `error`).
 
@@ -564,6 +590,17 @@ which screen:
   since removed step buttons; `at`
   is the grid cell on the map
   and the sim step and position along the line on the Marey chart.
+- **«Vorschau» switches** in «Handlungsoptionen» (`proposals.previewAi`,
+  `proposals.previewHuman`) say what the click did, since a switch can be
+  turned on and off:
+
+  ```json
+  { "target": "proposals.previewAi", "panel": "proposal-compare", "view": "session",
+    "object": { "kind": "preview", "handle": 1, "course": "ai", "on": true } }
+  ```
+
+  The switches start off for every train and session and go off when a
+  course is taken; those resets are not clicks and are not logged.
 - **Text fields:** a click into one is logged with `"field": true`; what is
   typed is never logged.
 - **The browser window** at session start is in the header,
@@ -607,6 +644,8 @@ studies: a control whose meaning changes gets a new one.
 | `panels.coLearningReflection` | `features/co-learning-reflection/co-learning-reflection.component.html` |
 | `proposals.inspectCourse` | `features/proposal-compare/proposal-compare.component.html` |
 | `proposals.keepPlan` | `features/proposal-compare/proposal-compare.component.html` |
+| `proposals.previewAi` | `features/proposal-compare/proposal-compare.component.html` |
+| `proposals.previewHuman` | `features/proposal-compare/proposal-compare.component.html` |
 | `proposals.refreshCourses` | `features/proposal-compare/proposal-compare.component.html` |
 | `proposals.takeAi` | `features/proposal-compare/proposal-compare.component.html` |
 | `proposals.takeHuman` | `features/proposal-compare/proposal-compare.component.html` |
@@ -713,18 +752,24 @@ runs"):
   text left out) and the scores as `<part>.<score>`, e.g. `nasa-tlx.raw`,
   `trust.trust`, `trust.distrust`, `ueq-s.pragmatic`, `understanding.perceived`.
   Scores are computed when exporting, with the app's own scoring. Plan B's
-  questionnaire has item columns (`pb_1` … `pb_37`, `pb_ai_use`, `pb_age`,
-  `pb_gender`, `pb_years`) but no scores: none are defined for it.
+  questionnaire has item columns (`pb_1` … `pb_38`, `pb_ai_use`, `pb_age`,
+  `pb_gender`, `pb_years`) but no scores: none are defined for it. Its
+  agreement items can also hold `unknown` ("Weiss nicht", round 2 on);
+  `pb_3` is only asked in round 1, so its column is empty from round 2 on.
 - **codebook**: every item of every questionnaire the app can show, once:
   `survey_id, survey_part, page, item_id, question, type, min, max, step,
-  unit, options, reverse, subscale, instrument, source`.
+  unit, options, reverse, subscale, instrument, source, retired`.
   - `survey_id` names every questionnaire that asks the item, e.g.
     `post-session-recommendation, post-session-co-learning,
     post-session-director` for a shared building block, `plan-b-final` for
     Plan B's.
   - `options` lists a choice's answers (`nie | seltener als einmal pro
     Monat | …`) or a scale's labels with the value each is stored as
-    (`1=stimme überhaupt nicht zu; …; 7=stimme voll und ganz zu`).
+    (`1=stimme überhaupt nicht zu; …; 7=stimme voll und ganz zu`), and a
+    matrix's "don't know" answer with its stored id (`…; unknown=Weiss
+    nicht`). "Weiss nicht" is a string, so `scored_value` stays empty.
+  - `retired` marks an item no longer asked but kept for answers recorded
+    before it was dropped (`pb_3`, dropped for round 2).
   - `page` is the page of a paged questionnaire (Plan B's), `unit` and
     `step` belong to number fields.
   - `source` is the item's file and position in AI4REALNET `hmisurveys`,
