@@ -222,8 +222,10 @@ export class ProposalCompareComponent implements OnDestroy {
     });
     // The preview follows the toggles and the courses shown: a new option, a
     // selected KI alternative or a course still being computed redraws it.
+    // Not while a taken KI course waits for its step: the preview then shows
+    // that course (drawn in `take`), whatever the panel shows meanwhile.
     effect(() => {
-      if (this.decided()) return;
+      if (this.decided() || this.pendingActivation() !== null) return;
       const r = this.liveResult();
       const handle = this.targetHandle();
       const on = this.preview();
@@ -441,9 +443,15 @@ export class ProposalCompareComponent implements OnDestroy {
             // takes over; it closes then (the effect on `course_activation`).
             // Until then the forecast still shows the old course, so a KI
             // preview that is on stays drawn and shows what is coming; the
-            // Mensch course was not taken and goes.
+            // Mensch course was not taken and goes. Drawn here, from the course
+            // taken: an alternative inspected or an option asked during the
+            // wait changes the panel, not the course that is coming.
+            const coming = this.preview().ai ? course?.trajectories : undefined;
             this.choice.setPreview('human', false);
             this.pendingActivation.set(r.activation_step);
+            this.store.whatIfPreview.set(coming
+              ? { baseline: coming, branch: {}, handles: [handle], source: 'proposals' }
+              : null);
           } else {
             this.choice.clearPreview();
             this.store.whatIfPreview.set(null);

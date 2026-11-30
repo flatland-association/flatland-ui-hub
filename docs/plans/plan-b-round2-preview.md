@@ -94,7 +94,10 @@ installed some seconds later (`pendingActivation`), and until then the
 forecast still shows the old course. A KI preview that is on stays drawn for
 that wait, so the ZWL shows the coming course until the solid line takes it
 over; it ends when the course takes over, is rejected or is cancelled. The
-Mensch preview goes on the click, as that course was not taken.
+Mensch preview goes on the click, as that course was not taken. The kept
+preview is the course taken, drawn at the click: inspecting an alternative or
+asking another option during the wait stays possible (the course can still be
+changed) and changes the panel, but not the coming course in the ZWL.
 A failed recompute of the Mensch course keeps a KI preview that is on, since
 plan and KI stay shown. The courses are computed at one step and not
 refreshed while the simulation runs, so the box says "Stand Schritt n" /
