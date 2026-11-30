@@ -281,4 +281,26 @@ describe('ProposalCompareComponent — future AI courses', () => {
     expect(frames).not.toHaveBeenCalled();
     expect(component.shownApplied()).toBeNull();
   });
+
+  /** Review finding F-3 on #234: no courses yet must not mean no options. */
+  it('offers the options while the first courses load, and after they failed, and asks again on a pick', () => {
+    const { fixture, http } = create();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const options = () => [...el.querySelectorAll('.pc-course--human .pc-option')] as HTMLButtonElement[];
+    expect(options().length).withContext('loading').toBe(3);
+    expect(options().every((b) => b.disabled)).withContext('disabled while loading').toBeTrue();
+
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush({ detail: 'boom' }, { status: 500, statusText: 'Error' }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-log="proposals.refreshCourses"]')).not.toBeNull();
+    expect(options().length).withContext('failed').toBe(3);
+    expect(options()[0].disabled).toBeFalse();
+
+    options()[0].click();
+    fixture.detectChanges();
+    const asked = http.match((r) => r.url.endsWith('/proposals'));
+    expect(asked.length).withContext('a pick asks again').toBe(1);
+    expect(asked[0].request.params.get('option')).toBe('hold');
+  });
 });
