@@ -42,6 +42,8 @@ in any mode already, but should not depend on that gap.
   (`ui-config-items.ts:59-62`). Hidden, the Handlungsoptionen show two boxes,
   "Kein Eingriff" and "KI", no option buttons, and the "Vergleich" with two
   bars. The note above them says "Zwei Verläufe …" (`proposals.noteNoHuman`).
+  Also before the first courses: the Mensch box B shows then with the
+  options (review finding F-3 on #234) is left out here too.
 - Per preset rather than per mode **(decided)**: the guardrail "mode
   semantics in `InteractionMode`" is about what a mode does; which parts of
   a panel a study screen shows is what UiConfig is for, and it keeps
