@@ -78,7 +78,7 @@
             @if (v.intervention) {
               <p class="pc-priority">{{ courseText(v) }}</p>
             }
-            @if (!decided()) {
+            @if (!decided() && !shownApplied()) {
               <div class="pc-preview">
                 <sbb-toggle-check size="xs" data-log="proposals.previewAi"
                                   [checked]="preview().ai"
@@ -128,7 +128,7 @@
                [class.good]="betterThanPlan(v)"
                [class.bad]="worseThanPlan(v)">{{ arrivalText(v) }}</p>
             <p class="pc-system">{{ 'proposals.atDestination' | transloco: { done: v.system.done, total: v.system.total } }}</p>
-            @if (!decided()) {
+            @if (!decided() && !shownApplied()) {
               <div class="pc-preview">
                 <sbb-toggle-check size="xs" data-log="proposals.previewHuman"
                                   [checked]="preview().human"
