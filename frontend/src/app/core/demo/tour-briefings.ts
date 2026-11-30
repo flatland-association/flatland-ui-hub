@@ -143,6 +143,10 @@ export interface TourBriefing {
    * no countdown that applies the AI's option. Plan B round 2's control group,
    * so both groups decide under the same conditions (#201 D-7,
    * docs/plans/plan-b-round2-recommendation.md, item 4).
+   *
+   * Acts in Recommendation only: Co-Learning holds already, Director has no
+   * decision moment. A recorded exception to "mode semantics stay in the
+   * mode" (docs/reference/interaction-modes-brief.md §6).
    */
   decisionMoment?: 'hold';
   /**

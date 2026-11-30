@@ -84,6 +84,10 @@ render identically everywhere.
 - **Recommendation** — surfaces the AI's recommended action; keeps the gentle
   global pause + decision countdown so the human decides *with* a suggestion.
   (`impact-panel.component.ts`)
+  - **Exception:** a briefing with `decisionMoment: 'hold'` holds the affected
+    trains instead, with no pause and no countdown (Plan B round 2's control
+    group; recorded in
+    [`interaction-modes-brief.md` §6](interaction-modes-brief.md#6-do-not-touch--constraints)).
 - **Co-Learning** — affected trains shown **neutrally**; the human inspects and
   decides. Empty-state handled explicitly (`isCoLearning() && items().length === 0`).
 - **Director** — **overview only**; per-decision hooks are suppressed
