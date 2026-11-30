@@ -184,6 +184,17 @@ describe('ProposalCompareComponent — future AI courses', () => {
     expect(store.proposalSnapshots().get(store.decisionLog().at(-1)!.seq)?.result.variants[1].candidate_id).toBe('wait-13-3');
   });
 
+  /** docs/plans/plan-b-round2-colearning.md, item 3; plan-b-round2-general.md, item 7. */
+  it('offers the human\'s options inside the Mensch box, without «Halten bis frei»', () => {
+    const { fixture, http } = create();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    const groups = fixture.nativeElement.querySelectorAll('.pc-options') as NodeListOf<HTMLElement>;
+    expect(groups.length).toBe(1);
+    expect(groups[0].closest('.pc-course--human')).not.toBeNull();
+    expect([...groups[0].querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Hold', 'Proceed', 'Change route']);
+  });
+
   /** docs/plans/uc2-rl-keep-human-decisions.md: uc2_rl keeps the other trains' stops. */
   for (const [keeps, text] of [
     [true, 'trains with your decision (stop, turn, reroute) keep it'],
@@ -254,5 +265,27 @@ describe('ProposalCompareComponent — future AI courses', () => {
     expect(store.decisionLog().length).toBe(before);
     expect(frames).not.toHaveBeenCalled();
     expect(component.shownApplied()).toBeNull();
+  });
+
+  /** Review finding F-3 on #234: no courses yet must not mean no options. */
+  it('offers the options while the first courses load, and after they failed, and asks again on a pick', () => {
+    const { fixture, http } = create();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const options = () => [...el.querySelectorAll('.pc-course--human .pc-option')] as HTMLButtonElement[];
+    expect(options().length).withContext('loading').toBe(3);
+    expect(options().every((b) => b.disabled)).withContext('disabled while loading').toBeTrue();
+
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush({ detail: 'boom' }, { status: 500, statusText: 'Error' }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-log="proposals.refreshCourses"]')).not.toBeNull();
+    expect(options().length).withContext('failed').toBe(3);
+    expect(options()[0].disabled).toBeFalse();
+
+    options()[0].click();
+    fixture.detectChanges();
+    const asked = http.match((r) => r.url.endsWith('/proposals'));
+    expect(asked.length).withContext('a pick asks again').toBe(1);
+    expect(asked[0].request.params.get('option')).toBe('hold');
   });
 });

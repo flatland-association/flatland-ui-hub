@@ -65,6 +65,7 @@ import { ConfigShellComponent } from './features/config-shell/config-shell.compo
 import { LAYOUT_PRESETS } from './core/layout/layout-presets';
 import { BuildInfoService } from './core/build-info.service';
 import { InteractionLogService } from './core/interaction-log/interaction-log.service';
+import type { UiRestrictions } from './core/interaction-log/session-record';
 import { ViewTracker } from './core/interaction-log/view-tracker.service';
 import { StateLogService } from './core/interaction-log/state-log.service';
 import { ClickLogService } from './core/interaction-log/click-log.service';
@@ -78,6 +79,7 @@ import { ReplayWatermarkComponent } from './features/replay/replay-watermark.com
 import { ReplayClicksComponent } from './features/replay/replay-clicks.component';
 import { ReplayCursorComponent } from './features/replay/replay-cursor.component';
 import { UiStateRegistry } from './core/interaction-log/ui-state-registry.service';
+import { TimeKeyPipe, TimeUnit, TimeUnitService } from './core/time-unit/time-unit.service';
 type RuntimeLayoutOption = {
   id: string;
   name: string;
@@ -132,7 +134,7 @@ type RuntimeLayoutOption = {
     HelpAboutComponent,
     PanelShellComponent,
     ConfigShellComponent,
-    ExperimentProgressComponent,
+    ExperimentProgressComponent, TimeKeyPipe,
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss',
@@ -1578,6 +1580,9 @@ export class AppComponent implements OnInit {
   /** Trains glide between steps (docs/plans/smooth-playback.md); remembered per browser. */
   draftSmoothMotion = signal(true);
   private readonly smoothMotion = inject(SmoothMotionService);
+  /** Times in steps or minutes (docs/plans/plan-b-round2-colearning.md, item 2); remembered per browser. */
+  draftTimeUnit = signal<TimeUnit>('steps');
+  private readonly timeUnit = inject(TimeUnitService);
 
   isDraftSurveyPartEnabled(id: string): boolean {
     return this.draftSurveyParts().includes(id);
@@ -1764,13 +1769,19 @@ export class AppComponent implements OnInit {
         if (active) {
           layoutBeforeReplay ??= this.selectedRuntimeLayoutId();
           this.setRuntimeLayout(layoutId ?? this.systemRuntimeLayoutId);
-          if (recorded) {
-            this.uiConfig.apply({
-              hidden: recorded.hidden,
-              collapsedByDefault: recorded.collapsedByDefault,
-              policyAllowlist: recorded.policyAllowlist ?? undefined,
-            });
-          }
+          // The unit the leg was recorded with, else its layout's, else steps: never
+          // the viewer's own setting (review finding F-2 on #234). Records from
+          // before the unit was recorded had steps unless the layout fixed minutes.
+          const layoutUi = LAYOUT_PRESETS.find((preset) => preset.id === this.selectedRuntimeLayoutId())?.ui ?? {};
+          const timeUnit = recordedTimeUnit(recorded) ?? layoutUi.timeUnit ?? 'steps';
+          this.uiConfig.apply(recorded
+            ? {
+                hidden: recorded.hidden,
+                collapsedByDefault: recorded.collapsedByDefault,
+                policyAllowlist: recorded.policyAllowlist ?? undefined,
+                timeUnit,
+              }
+            : { ...layoutUi, timeUnit });
         } else if (!active && layoutBeforeReplay !== null) {
           this.setRuntimeLayout(layoutBeforeReplay);
           layoutBeforeReplay = null;
@@ -2022,6 +2033,7 @@ export class AppComponent implements OnInit {
     this.draftRecommendationDuration.set(this.store.recommendationDurationSeconds());
     this.draftAutoPauseOnConflict.set(this.store.autoPauseOnConflict());
     this.draftSmoothMotion.set(this.smoothMotion.enabled());
+    this.draftTimeUnit.set(this.timeUnit.preference());
     this.draftVisualEncodingPreset.set(this.store.visualEncodingPreset());
     this.scenarioPolicyMode.set(false);
     this.settingsTab.set('basic');
@@ -2057,6 +2069,7 @@ export class AppComponent implements OnInit {
     this.store.setRecommendationDurationSeconds(this.draftRecommendationDuration());
     this.store.setAutoPauseOnConflict(this.draftAutoPauseOnConflict());
     this.smoothMotion.set(this.draftSmoothMotion());
+    this.timeUnit.setPreference(this.draftTimeUnit());
     this.store.setVisualEncodingPreset(this.draftVisualEncodingPreset());
     this.persistSessionSettings();
     this.settingsMode.set(false);
@@ -2947,4 +2960,10 @@ function safeDecode(segment: string): string {
   } catch {
     return '';
   }
+}
+
+/** The time unit a leg was recorded with (`uiRestrictions.values['control.timeUnit']`), if any. */
+export function recordedTimeUnit(recorded: UiRestrictions | null): 'steps' | 'minutes' | null {
+  const unit = recorded?.values?.['control.timeUnit'];
+  return unit === 'steps' || unit === 'minutes' ? unit : null;
 }
