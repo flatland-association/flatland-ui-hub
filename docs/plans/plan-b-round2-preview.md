@@ -42,6 +42,8 @@ Before this PR (line numbers as on PR D):
   off when another train is selected, when the session changes (a new
   scenario starts its handles at 0 again) and when a course is taken, so a
   preview is only ever on after a click on it (review finding F-1).
+- Once a course is taken ("übernommen"), both switches are hidden: there is
+  nothing left to choose (follow-up to #231).
 - New state in `ProposalChoiceService` (`core/proposals/proposal-choice.service.ts`):
   `preview` (`{ ai, human }`), `setPreview(course, on)` and `clearPreview()`,
   which taking a course and an effect on train and session call.
@@ -87,6 +89,15 @@ Before this PR (line numbers as on PR D):
 `whatIfPreview` is already cleared on train change, session change, taking
 a course and on destroy (`proposal-compare.component.ts:154, 284, 335, 345,
 379, 403`); the switches reset with another train and on taking a course.
+Exception since #231: a KI course taken while the simulation plays is
+installed some seconds later (`pendingActivation`), and until then the
+forecast still shows the old course. A KI preview that is on stays drawn for
+that wait, so the ZWL shows the coming course until the solid line takes it
+over; it ends when the course takes over, is rejected or is cancelled. The
+Mensch preview goes on the click, as that course was not taken. The kept
+preview is the course taken, drawn at the click: inspecting an alternative or
+asking another option during the wait stays possible (the course can still be
+changed) and changes the panel, but not the coming course in the ZWL.
 A failed recompute of the Mensch course keeps a KI preview that is on, since
 plan and KI stay shown. The courses are computed at one step and not
 refreshed while the simulation runs, so the box says "Stand Schritt n" /

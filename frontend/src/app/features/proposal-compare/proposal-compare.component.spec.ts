@@ -210,6 +210,80 @@ describe('ProposalCompareComponent — future AI courses', () => {
     expect(component.appliedVariant()).toBe('ai');
   });
 
+  /** Follow-up to #231 on the «Vorschau» (docs/plans/plan-b-round2-preview.md §3). */
+  it('keeps a KI preview that is on drawn until the taken course takes over, and hides the switches once taken', () => {
+    const { fixture, component, http, store } = create();
+    const result = courses();
+    const aiCourse = { '0': [{ step: 8, row: 1, col: 2 }] };
+    result.variants[1].trajectories = aiCourse;
+    store.state.set({ elapsed_steps: 7 } as SessionState);
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(result));
+    fixture.detectChanges();
+    component.setPreview('ai', true);
+    component.take('ai');
+    http.expectOne((r) => r.url.endsWith('/proposals/apply'))
+      .flush({ applied: 'ai', label: '', step: 7, policy: '', pending: true, activation_step: 9 });
+    store.state.set({ elapsed_steps: 7, pending_course: { handle: 0, activation_step: 9 } } as SessionState);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.pc-preview')).toBeNull();
+    expect(store.whatIfPreview()).toEqual({ baseline: aiCourse, branch: {}, handles: [0], source: 'proposals' });
+
+    store.state.set({ elapsed_steps: 9, pending_course: null,
+      course_activation: { handle: 0, step: 9, activation_step: 9, outcome: 'installed' } } as SessionState);
+    fixture.detectChanges();
+    expect(component.preview()).toEqual({ ai: false, human: false });
+    expect(store.whatIfPreview()).toBeNull();
+  });
+
+  it('ends the kept KI preview when the pending course is rejected', () => {
+    const { fixture, component, http, store } = create();
+    const result = courses();
+    result.variants[1].trajectories = { '0': [{ step: 8, row: 1, col: 2 }] };
+    store.state.set({ elapsed_steps: 7 } as SessionState);
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(result));
+    component.setPreview('ai', true);
+    component.take('ai');
+    http.expectOne((r) => r.url.endsWith('/proposals/apply'))
+      .flush({ applied: 'ai', label: '', step: 7, policy: '', pending: true, activation_step: 9 });
+    store.state.set({ elapsed_steps: 7, pending_course: { handle: 0, activation_step: 9 } } as SessionState);
+    fixture.detectChanges();
+    expect(store.whatIfPreview()).not.toBeNull();
+    store.state.set({ elapsed_steps: 9, pending_course: null,
+      course_activation: { handle: 0, step: 9, activation_step: 9, outcome: 'rejected' } } as SessionState);
+    fixture.detectChanges();
+    expect(component.preview()).toEqual({ ai: false, human: false });
+    expect(store.whatIfPreview()).toBeNull();
+    // A new course is asked for; its switch starts off again (F-1 on #240).
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    expect(store.whatIfPreview()).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.pc-course--ai .pc-preview')).not.toBeNull();
+  });
+
+  it('keeps drawing the taken KI course while it waits, also when an alternative is inspected meanwhile', () => {
+    const { fixture, component, http, store } = create();
+    const result = courses();
+    const taken = { '0': [{ step: 8, row: 1, col: 2 }] };
+    result.variants[1].trajectories = taken;
+    result.ai_alternatives[0].trajectories = { '0': [{ step: 8, row: 3, col: 4 }] };
+    store.state.set({ elapsed_steps: 7 } as SessionState);
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(result));
+    fixture.detectChanges();
+    component.setPreview('ai', true);
+    component.take('ai');
+    http.expectOne((r) => r.url.endsWith('/proposals/apply'))
+      .flush({ applied: 'ai', label: '', step: 7, policy: '', pending: true, activation_step: 9 });
+    store.state.set({ elapsed_steps: 8, pending_course: { handle: 0, activation_step: 9 } } as SessionState);
+    fixture.detectChanges();
+    // Changing course again stays possible: the alternative is shown in the panel ...
+    component.selectAlternative(component.alternatives()[0]);
+    fixture.detectChanges();
+    expect(component.ai()?.candidate_id).toBe('wait-13-3');
+    // ... but the course that is coming is still the one taken.
+    expect(store.whatIfPreview()).toEqual({ baseline: taken, branch: {}, handles: [0], source: 'proposals' });
+  });
+
   it('stops waiting and asks again, without a message, when the pending course is cancelled', () => {
     const { fixture, component, http, store } = create();
     takePending(component, http, store);

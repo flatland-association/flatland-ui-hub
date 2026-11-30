@@ -222,8 +222,10 @@ export class ProposalCompareComponent implements OnDestroy {
     });
     // The preview follows the toggles and the courses shown: a new option, a
     // selected KI alternative or a course still being computed redraws it.
+    // Not while a taken KI course waits for its step: the preview then shows
+    // that course (drawn in `take`), whatever the panel shows meanwhile.
     effect(() => {
-      if (this.decided()) return;
+      if (this.decided() || this.pendingActivation() !== null) return;
       const r = this.liveResult();
       const handle = this.targetHandle();
       const on = this.preview();
@@ -255,6 +257,9 @@ export class ProposalCompareComponent implements OnDestroy {
         const outcome = state?.course_activation;
         if (at == null || !state || state.pending_course || outcome?.activation_step !== at) return;
         this.pendingActivation.set(null);
+        // Taken over, or not: either way the KI preview kept for the wait ends.
+        this.choice.clearPreview();
+        this.store.whatIfPreview.set(null);
         if (outcome.outcome === 'rejected' || outcome.outcome === 'cancelled') {
           this.appliedVariant.set(null);
           this.courseRejected.set(outcome.outcome === 'rejected');
@@ -432,13 +437,26 @@ export class ProposalCompareComponent implements OnDestroy {
         if (this.targetHandle() === handle) {
           this.applying.set(null);
           this.appliedVariant.set(variant);
-          this.choice.clearPreview();
           this.aiRefreshed.set(false);
-          this.store.whatIfPreview.set(null);
-          // Taken for a step ahead: the frame stays open and says when it takes
-          // over; it closes then (the effect on `course_activation`).
-          if (variant === 'ai' && r.pending && r.activation_step != null) this.pendingActivation.set(r.activation_step);
-          else this.closeFrame();
+          if (variant === 'ai' && r.pending && r.activation_step != null) {
+            // Taken for a step ahead: the frame stays open and says when it
+            // takes over; it closes then (the effect on `course_activation`).
+            // Until then the forecast still shows the old course, so a KI
+            // preview that is on stays drawn and shows what is coming; the
+            // Mensch course was not taken and goes. Drawn here, from the course
+            // taken: an alternative inspected or an option asked during the
+            // wait changes the panel, not the course that is coming.
+            const coming = this.preview().ai ? course?.trajectories : undefined;
+            this.choice.setPreview('human', false);
+            this.pendingActivation.set(r.activation_step);
+            this.store.whatIfPreview.set(coming
+              ? { baseline: coming, branch: {}, handles: [handle], source: 'proposals' }
+              : null);
+          } else {
+            this.choice.clearPreview();
+            this.store.whatIfPreview.set(null);
+            this.closeFrame();
+          }
         }
       },
       error: (err) => {
