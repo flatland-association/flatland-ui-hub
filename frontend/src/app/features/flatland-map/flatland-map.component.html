@@ -21,7 +21,7 @@
               {{ 'lanes.conflict' | transloco: { n: conflict.trains } }}
             }
             @if (conflict.inSteps > 0) {
-              {{ 'lanes.inSteps' | transloco: { s: conflict.inSteps } }}
+              {{ 'lanes.inSteps' | timeKey | transloco: { s: conflict.inSteps } }}
             }
           </span>
         </div>
@@ -394,37 +394,39 @@
         </g>
       }
 
-      @for (layer of decisionLayers(); track trackByLayer($index, layer)) {
-        <g class="decision-pills" opacity="0.9">
-          @for (pill of layer.options; track trackByPill($index, pill); let i = $index) {
-            <g
-              class="pill"
-              [class.override]="pill.isOverride"
-              (click)="onPillClick(layer.handle, pill.action, pill.isOverride)">
-              <rect
-                [attr.x]="layer.pillsX"
-                [attr.y]="layer.pillsY + i * 16"
-                width="56"
-                height="14"
-                rx="8"
-                ry="8"
-                [style.fill]="pill.isOverride ? 'var(--app-severity-error)' : 'var(--app-surface)'"
-                [attr.stroke]="layer.color"
-                stroke-width="1.5"
-                class="pill-bg" />
-              <text
-                [attr.x]="layer.pillsX + 28"
-                [attr.y]="layer.pillsY + i * 16 + 10"
-                text-anchor="middle"
-                font-size="9"
-                font-weight="600"
-                [style.fill]="pill.isOverride ? 'var(--app-on-fill)' : 'var(--app-text)'"
-                class="pill-text">
-                {{ pill.label }}
-              </text>
-            </g>
-          }
-        </g>
+      @if (trainActionsShown()) {
+        @for (layer of decisionLayers(); track trackByLayer($index, layer)) {
+          <g class="decision-pills" opacity="0.9">
+            @for (pill of layer.options; track trackByPill($index, pill); let i = $index) {
+              <g
+                class="pill"
+                [class.override]="pill.isOverride"
+                (click)="onPillClick(layer.handle, pill.action, pill.isOverride)">
+                <rect
+                  [attr.x]="layer.pillsX"
+                  [attr.y]="layer.pillsY + i * 16"
+                  width="56"
+                  height="14"
+                  rx="8"
+                  ry="8"
+                  [style.fill]="pill.isOverride ? 'var(--app-severity-error)' : 'var(--app-surface)'"
+                  [attr.stroke]="layer.color"
+                  stroke-width="1.5"
+                  class="pill-bg" />
+                <text
+                  [attr.x]="layer.pillsX + 28"
+                  [attr.y]="layer.pillsY + i * 16 + 10"
+                  text-anchor="middle"
+                  font-size="9"
+                  font-weight="600"
+                  [style.fill]="pill.isOverride ? 'var(--app-on-fill)' : 'var(--app-text)'"
+                  class="pill-text">
+                  {{ pill.label }}
+                </text>
+              </g>
+            }
+          </g>
+        }
       }
     }
 
@@ -521,7 +523,7 @@
     <!-- A hold has no alternative route to draw: the difference is waiting. -->
     @for (hold of directorHoldMarks(); track hold.handle) {
       <g class="hold-mark">
-        <title>{{ 'map.holdMark' | transloco: { train: hold.handle, n: hold.steps } }}</title>
+        <title>{{ 'map.holdMark' | timeKey | transloco: { train: hold.handle, n: hold.steps } }}</title>
         <circle
           class="hold-mark__dot"
           [attr.cx]="hold.x"
@@ -636,7 +638,7 @@
                 [attr.y]="agentY(a) - 24"
                 text-anchor="middle">{{ delta }}</text>
             }
-            <title>{{ 'map.released' | transloco: { name: identity.nameFor(a.handle), rank: rank } }}{{ combinedActionDelta(a.handle) ? ('map.predicted' | transloco: { delta: combinedActionDeltaLabel(a.handle) }) : '' }}</title>
+            <title>{{ 'map.released' | transloco: { name: identity.nameFor(a.handle), rank: rank } }}{{ combinedActionDelta(a.handle) ? ('map.predicted' | timeKey | transloco: { delta: combinedActionDeltaLabel(a.handle) }) : '' }}</title>
           </g>
         }
 
@@ -791,7 +793,7 @@
       </span>
       <span class="map-contention-label__detail">
         @if (label.inSteps > 0) {
-          {{ 'map.contentionDetail' | transloco: { trains: label.trains, n: label.inSteps } }}
+          {{ 'map.contentionDetail' | timeKey | transloco: { trains: label.trains, n: label.inSteps } }}
         } @else {
           {{ 'map.contentionDetailNow' | transloco: { trains: label.trains } }}
         }

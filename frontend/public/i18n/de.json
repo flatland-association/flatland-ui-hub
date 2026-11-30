@@ -59,6 +59,7 @@
     "mode": "Modus",
     "guidedDemo": "Geführte Demo",
     "step": "Schritt:",
+    "stepMin": "Minute:",
     "grid": "Raster:",
     "agents": "Züge:",
     "interventions": "Eingriffe:",
@@ -218,7 +219,7 @@
       "description": "Director-Modus auf dem Korridor Pfäffikon SZ–Chur mit sechzehn Zügen, die unterwegs halten: Die KI disponiert alle Züge und plant selbst um; du wählst das Ziel, siehst es dir in der Vorschau an und setzt es um. Planen dauert etwa eine Minute. Ohne Umfrage."
     },
     "plan-b-p01": {
-      "name": "Plan B · Teilnehmer:in 01",
+      "name": "Plan B Runde 1 Beispiel",
       "description": "Tutorial und vier Szenarien im Co-Learning-Modus mit der reduzierten Studien-Oberfläche, dann der Fragebogen."
     },
     "plan-b-p02": {
@@ -256,6 +257,78 @@
     "plan-b-p10": {
       "name": "Plan B · Teilnehmer:in 10",
       "description": "Tutorial und vier Szenarien im Co-Learning-Modus mit der reduzierten Studien-Oberfläche, dann der Fragebogen."
+    },
+    "plan-b-r2-tutorial-colearning": {
+      "name": "Tutorial Co-Learning",
+      "description": "Das Tutorial-Szenario im Co-Learning-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz. Ohne Fragebogen."
+    },
+    "plan-b-r2-tutorial-recommendation": {
+      "name": "Tutorial Recommendations",
+      "description": "Das Tutorial-Szenario im Recommendation-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz. Ohne Fragebogen."
+    },
+    "plan-b-r2-colearning-p01": {
+      "name": "Runde 2 · Co-Learning · Teilnehmer:in 01",
+      "description": "Drei Szenarien im Co-Learning-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-colearning-p02": {
+      "name": "Runde 2 · Co-Learning · Teilnehmer:in 02",
+      "description": "Drei Szenarien im Co-Learning-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-colearning-p03": {
+      "name": "Runde 2 · Co-Learning · Teilnehmer:in 03",
+      "description": "Drei Szenarien im Co-Learning-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-colearning-p04": {
+      "name": "Runde 2 · Co-Learning · Teilnehmer:in 04",
+      "description": "Drei Szenarien im Co-Learning-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-colearning-p05": {
+      "name": "Runde 2 · Co-Learning · Teilnehmer:in 05",
+      "description": "Drei Szenarien im Co-Learning-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-colearning-p06": {
+      "name": "Runde 2 · Co-Learning · Teilnehmer:in 06",
+      "description": "Drei Szenarien im Co-Learning-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-colearning-p07": {
+      "name": "Runde 2 · Co-Learning · Teilnehmer:in 07",
+      "description": "Drei Szenarien im Co-Learning-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-colearning-p08": {
+      "name": "Runde 2 · Co-Learning · Teilnehmer:in 08",
+      "description": "Drei Szenarien im Co-Learning-Modus mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-recommendation-p01": {
+      "name": "Runde 2 · Recommendation · Teilnehmer:in 01",
+      "description": "Drei Szenarien im Recommendation-Modus (Kontrollgruppe) mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-recommendation-p02": {
+      "name": "Runde 2 · Recommendation · Teilnehmer:in 02",
+      "description": "Drei Szenarien im Recommendation-Modus (Kontrollgruppe) mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-recommendation-p03": {
+      "name": "Runde 2 · Recommendation · Teilnehmer:in 03",
+      "description": "Drei Szenarien im Recommendation-Modus (Kontrollgruppe) mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-recommendation-p04": {
+      "name": "Runde 2 · Recommendation · Teilnehmer:in 04",
+      "description": "Drei Szenarien im Recommendation-Modus (Kontrollgruppe) mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-recommendation-p05": {
+      "name": "Runde 2 · Recommendation · Teilnehmer:in 05",
+      "description": "Drei Szenarien im Recommendation-Modus (Kontrollgruppe) mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-recommendation-p06": {
+      "name": "Runde 2 · Recommendation · Teilnehmer:in 06",
+      "description": "Drei Szenarien im Recommendation-Modus (Kontrollgruppe) mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-recommendation-p07": {
+      "name": "Runde 2 · Recommendation · Teilnehmer:in 07",
+      "description": "Drei Szenarien im Recommendation-Modus (Kontrollgruppe) mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
+    },
+    "plan-b-r2-recommendation-p08": {
+      "name": "Runde 2 · Recommendation · Teilnehmer:in 08",
+      "description": "Drei Szenarien im Recommendation-Modus (Kontrollgruppe) mit der Studien-Oberfläche von Runde 2, dann die Schichtbilanz und der Fragebogen."
     },
     "plan-b-uc2": {
       "name": "Plan B · UC2-01",
@@ -401,14 +474,20 @@
       "finished": {
         "title": "Episode beendet",
         "message": "Alle Züge haben ihr Ziel erreicht."
+      },
+      "timeUp": {
+        "title": "Episode beendet",
+        "message": "Die Zeit ist abgelaufen: {{notArrived}} von {{total}} Zügen sind nicht angekommen."
       }
     },
     "train": {
       "malfunction": {
         "title": "Störung",
         "message": "{{train}} ist gestört (noch {{steps}} Schritte).",
+        "messageMin": "{{train}} ist gestört (noch {{steps}} min).",
         "messageOne": "{{train}} ist gestört (noch 1 Schritt).",
         "short": "Störung, noch {{steps}} Schritte.",
+        "shortMin": "Störung, noch {{steps}} min.",
         "shortOne": "Störung, noch 1 Schritt."
       },
       "overridePending": {
@@ -686,6 +765,7 @@
     "arrived": "{{n}}/{{total}} angekommen",
     "arrivedPct": "{{pct}} % angekommen",
     "step": "Schritt",
+    "stepMin": "Minute",
     "active": "aktiv",
     "delayed": "verspätet",
     "malfunctionOne": "Störung",
@@ -820,6 +900,7 @@
     "conflict": "Konflikt · {{n}} Züge",
     "conflictAt": "Konflikt bei {{name}} · {{n}} Züge",
     "inSteps": "· in {{s}} Schritten",
+    "inStepsMin": "· in {{s}} min",
     "trains": "{{n}} Züge fahren anders",
     "trainsOne": "Ein Zug fährt anders",
     "trainsWaiting": "{{n}} fahren anders · {{w}} warten",
@@ -856,6 +937,7 @@
     "policy": "Policy",
     "episodeFinished": "Episode beendet",
     "stepsRemaining": "Verbleibende Schritte",
+    "stepsRemainingMin": "Verbleibende Minuten",
     "finishSurvey": "Abschliessen & Umfrage",
     "finishModeSurvey": "Modus abschliessen & Umfrage →",
     "finishTour": "Tour beenden",
@@ -962,6 +1044,7 @@
     "viewDecision": "Ansehen",
     "hideDecision": "Ausblenden",
     "decidedAt": "Bereits entschieden · Schritt {{n}} · nur zur Information",
+    "decidedAtMin": "Bereits entschieden · Minute {{n}} · nur zur Information",
     "reflectionDone": "Reflexion erfasst",
     "action": {
       "hold": "Halten",
@@ -995,7 +1078,8 @@
       "deadlock": "Blockade vermeiden",
       "critical": "Kritische Lage",
       "experience": "Erfahrungswert",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "unknown": "Weiss nicht"
     }
   },
   "effect": {
@@ -1048,8 +1132,10 @@
     "reachesIn": "Erreicht die Stelle in",
     "clearsIn": "Stelle frei in",
     "steps": "{{n}} Schritten",
+    "stepsMin": "{{n}} min",
     "buffer": "Zeitpuffer",
     "bufferNone": "keiner — der Zug stünde {{n}} Schritte",
+    "bufferNoneMin": "keiner — der Zug stünde {{n}} min",
     "bufferTight": "reicht knapp",
     "measures": "Mögliche Massnahmen",
     "measureHold": "Halten",
@@ -1635,13 +1721,14 @@
     }
   },
   "proposals": {
-    "titleTooltip": "Plan, KI-Vorschlag und deine Wahl für den ausgewählten Zug, alle gleich weit vorausgerechnet.",
-    "note": "Drei Verläufe für den gewählten Zug: der Plan ohne Eingriff, der Vorschlag der KI und deine Wahl. Nichts davon wird umgesetzt, bis du eine der drei Varianten übernimmst.",
+    "titleTooltip": "Kein Eingriff, KI-Vorschlag und deine Wahl für den ausgewählten Zug, alle gleich weit vorausgerechnet.",
+    "note": "Drei Verläufe für den gewählten Zug: kein Eingriff, der Vorschlag der KI und deine Wahl. Nichts davon wird umgesetzt, bis du eine der drei Varianten übernimmst.",
+    "noteNoHuman": "Zwei Verläufe für den gewählten Zug: kein Eingriff und der Vorschlag der KI. Nichts davon wird umgesetzt, bis du einen übernimmst.",
     "empty": "Wähle einen Zug — auf der Karte, im Fahrplan oder im Lage-Panel.",
     "optionAria": "Deine Option",
     "noReroute": "Für diesen Zug gibt es hier keinen anderen Fahrweg.",
     "loading": "Verläufe werden gerechnet…",
-    "plan": "Plan",
+    "plan": "Kein Eingriff",
     "ai": "KI",
     "human": "Mensch",
     "planSub": "ohne Eingriff",
@@ -1650,14 +1737,18 @@
     "atDestination": "{{done}}/{{total}} Züge am Ziel",
     "taken": "✓ übernommen",
     "taking": "wird übernommen…",
-    "keepPlan": "Plan behalten",
+    "keepPlan": "Nicht eingreifen",
     "takeAi": "KI-Plan übernehmen",
+    "previewAi": "Vorschau",
+    "previewHuman": "Vorschau",
+    "previewAsOf": "Stand Schritt {{n}}",
+    "previewAsOfMin": "Stand Minute {{n}}",
     "takeHuman": "{{label}} übernehmen",
     "order": "Reihenfolge: {{order}}",
-    "placeholder": "Wähle oben eine Option, dann rechnen wir deinen Verlauf.",
+    "placeholder": "Wähle eine Option, dann rechnen wir deinen Verlauf.",
     "compare": "Vergleich",
     "notAvailable": "n. v.",
-    "aiMatchesPlan": "Dieser KI-Verlauf ändert gegenüber dem Plan keine Ankunft.",
+    "aiMatchesPlan": "Dieser KI-Verlauf ändert gegenüber «Kein Eingriff» keine Ankunft.",
     "hideAlternatives": "Weitere KI-Verläufe ausblenden",
     "showAlternatives": "Weitere KI-Verläufe ({{n}})",
     "holdCaveat": "Im Prototyp hält der Zug damit an; die Freigabe gibst du selbst, sobald die Stelle frei ist.",
@@ -1677,12 +1768,16 @@
     "applyFailed": "Die Variante konnte nicht übernommen werden.",
     "notArriving": "kommt nicht an",
     "step": "Schritt {{n}}",
+    "stepMin": "Minute {{n}}",
     "stepOnPlan": "Schritt {{n}} · nach Plan",
+    "stepOnPlanMin": "Minute {{n}} · nach Plan",
     "stepVsPlan": "Schritt {{n}} · {{delta}} gegenüber Plan",
+    "stepVsPlanMin": "Minute {{n}} · {{delta}} gegenüber Plan",
     "axis": {
       "lateness": "Verspätung gegenüber Fahrplan",
       "time": "Zeit im Netz",
-      "unit": "Schritte"
+      "unit": "Schritte",
+      "unitMin": "min"
     },
     "strandedOne": "Bei «{{name}}» kommt mindestens ein Zug im betrachteten Zeitraum nicht an — die Zahlen sind nur bedingt vergleichbar.",
     "strandedMany": "Bei {{names}} kommen Züge im betrachteten Zeitraum nicht an — die Zahlen sind nur bedingt vergleichbar.",
@@ -1690,17 +1785,21 @@
     "quoted": "«{{name}}»",
     "computing": "«{{option}}» wird gerechnet …",
     "compareNote": "Summen über alle Züge, in Schritten der Simulation.",
+    "compareNoteMin": "Summen über alle Züge, in Minuten.",
     "previewExpired": "Die Simulation oder der Plan hat sich geändert. Berechne die Verläufe vor der Übernahme erneut.",
     "refreshCourses": "Verläufe erneut berechnen",
     "inspectCourse": "Diesen Verlauf anzeigen",
     "course": {
       "rl": "Eigener Verlauf des Modells",
       "branch": "Ab Schritt {{step}} den Ast {{direction}} nehmen",
+      "branchMin": "Ab Minute {{step}} den Ast {{direction}} nehmen",
       "wait": "Ab Schritt {{step}} für {{n}} Schritte warten",
+      "waitMin": "Ab Minute {{step}} für {{n}} Minuten warten",
       "left": "links",
       "forward": "geradeaus",
       "right": "rechts",
-      "waitOne": "Ab Schritt {{step}} für einen Schritt warten"
+      "waitOne": "Ab Schritt {{step}} für einen Schritt warten",
+      "waitOneMin": "Ab Minute {{step}} für eine Minute warten"
     },
     "drawRoute": "Drück auf der Karte auf den Zug und zieh seinen Fahrweg über die Weichen. Loslassen zeigt den Verlauf; Esc bricht ab.",
     "noDrawnRoute": "Durch die gezogenen Zellen führt kein Fahrweg.",
@@ -1726,11 +1825,14 @@
     "contentionAtStation": "Konflikt bei {{name}}",
     "contentionAtCell": "Konflikt bei Zelle {{row}}, {{col}}",
     "contentionDetail": "{{trains}} Züge · in {{n}} Schritt(en)",
+    "contentionDetailMin": "{{trains}} Züge · in {{n}} min",
     "contentionDetailNow": "{{trains}} Züge · jetzt",
     "holdMark": "Zug {{train}} wartet hier {{n}} Schritt(e) statt umzufahren",
+    "holdMarkMin": "Zug {{train}} wartet hier {{n}} min statt umzufahren",
     "agentTitle": "{{name}} (Zug {{train}}): {{problems}}",
     "released": "{{name}} — als {{rank}}. der Massnahme freigegeben",
     "predicted": " · {{delta}} Schritte erwartet",
+    "predictedMin": " · {{delta}} min erwartet",
     "clickToPin": "Zelle anklicken zum Fixieren",
     "optionsAria": "Optionen für {{name}}",
     "compareInPanel": "{{name}} · im Panel vergleichen",
@@ -1744,6 +1846,7 @@
     "opacity": "Deckkraft der Gleiskacheln",
     "problem": {
       "malfunctionLeft": "Störung — noch {{n}} Schritt(e)",
+      "malfunctionLeftMin": "Störung — noch {{n}} min",
       "malfunction": "Störung",
       "delay": "Verspätung {{n}}",
       "blockedBy": "blockiert von Zug {{train}} bei ({{row}}, {{col}}) — erreicht in {{eta}}, frei in {{clears}}",
@@ -1861,7 +1964,9 @@
     "impact": {
       "template": "Wenn {{block}} und {{reroute}}, wählst du {{strategy}}.",
       "blockLong": "der Abschnitt noch {{n}} Schritte blockiert ist",
+      "blockLongMin": "der Abschnitt noch {{n}} Minuten blockiert ist",
       "blockShort": "der Abschnitt innerhalb von {{n}} Schritten frei wird",
+      "blockShortMin": "der Abschnitt innerhalb von {{n}} Minuten frei wird",
       "reroute": "ein anderer Fahrweg möglich ist",
       "noReroute": "kein anderer Fahrweg möglich ist"
     }
@@ -1879,14 +1984,16 @@
     "gut": {
       "fit": "passte zur Entscheidung",
       "against": "sprach dagegen",
-      "none": "keins"
+      "none": "keins",
+      "unknown": "Weiss nicht"
     },
     "missing": {
       "duration": "Dauer der Störung",
       "connections": "Folgen für Anschlüsse",
       "otherTrains": "Was die anderen Züge tun",
       "nothing": "Nichts",
-      "other": "Anderes"
+      "other": "Anderes",
+      "unknown": "Weiss nicht"
     }
   },
   "zwd": {
@@ -1896,8 +2003,10 @@
     "fitTraffic": "Auf Verkehr zoomen",
     "singleTrack": "Einspur",
     "timeUnit": "Schritt",
+    "timeUnitMin": "min",
     "toNow": "Zu jetzt",
     "delaySteps": "{{n}} Schritte",
+    "delayStepsMin": "{{n}} min",
     "kind": {
       "blocked": "Behinderung",
       "swap_attempt": "Gegenfahrt",
@@ -1907,16 +2016,19 @@
       "label": "Prognostizierte Konflikte",
       "none": "Keine Konflikte prognostiziert",
       "inMin": "in {{min}} Schritten",
+      "inMinMin": "in {{min}} min",
       "now": "jetzt",
       "unnamed": "Unbenannter Abschnitt",
       "offView": "ausserhalb dieser Ansicht",
       "near": "nahe {{name}}"
     },
     "legend": {
-      "actual": "Ist",
+      "actual": "Ist und Prognose",
       "forecast": "Prognose",
       "conflict": "Prognostizierter Konflikt",
-      "plan": "Soll"
+      "plan": "Soll",
+      "previewAi": "Vorschau KI",
+      "previewHuman": "Vorschau Mensch"
     },
     "orientation": {
       "rotate": "Achsen drehen",
@@ -1958,6 +2070,7 @@
       "module": "Co-Learning-Modul",
       "afterEpisode": "nach der Episode",
       "step": "Schritt {{n}}",
+      "stepMin": "Minute {{n}}",
       "afterLive": "Alle Schritte während der Fahrt sind abgeschlossen. Beende die Schicht: danach folgen Schichtbilanz, Event-Simulation und was die KI gelernt hat.",
       "afterLiveNoShiftSummary": "Alle Schritte während der Fahrt sind abgeschlossen. Schliesse das Szenario ab, wenn du fertig bist.",
       "allDone": "Alle neun Schritte sind abgeschlossen.",
@@ -1984,7 +2097,8 @@
         "arrived": "angekommen",
         "delayed": "verspätet",
         "totalDelay": "Schritte Verspätung gesamt",
-        "malfunctions": "Störung(en) am Ende"
+        "totalDelayMin": "Minuten Verspätung gesamt",
+        "malfunctions": "bei Abschluss noch gestört"
       },
       "interventions": "Deine Eingriffe ({{n}})",
       "noInterventions": "Du hast in dieser Schicht nicht selbst eingegriffen.",
@@ -2446,6 +2560,12 @@
       "hint": "Wird in diesem Browser gespeichert und dem Sitzungsexport beigefügt, für Auswertung und Wiedergabe. Standardmässig aus.",
       "enforced": "Durch dieses Experiment festgelegt.",
       "enforcedDeployment": "Für diese Installation festgelegt."
+    },
+    "timeUnit": {
+      "label": "Zeiteinheit",
+      "title": "Zeiten in Simulationsschritten oder in Minuten anzeigen. Ein Schritt wird als eine Minute gezeigt; nur die Bezeichnung ändert sich.",
+      "steps": "Schritte",
+      "minutes": "Minuten"
     }
   },
   "tile": {
@@ -2485,12 +2605,16 @@
     "meta": "Szenarien: {{n}} · danach Schichtbilanz und Fragebogen",
     "summaryNoShiftSummary": "{{name}}: {{n}} Szenarien im Modus {{mode}}, danach ein Fragebogen.",
     "summaryOneNoShiftSummary": "{{name}}: ein Szenario im Modus {{mode}}, danach ein Fragebogen.",
+    "summaryNoSurvey": "{{name}}: {{n}} Szenarien im Modus {{mode}}, danach die Schichtbilanz, ohne Fragebogen.",
+    "summaryOneNoSurvey": "{{name}}: ein Szenario im Modus {{mode}}, danach die Schichtbilanz, ohne Fragebogen.",
     "metaNoShiftSummary": "Szenarien: {{n}} · danach Fragebogen",
+    "metaNoSurvey": "Szenarien: {{n}} · danach Schichtbilanz, ohne Fragebogen",
     "finish": {
       "toQuestionnaire": "Szenario abschliessen → Fragebogen",
       "toLeg": "Szenario abschliessen → {{next}}",
       "toReview": "Szenario abschliessen → Schichtbilanz",
-      "toFinalSurvey": "Weiter zum Fragebogen"
+      "toFinalSurvey": "Weiter zum Fragebogen",
+      "complete": "Abschliessen"
     },
     "finishConfirm": {
       "title": "Aktuelles Szenario abschliessen?",
@@ -2527,7 +2651,12 @@
       "leg": "Szenario",
       "interventions": "Eingriffe",
       "total": "Total",
-      "lastLeg": "Darunter das letzte Szenario im Detail."
+      "overviewTitle": "Deine Entscheidungen und Reflexionen",
+      "overviewTitleNoReflection": "Deine Entscheidungen",
+      "events": "Ereignisse",
+      "decisions": "Entscheidungen",
+      "reflection": "Reflexion",
+      "noDecisions": "Keine Eingriffe"
     },
     "media": {
       "workingScreenAlt": "Die Arbeitsansicht: links die Lage, in der Mitte der Streckenspiegel, rechts die Co-Learning-Module.",
@@ -2587,6 +2716,14 @@
     "uc2Rl": {
       "name": "UC2 RL",
       "purpose": "Beobachte die trainierte UC2-/Tutorial-Policy auf den originalen Szenarien."
+    },
+    "planBColearning": {
+      "name": "Plan B · Runde 2 · Co-Learning",
+      "purpose": "Plan B, Runde 2, Co-Learning-Gruppe: Ereignisse und Risiko links, ZWL über dem Streckenspiegel in der Mitte, Handlungsoptionen und Entscheidungsprotokoll rechts."
+    },
+    "planBRecommendation": {
+      "name": "Plan B · Runde 2 · Recommendation",
+      "purpose": "Plan B, Runde 2, Recommendation-Gruppe: wie Co-Learning, aber ohne eigene Option des Menschen; die KI schlägt vor, der Mensch übernimmt oder greift nicht ein."
     }
   }
 }

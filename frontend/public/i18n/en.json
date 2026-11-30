@@ -59,6 +59,7 @@
     "mode": "mode",
     "guidedDemo": "Guided demo",
     "step": "Step:",
+    "stepMin": "Minute:",
     "grid": "Grid:",
     "agents": "Agents:",
     "interventions": "Interventions:",
@@ -218,7 +219,7 @@
       "description": "Director mode on the Pfäffikon SZ–Chur corridor with sixteen trains that stop on the way: the AI dispatches every train and re-plans on its own; you choose the objective, preview it and commit it. Planning takes about a minute. No survey."
     },
     "plan-b-p01": {
-      "name": "Plan B · participant 01",
+      "name": "Plan B round 1 example",
       "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
     },
     "plan-b-p02": {
@@ -256,6 +257,78 @@
     "plan-b-p10": {
       "name": "Plan B · participant 10",
       "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "plan-b-r2-tutorial-colearning": {
+      "name": "Tutorial Co-Learning",
+      "description": "The tutorial scenario in Co-Learning mode with the round 2 study UI, then the shift summary. No questionnaire."
+    },
+    "plan-b-r2-tutorial-recommendation": {
+      "name": "Tutorial Recommendations",
+      "description": "The tutorial scenario in Recommendation mode with the round 2 study UI, then the shift summary. No questionnaire."
+    },
+    "plan-b-r2-colearning-p01": {
+      "name": "Round 2 · Co-Learning · participant 01",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p02": {
+      "name": "Round 2 · Co-Learning · participant 02",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p03": {
+      "name": "Round 2 · Co-Learning · participant 03",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p04": {
+      "name": "Round 2 · Co-Learning · participant 04",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p05": {
+      "name": "Round 2 · Co-Learning · participant 05",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p06": {
+      "name": "Round 2 · Co-Learning · participant 06",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p07": {
+      "name": "Round 2 · Co-Learning · participant 07",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p08": {
+      "name": "Round 2 · Co-Learning · participant 08",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p01": {
+      "name": "Round 2 · Recommendation · participant 01",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p02": {
+      "name": "Round 2 · Recommendation · participant 02",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p03": {
+      "name": "Round 2 · Recommendation · participant 03",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p04": {
+      "name": "Round 2 · Recommendation · participant 04",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p05": {
+      "name": "Round 2 · Recommendation · participant 05",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p06": {
+      "name": "Round 2 · Recommendation · participant 06",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p07": {
+      "name": "Round 2 · Recommendation · participant 07",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p08": {
+      "name": "Round 2 · Recommendation · participant 08",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
     },
     "plan-b-uc2": {
       "name": "Plan B · UC2-01",
@@ -401,14 +474,20 @@
       "finished": {
         "title": "Episode finished",
         "message": "All agents have reached their target."
+      },
+      "timeUp": {
+        "title": "Episode finished",
+        "message": "Time is up: {{notArrived}} of {{total}} trains have not arrived."
       }
     },
     "train": {
       "malfunction": {
         "title": "Malfunction",
         "message": "{{train}} is malfunctioning ({{steps}} steps remaining).",
+        "messageMin": "{{train}} is malfunctioning ({{steps}} min remaining).",
         "messageOne": "{{train}} is malfunctioning (1 step remaining).",
         "short": "Malfunction, {{steps}} steps remaining.",
+        "shortMin": "Malfunction, {{steps}} min remaining.",
         "shortOne": "Malfunction, 1 step remaining."
       },
       "overridePending": {
@@ -686,6 +765,7 @@
     "arrived": "{{n}}/{{total}} arrived",
     "arrivedPct": "{{pct}}% arrived",
     "step": "Step",
+    "stepMin": "Minute",
     "active": "active",
     "delayed": "delayed",
     "malfunctionOne": "malfunction",
@@ -820,6 +900,7 @@
     "conflict": "Conflict · {{n}} trains",
     "conflictAt": "Conflict at {{name}} · {{n}} trains",
     "inSteps": "· in {{s}} steps",
+    "inStepsMin": "· in {{s}} min",
     "trains": "{{n}} trains take another route",
     "trainsOne": "One train takes another route",
     "trainsWaiting": "{{n}} another route · {{w}} waiting",
@@ -856,6 +937,7 @@
     "policy": "Policy",
     "episodeFinished": "Episode finished",
     "stepsRemaining": "Steps remaining",
+    "stepsRemainingMin": "Minutes remaining",
     "finishSurvey": "Finish & survey",
     "finishModeSurvey": "Finish mode & survey →",
     "finishTour": "Finish tour",
@@ -962,6 +1044,7 @@
     "viewDecision": "View",
     "hideDecision": "Hide",
     "decidedAt": "Already decided · step {{n}} · for information only",
+    "decidedAtMin": "Already decided · minute {{n}} · for information only",
     "reflectionDone": "Reflection recorded",
     "action": {
       "hold": "Hold",
@@ -995,7 +1078,8 @@
       "deadlock": "Avoid deadlock",
       "critical": "Critical situation",
       "experience": "Experience",
-      "other": "Other"
+      "other": "Other",
+      "unknown": "Don’t know"
     }
   },
   "effect": {
@@ -1048,8 +1132,10 @@
     "reachesIn": "Reaches the spot in",
     "clearsIn": "Spot clears in",
     "steps": "{{n}} steps",
+    "stepsMin": "{{n}} min",
     "buffer": "Time buffer",
     "bufferNone": "none — the train would stand for {{n}} steps",
+    "bufferNoneMin": "none — the train would stand for {{n}} min",
     "bufferTight": "just enough",
     "measures": "Possible measures",
     "measureHold": "Hold",
@@ -1635,13 +1721,14 @@
     }
   },
   "proposals": {
-    "titleTooltip": "Plan, AI proposal and your choice for the selected train, all computed equally far ahead.",
-    "note": "Three courses for the chosen train: the plan without intervention, the AI’s proposal and your choice. None of it is carried out until you take one of the three.",
+    "titleTooltip": "No intervention, AI proposal and your choice for the selected train, all computed equally far ahead.",
+    "note": "Three courses for the chosen train: no intervention, the AI’s proposal and your choice. None of it is carried out until you take one of the three.",
+    "noteNoHuman": "Two courses for the chosen train: no intervention and the AI’s proposal. Neither is carried out until you take one.",
     "empty": "Choose a train — on the map, in the timetable or in the impact panel.",
     "optionAria": "Your option",
     "noReroute": "There is no other route for this train here.",
     "loading": "Computing the courses…",
-    "plan": "Plan",
+    "plan": "No intervention",
     "ai": "AI",
     "human": "Human",
     "planSub": "without intervention",
@@ -1650,14 +1737,18 @@
     "atDestination": "{{done}}/{{total}} trains at their destination",
     "taken": "✓ taken",
     "taking": "taking it…",
-    "keepPlan": "Keep the plan",
+    "keepPlan": "Don’t intervene",
     "takeAi": "Take the AI plan",
+    "previewAi": "Preview",
+    "previewHuman": "Preview",
+    "previewAsOf": "As of step {{n}}",
+    "previewAsOfMin": "As of minute {{n}}",
     "takeHuman": "Take “{{label}}”",
     "order": "Order: {{order}}",
-    "placeholder": "Choose an option above, then we compute your course.",
+    "placeholder": "Choose an option, then we compute your course.",
     "compare": "Comparison",
     "notAvailable": "n/a",
-    "aiMatchesPlan": "This AI course changes no arrival compared with the plan.",
+    "aiMatchesPlan": "This AI course changes no arrival compared with no intervention.",
     "hideAlternatives": "Hide further AI courses",
     "showAlternatives": "Further AI courses ({{n}})",
     "holdCaveat": "In the prototype the train stops with this; you give the release yourself once the spot is clear.",
@@ -1677,12 +1768,16 @@
     "applyFailed": "The course could not be taken.",
     "notArriving": "does not arrive",
     "step": "Step {{n}}",
+    "stepMin": "Minute {{n}}",
     "stepOnPlan": "Step {{n}} · on plan",
+    "stepOnPlanMin": "Minute {{n}} · on plan",
     "stepVsPlan": "Step {{n}} · {{delta}} vs. plan",
+    "stepVsPlanMin": "Minute {{n}} · {{delta}} vs. plan",
     "axis": {
       "lateness": "Delay against the timetable",
       "time": "Time in the network",
-      "unit": "steps"
+      "unit": "steps",
+      "unitMin": "min"
     },
     "strandedOne": "With “{{name}}” at least one train does not arrive within the period considered — the figures are only partly comparable.",
     "strandedMany": "With {{names}} trains do not arrive within the period considered — the figures are only partly comparable.",
@@ -1690,17 +1785,21 @@
     "quoted": "“{{name}}”",
     "computing": "Working out “{{option}}” …",
     "compareNote": "Totals over all trains, in simulation steps.",
+    "compareNoteMin": "Totals over all trains, in minutes.",
     "previewExpired": "The simulation or plan has changed. Refresh the courses before taking one.",
     "refreshCourses": "Refresh courses",
     "inspectCourse": "Show this course",
     "course": {
       "rl": "The model’s own course",
       "branch": "Take the {{direction}} branch at step {{step}}",
+      "branchMin": "Take the {{direction}} branch at minute {{step}}",
       "wait": "Wait {{n}} steps from step {{step}}",
+      "waitMin": "Wait {{n}} minutes from minute {{step}}",
       "left": "left",
       "forward": "straight",
       "right": "right",
-      "waitOne": "Wait one step from step {{step}}"
+      "waitOne": "Wait one step from step {{step}}",
+      "waitOneMin": "Wait one minute from minute {{step}}"
     },
     "drawRoute": "Press on the train on the map and drag its route over the switches. Release to see the course; Esc cancels.",
     "noDrawnRoute": "There is no route through the cells you drew.",
@@ -1726,11 +1825,14 @@
     "contentionAtStation": "Conflict at {{name}}",
     "contentionAtCell": "Conflict at cell {{row}}, {{col}}",
     "contentionDetail": "{{trains}} trains · in {{n}} step(s)",
+    "contentionDetailMin": "{{trains}} trains · in {{n}} min",
     "contentionDetailNow": "{{trains}} trains · now",
     "holdMark": "Train {{train}} waits here {{n}} step(s) instead of taking another route",
+    "holdMarkMin": "Train {{train}} waits here {{n}} min instead of taking another route",
     "agentTitle": "{{name}} (train {{train}}): {{problems}}",
     "released": "{{name}} — released {{rank}}. in the action",
     "predicted": " · {{delta}} steps predicted",
+    "predictedMin": " · {{delta}} min predicted",
     "clickToPin": "Click the cell to pin",
     "optionsAria": "Options for {{name}}",
     "compareInPanel": "{{name}} · compare in the panel",
@@ -1744,6 +1846,7 @@
     "opacity": "Rail tiles opacity",
     "problem": {
       "malfunctionLeft": "Disruption — {{n}} step(s) left",
+      "malfunctionLeftMin": "Disruption — {{n}} min left",
       "malfunction": "Disruption",
       "delay": "Delay {{n}}",
       "blockedBy": "blocked by train {{train}} at ({{row}}, {{col}}) — reaches it in {{eta}}, clear in {{clears}}",
@@ -1861,7 +1964,9 @@
     "impact": {
       "template": "When {{block}} and {{reroute}}, you choose {{strategy}}.",
       "blockLong": "the section is blocked for another {{n}} steps",
+      "blockLongMin": "the section is blocked for another {{n}} minutes",
       "blockShort": "the section clears within {{n}} steps",
+      "blockShortMin": "the section clears within {{n}} minutes",
       "reroute": "another route exists",
       "noReroute": "there is no other route"
     }
@@ -1879,14 +1984,16 @@
     "gut": {
       "fit": "It matched the decision",
       "against": "It pointed the other way",
-      "none": "None"
+      "none": "None",
+      "unknown": "Don’t know"
     },
     "missing": {
       "duration": "How long the disruption lasts",
       "connections": "Effect on connections",
       "otherTrains": "What the other trains do",
       "nothing": "Nothing",
-      "other": "Something else"
+      "other": "Something else",
+      "unknown": "Don’t know"
     }
   },
   "zwd": {
@@ -1896,8 +2003,10 @@
     "fitTraffic": "Fit to traffic",
     "singleTrack": "single track",
     "timeUnit": "Step",
+    "timeUnitMin": "min",
     "toNow": "Back to now",
     "delaySteps": "{{n}} steps",
+    "delayStepsMin": "{{n}} min",
     "kind": {
       "blocked": "Blocking",
       "swap_attempt": "Head-on",
@@ -1907,16 +2016,19 @@
       "label": "Forecast conflicts",
       "none": "No conflicts forecast",
       "inMin": "in {{min}} steps",
+      "inMinMin": "in {{min}} min",
       "now": "now",
       "unnamed": "Unnamed section",
       "offView": "outside this view",
       "near": "near {{name}}"
     },
     "legend": {
-      "actual": "Actual",
+      "actual": "Actual and forecast",
       "forecast": "Forecast",
       "conflict": "Forecast conflict",
-      "plan": "Timetable"
+      "plan": "Timetable",
+      "previewAi": "Preview AI",
+      "previewHuman": "Preview Human"
     },
     "orientation": {
       "rotate": "Rotate axes",
@@ -1958,6 +2070,7 @@
       "module": "Co-Learning module",
       "afterEpisode": "after the episode",
       "step": "Step {{n}}",
+      "stepMin": "Minute {{n}}",
       "afterLive": "All steps during the run are done. End the shift: the shift summary, event simulation and what the AI learned follow.",
       "afterLiveNoShiftSummary": "All steps during the run are done. Finish the scenario when you are ready.",
       "allDone": "All nine steps are done.",
@@ -1984,7 +2097,8 @@
         "arrived": "arrived",
         "delayed": "delayed",
         "totalDelay": "steps of delay in total",
-        "malfunctions": "disruption(s) at the end"
+        "totalDelayMin": "minutes of delay in total",
+        "malfunctions": "still disrupted at the finish"
       },
       "interventions": "Your interventions ({{n}})",
       "noInterventions": "You did not intervene yourself in this shift.",
@@ -2446,6 +2560,12 @@
       "hint": "Saved in this browser and added to the session export, for analysis and replay. Off by default.",
       "enforced": "Set by this experiment.",
       "enforcedDeployment": "Set for this installation."
+    },
+    "timeUnit": {
+      "label": "Time unit",
+      "title": "Show times in simulation steps or in minutes. One step is shown as one minute; only the wording changes.",
+      "steps": "Steps",
+      "minutes": "Minutes"
     }
   },
   "tile": {
@@ -2485,12 +2605,16 @@
     "meta": "Scenarios: {{n}} · then the shift summary and a questionnaire",
     "summaryNoShiftSummary": "{{name}}: {{n}} scenarios in {{mode}} mode, then a questionnaire.",
     "summaryOneNoShiftSummary": "{{name}}: one scenario in {{mode}} mode, then a questionnaire.",
+    "summaryNoSurvey": "{{name}}: {{n}} scenarios in {{mode}} mode, then the shift summary, no questionnaire.",
+    "summaryOneNoSurvey": "{{name}}: one scenario in {{mode}} mode, then the shift summary, no questionnaire.",
     "metaNoShiftSummary": "Scenarios: {{n}} · then a questionnaire",
+    "metaNoSurvey": "Scenarios: {{n}} · then the shift summary, no questionnaire",
     "finish": {
       "toQuestionnaire": "Finish scenario → questionnaire",
       "toLeg": "Finish scenario → {{next}}",
       "toReview": "Finish scenario → shift summary",
-      "toFinalSurvey": "On to the questionnaire"
+      "toFinalSurvey": "On to the questionnaire",
+      "complete": "Finish"
     },
     "finishConfirm": {
       "title": "Finish the current scenario?",
@@ -2527,7 +2651,12 @@
       "leg": "Scenario",
       "interventions": "Interventions",
       "total": "Total",
-      "lastLeg": "Below, the last scenario in detail."
+      "overviewTitle": "Your decisions and reflections",
+      "overviewTitleNoReflection": "Your decisions",
+      "events": "Events",
+      "decisions": "Decisions",
+      "reflection": "Reflection",
+      "noDecisions": "No interventions"
     },
     "media": {
       "workingScreenAlt": "The working screen: the situation on the left, the track map in the centre, the Co-Learning modules on the right.",
@@ -2587,6 +2716,14 @@
     "uc2Rl": {
       "name": "UC2 RL",
       "purpose": "Supervise the trained UC2/tutorial policy on the original native scenarios."
+    },
+    "planBColearning": {
+      "name": "Plan B · Round 2 · Co-Learning",
+      "purpose": "Plan B, round 2, Co-Learning group: events and risk on the left, the ZWL above the track diagram in the centre, action options and decision log on the right."
+    },
+    "planBRecommendation": {
+      "name": "Plan B · Round 2 · Recommendation",
+      "purpose": "Plan B, round 2, Recommendation group: as Co-Learning, but without the human’s own option; the AI proposes, the human takes it or does not intervene."
     }
   }
 }

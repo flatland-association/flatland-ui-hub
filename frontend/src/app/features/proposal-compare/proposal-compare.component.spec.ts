@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { UiConfigService } from '../../core/config/ui-config.service';
 import { TestBed } from '@angular/core/testing';
 import { provideTourContextStub } from '../../testing/tour-context-stub';
 import { SessionInfo, SessionState } from '../../core/models';
@@ -8,6 +9,7 @@ import { provideTranslocoTesting } from '../../testing/transloco-testing';
 import { ProposalCompareComponent } from './proposal-compare.component';
 import { PanelFrameService } from '../../core/layout/panel-frame';
 import { ReplayService } from '../../core/replay/replay.service';
+import { ClickLogService } from '../../core/interaction-log/click-log.service';
 import { ProposalChoiceService } from '../../core/proposals/proposal-choice.service';
 import { proposalSnapshot } from '../../testing/proposal-snapshot';
 
@@ -258,6 +260,31 @@ describe('ProposalCompareComponent — future AI courses', () => {
     expect(fixture.nativeElement.textContent).toContain('Computing a new AI course…');
   });
 
+  /** docs/plans/plan-b-round2-colearning.md, item 3; plan-b-round2-general.md, item 7. */
+  it('offers the human\'s options inside the Mensch box, without «Halten bis frei»', () => {
+    const { fixture, http } = create();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    const groups = fixture.nativeElement.querySelectorAll('.pc-options') as NodeListOf<HTMLElement>;
+    expect(groups.length).toBe(1);
+    expect(groups[0].closest('.pc-course--human')).not.toBeNull();
+    expect([...groups[0].querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Hold', 'Proceed', 'Change route']);
+  });
+
+  /** docs/plans/plan-b-round2-recommendation.md, item 2. */
+  it('leaves the Mensch box, its options and its bar out where the layout hides the human\'s option', () => {
+    const { fixture, component, http } = create();
+    TestBed.inject(UiConfigService).apply({ hidden: ['widget.proposal-compare.human'] });
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.pc-course--human')).toBeNull();
+    expect(el.querySelector('.pc-options')).toBeNull();
+    expect(el.querySelectorAll('.pc-course').length).toBe(2);
+    expect(el.textContent).toContain('Two courses for the chosen train');
+    expect(component.comparison()![0].bars.map((b) => b.id)).toEqual(['plan', 'ai']);
+  });
+
   /** docs/plans/uc2-rl-keep-human-decisions.md: uc2_rl keeps the other trains' stops. */
   for (const [keeps, text] of [
     [true, 'trains with your decision (stop, turn, reroute) keep it'],
@@ -273,6 +300,74 @@ describe('ProposalCompareComponent — future AI courses', () => {
       expect(fixture.nativeElement.textContent).toContain(text);
     });
   }
+
+  /** docs/plans/plan-b-round2-preview.md §1–§3. */
+  it('draws a course in the map and the ZWL only while its «Vorschau» is on, and stops once a course is taken', () => {
+    const { fixture, component, http, store } = create();
+    const result = courses();
+    const aiCourse = { '0': [{ step: 8, row: 1, col: 2 }] };
+    result.variants[1].trajectories = aiCourse;
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(result));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(store.whatIfPreview()).toBeNull();
+    // KI only: the Mensch box has no course to preview before an option is picked.
+    expect(el.querySelector('.pc-course--ai [data-log="proposals.previewAi"]')).not.toBeNull();
+    expect(el.querySelector('[data-log="proposals.previewHuman"]')).toBeNull();
+
+    component.setPreview('ai', true);
+    fixture.detectChanges();
+    expect(store.whatIfPreview()).toEqual({ baseline: aiCourse, branch: {}, handles: [0], source: 'proposals' });
+    expect(el.querySelector('.pc-course--ai .pc-preview-asof')?.textContent).toContain('7');
+
+    component.take('ai');
+    http.expectOne((r) => r.url.endsWith('/proposals/apply')).flush({ applied: 'ai', label: '', step: 7, policy: 'plan' });
+    fixture.detectChanges();
+    expect(store.whatIfPreview()).toBeNull();
+    expect(component.preview()).toEqual({ ai: false, human: false });
+  });
+
+  it('offers the Mensch preview once the option\'s course is computed', () => {
+    const { fixture, component, http, store } = create();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    component.choose('hold');
+    fixture.detectChanges();
+    const human = { ...proposalSnapshot().result.variants[0], id: 'human', trajectories: { '0': [{ step: 9, row: 1, col: 1 }] } };
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush({ ...courses(), variants: [...courses().variants, human] }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.pc-course--human [data-log="proposals.previewHuman"]')).not.toBeNull();
+    component.setPreview('human', true);
+    fixture.detectChanges();
+    expect(store.whatIfPreview()?.branch).toEqual(human.trajectories);
+    expect(store.whatIfPreview()?.baseline).toEqual({});
+  });
+
+  /** Review finding F-7 on #240: the click log says which way the switch went. */
+  it('tells the click log whether a «Vorschau» click switched on or off', () => {
+    const { fixture, component, http } = create();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    const object = spyOn(TestBed.inject(ClickLogService), 'object');
+    component.setPreview('ai', true);
+    component.setPreview('ai', false);
+    expect(object.calls.allArgs()).toEqual([
+      [{ kind: 'preview', handle: 0, course: 'ai', on: true }],
+      [{ kind: 'preview', handle: 0, course: 'ai', on: false }],
+    ]);
+  });
+
+  it('drops the preview when another train is selected', () => {
+    const { fixture, component, http, store } = create();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush(courses()));
+    fixture.detectChanges();
+    component.setPreview('ai', true);
+    fixture.detectChanges();
+    expect(store.whatIfPreview()).not.toBeNull();
+    store.selectedHandle.set(1);
+    fixture.detectChanges();
+    expect(component.preview()).toEqual({ ai: false, human: false });
+    expect(store.whatIfPreview()).toBeNull();
+  });
 
   it('replaces a stale preview on conflict with a new one, without recording an accepted decision', () => {
     // A 409 asks again by itself and says so,
@@ -334,5 +429,40 @@ describe('ProposalCompareComponent — future AI courses', () => {
     expect(store.decisionLog().length).toBe(before);
     expect(frames).not.toHaveBeenCalled();
     expect(component.shownApplied()).toBeNull();
+  });
+
+  /** Review finding F-3 on #234, in Recommendation: no Mensch box, also before the first courses. */
+  it('shows no options before the first courses where the layout hides the human\'s option', () => {
+    const { fixture, http } = create();
+    TestBed.inject(UiConfigService).apply({ hidden: ['widget.proposal-compare.human'] });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.pc-course--human')).withContext('loading').toBeNull();
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush({ detail: 'boom' }, { status: 500, statusText: 'Error' }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-log="proposals.refreshCourses"]')).withContext('failed').not.toBeNull();
+    expect(el.querySelector('.pc-options')).withContext('failed').toBeNull();
+  });
+
+  /** Review finding F-3 on #234: no courses yet must not mean no options. */
+  it('offers the options while the first courses load, and after they failed, and asks again on a pick', () => {
+    const { fixture, http } = create();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const options = () => [...el.querySelectorAll('.pc-course--human .pc-option')] as HTMLButtonElement[];
+    expect(options().length).withContext('loading').toBe(3);
+    expect(options().every((b) => b.disabled)).withContext('disabled while loading').toBeTrue();
+
+    http.match((r) => r.url.endsWith('/proposals')).forEach((r) => r.flush({ detail: 'boom' }, { status: 500, statusText: 'Error' }));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-log="proposals.refreshCourses"]')).not.toBeNull();
+    expect(options().length).withContext('failed').toBe(3);
+    expect(options()[0].disabled).toBeFalse();
+
+    options()[0].click();
+    fixture.detectChanges();
+    const asked = http.match((r) => r.url.endsWith('/proposals'));
+    expect(asked.length).withContext('a pick asks again').toBe(1);
+    expect(asked[0].request.params.get('option')).toBe('hold');
   });
 });

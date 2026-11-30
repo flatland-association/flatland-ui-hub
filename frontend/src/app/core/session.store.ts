@@ -17,6 +17,7 @@ import {
   DecisionValueAxis,
   actionLabelFor,
   CoordinatedDecision,
+  disturbanceEventsAt,
 } from './decision-log';
 import type { ActionOrigin } from './dispatch/train-action.service';
 import {
@@ -205,6 +206,11 @@ export class SessionStore {
     baseline: WhatIfTrajById;
     branch: WhatIfTrajById;
     handles: number[];
+    /** Who wrote it: `'proposals'` is the Handlungsoptionen's «Vorschau» (KI course
+     *  in `baseline`, Mensch course in `branch`), which the ZWL draws too. What-if
+     *  Compare leaves it unset: its baseline can be the timetable plan, and the
+     *  ZWL doesn't show it (review finding F-6 on #240). */
+    source?: 'proposals';
   } | null>(null);
 
   /**
@@ -732,6 +738,11 @@ export class SessionStore {
   private _appendDecision(entry: Omit<DecisionLogEntry, 'seq'>): number {
     let seq = 0;
     let trimmed = false;
+    // What the TMS reports at this moment goes with the decision: the list
+    // changes every step (docs/plans/plan-b-control-group.md D-21).
+    // Untracked: a decision made inside an effect must not subscribe it to the TMS list.
+    const events = entry.events ?? disturbanceEventsAt(untracked(() => this.notifications()), entry.handle);
+    if (events.length && !entry.events) entry = { ...entry, events };
     this.decisionLog.update((list) => {
       seq = list.length ? list[list.length - 1].seq + 1 : 1;
       const next = [...list, { ...entry, seq }];
@@ -804,6 +815,9 @@ export class SessionStore {
       aiSuggestion: null,
       decisionTimeMs: this._closeDecisionWindow(handle),
       origin: 'proposals',
+      // Which course was taken: `proceed` alone reads like the human's own
+      // "Weiterfahren" (docs/plans/plan-b-control-group.md §4.5).
+      proposal: action === 'accept' ? 'ai' : 'plan',
     });
     if (this.interactionMode() === 'director') return;
     this._askReflection({
