@@ -65,6 +65,7 @@ import { ConfigShellComponent } from './features/config-shell/config-shell.compo
 import { LAYOUT_PRESETS } from './core/layout/layout-presets';
 import { BuildInfoService } from './core/build-info.service';
 import { InteractionLogService } from './core/interaction-log/interaction-log.service';
+import type { UiRestrictions } from './core/interaction-log/session-record';
 import { ViewTracker } from './core/interaction-log/view-tracker.service';
 import { StateLogService } from './core/interaction-log/state-log.service';
 import { ClickLogService } from './core/interaction-log/click-log.service';
@@ -1780,13 +1781,19 @@ export class AppComponent implements OnInit {
         if (active) {
           layoutBeforeReplay ??= this.selectedRuntimeLayoutId();
           this.setRuntimeLayout(layoutId ?? this.systemRuntimeLayoutId);
-          if (recorded) {
-            this.uiConfig.apply({
-              hidden: recorded.hidden,
-              collapsedByDefault: recorded.collapsedByDefault,
-              policyAllowlist: recorded.policyAllowlist ?? undefined,
-            });
-          }
+          // The unit the leg was recorded with, else its layout's, else steps: never
+          // the viewer's own setting (review finding F-2 on #234). Records from
+          // before the unit was recorded had steps unless the layout fixed minutes.
+          const layoutUi = LAYOUT_PRESETS.find((preset) => preset.id === this.selectedRuntimeLayoutId())?.ui ?? {};
+          const timeUnit = recordedTimeUnit(recorded) ?? layoutUi.timeUnit ?? 'steps';
+          this.uiConfig.apply(recorded
+            ? {
+                hidden: recorded.hidden,
+                collapsedByDefault: recorded.collapsedByDefault,
+                policyAllowlist: recorded.policyAllowlist ?? undefined,
+                timeUnit,
+              }
+            : { ...layoutUi, timeUnit });
         } else if (!active && layoutBeforeReplay !== null) {
           this.setRuntimeLayout(layoutBeforeReplay);
           layoutBeforeReplay = null;
@@ -2965,4 +2972,10 @@ function safeDecode(segment: string): string {
   } catch {
     return '';
   }
+}
+
+/** The time unit a leg was recorded with (`uiRestrictions.values['control.timeUnit']`), if any. */
+export function recordedTimeUnit(recorded: UiRestrictions | null): 'steps' | 'minutes' | null {
+  const unit = recorded?.values?.['control.timeUnit'];
+  return unit === 'steps' || unit === 'minutes' ? unit : null;
 }
