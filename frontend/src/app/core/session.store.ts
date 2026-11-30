@@ -19,6 +19,7 @@ import {
   DecisionValueAxis,
   actionLabelFor,
   CoordinatedDecision,
+  disturbanceEventsAt,
 } from './decision-log';
 import type { ActionOrigin } from './dispatch/train-action.service';
 import {
@@ -341,6 +342,11 @@ export class SessionStore {
     baseline: WhatIfTrajById;
     branch: WhatIfTrajById;
     handles: number[];
+    /** Who wrote it: `'proposals'` is the Handlungsoptionen's «Vorschau» (KI course
+     *  in `baseline`, Mensch course in `branch`), which the ZWL draws too. What-if
+     *  Compare leaves it unset: its baseline can be the timetable plan, and the
+     *  ZWL doesn't show it (review finding F-6 on #240). */
+    source?: 'proposals';
   } | null>(null);
 
   /**
@@ -910,6 +916,11 @@ export class SessionStore {
   private _appendDecision(entry: Omit<DecisionLogEntry, 'seq'>): number {
     let seq = 0;
     let trimmed = false;
+    // What the TMS reports at this moment goes with the decision: the list
+    // changes every step (docs/plans/plan-b-control-group.md D-21).
+    // Untracked: a decision made inside an effect must not subscribe it to the TMS list.
+    const events = entry.events ?? disturbanceEventsAt(untracked(() => this.notifications()), entry.handle);
+    if (events.length && !entry.events) entry = { ...entry, events };
     this.decisionLog.update((list) => {
       seq = list.length ? list[list.length - 1].seq + 1 : 1;
       const next = [...list, { ...entry, seq }];
@@ -932,6 +943,10 @@ export class SessionStore {
   /** Clear the log (e.g. on session reset). */
   clearDecisionLog(): void {
     this.decisionLog.set([]);
+    // A decision window still open from the previous leg would otherwise time
+    // the next leg's decision for the same train number from back then
+    // (plan-b-log-findings.md §4.4).
+    this._decisionWindowStart.set({});
     // A reflection patches its decision: with the decisions gone, nothing is
     // left to ask (docs/plans/reflection-inline.md §4.1). Every reset clears
     // the log, so this also starts a new leg without open reflections.
@@ -978,6 +993,9 @@ export class SessionStore {
       aiSuggestion: null,
       decisionTimeMs: this._closeDecisionWindow(handle),
       origin: 'proposals',
+      // Which course was taken: `proceed` alone reads like the human's own
+      // "Weiterfahren" (docs/plans/plan-b-control-group.md §4.5).
+      proposal: action === 'accept' ? 'ai' : 'plan',
     });
     if (this.interactionMode() === 'director') return;
     this._askReflection({
@@ -1069,6 +1087,16 @@ export class SessionStore {
 
   setDecisionCountdownSeconds(n: number): void {
     this.decisionCountdownSeconds.set(Math.max(3, Math.min(60, Math.floor(n || 10))));
+  }
+
+  /** How long a participant may take to read and take a KI course while the
+   *  run plays. The course is computed for the step reached after this (plus
+   *  the computing time), so taking it in time is exact
+   *  (plan-b-log-findings.md Q-1). A default, not yet a study decision. */
+  readonly proposalReactionSeconds = signal<number>(10);
+
+  setProposalReactionSeconds(n: number): void {
+    this.proposalReactionSeconds.set(Math.max(0, Math.min(60, Math.floor(n || 0))));
   }
 
   /** How long an AI recommendation shows a countdown before it reads as
@@ -2582,9 +2610,13 @@ export class SessionStore {
    *  experiment-scenario-import.md §8), and the pause writes its trajectory
    *  to disk. Fire and forget, so a late answer cannot touch the next
    *  session's `playing`. */
+  /** The session whose pause request has not answered yet: leaving it sends
+   *  no second pause (a leg end pauses, then starts the next leg). */
+  private _pauseInFlight: string | null = null;
+
   private _stopPlayingOnServer(): void {
     const s = this.session();
-    if (s && this.playing()) this.api.pause(s.id).subscribe({ error: () => undefined });
+    if (s && this.playing() && this._pauseInFlight !== s.id) this.api.pause(s.id).subscribe({ error: () => undefined });
   }
 
   /** End the current session and return to the welcome screen — without a full
@@ -2730,7 +2762,10 @@ export class SessionStore {
     if (!s) return;
     const revision = this.beginControl('pause');
     if (revision === null) return;
-    this.api.pause(s.id).subscribe({
+    this._pauseInFlight = s.id;
+    this.api.pause(s.id).pipe(finalize(() => {
+      if (this._pauseInFlight === s.id) this._pauseInFlight = null;
+    })).subscribe({
       next: status => {
         this.finishControl(revision);
         if (this.session()?.id === s.id) this.applyPlaybackStatus(status);
@@ -2947,7 +2982,7 @@ export class SessionStore {
       aiSuggestion: null,
       decisionTimeMs: null,
     });
-    this.api.setOverride(s.id, handle, 4 as any, { mode: this.interactionMode(), owner: 'system' }).subscribe({
+    this.api.setOverride(s.id, handle, 4 as any, { mode: this.interactionMode(), owner: 'system' }, undefined, 'system').subscribe({
       next: () => this.refreshState(),
       error: () => {},
     });

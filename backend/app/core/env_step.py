@@ -47,6 +47,12 @@ def step_env(session_id: str, session, actions: dict, *, disturbances: bool = Tr
         recorder.after_step(env, rewards, dones, info, fired)
     from app.core.dispatcher import after_step
     after_step(session, dones)
+    if getattr(session, "_pending_course", None) is not None:
+        # A KI course accepted for a step ahead takes over once that step is
+        # reached (plan-b-log-findings.md §4.3). The callers pick up the
+        # new plan before the next step.
+        from app.api.overrides import activate_pending_course
+        activate_pending_course(session)
     return next_obs, rewards, dones, info
 
 

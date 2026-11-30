@@ -13,6 +13,9 @@ import { ProposalOption, ProposalsResult, ProposalVariant } from '../../core/eve
 import { ProposalChoiceService } from '../../core/proposals/proposal-choice.service';
 import { PanelFrameService } from '../../core/layout/panel-frame';
 import { ReplayService } from '../../core/replay/replay.service';
+import { ClickLogService } from '../../core/interaction-log/click-log.service';
+import { TimeKeyPipe } from '../../core/time-unit/time-unit.service';
+import '@sbb-esta/lyne-elements/toggle-check.js';
 
 /** One option the operator can put next to the plan and the AI. */
 interface OptionChoice {
@@ -73,7 +76,7 @@ const VARIANT_LABEL: Record<string, string> = { plan: 'proposals.plan', ai: 'pro
 @Component({
   selector: 'app-proposal-compare',
   standalone: true,
-  imports: [TranslocoPipe, CommonModule],
+  imports: [TranslocoPipe, CommonModule, TimeKeyPipe],
   templateUrl: './proposal-compare.component.html',
   styleUrl: './proposal-compare.component.scss',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
@@ -102,14 +105,16 @@ export class ProposalCompareComponent implements OnDestroy {
   /** Closes this panel's frame after a choice (D25). */
   private readonly frames = inject(PanelFrameService);
   private readonly replay = inject(ReplayService);
+  private readonly clickLog = inject(ClickLogService);
 
   /** Flatland action ints behind the committable options. */
   private static readonly STOP = 4;
 
   readonly optionChoices: OptionChoice[] = [
-    // label / hint are translation keys, resolved in the template.
+    // label / hint are translation keys, resolved in the template. No "Halten
+    // bis frei" any more (plan-b-round2-general.md, item 7); the option stays in
+    // `ProposalOption` and the backend, so older logs and replays still read.
     { option: 'hold', label: 'proposals.option.hold', hint: 'proposals.option.holdHint' },
-    { option: 'hold_until_clear', label: 'proposals.option.holdUntilClear', hint: 'proposals.option.holdUntilClearHint' },
     { option: 'proceed', label: 'proposals.option.proceed', hint: 'proposals.option.proceedHint' },
     { option: 'reroute', label: 'proposals.option.reroute', hint: 'proposals.option.rerouteHint' },
   ];
@@ -125,10 +130,63 @@ export class ProposalCompareComponent implements OnDestroy {
   readonly showAlternatives = signal(false);
   /** Ignore a previous train/option/session's slower forecast response. */
   private loadGeneration = 0;
+  /** Seconds the last request took: part of the next one's lead (3 before the first). */
+  private lastComputeSeconds = 3;
+  /** A KI course taken for a step ahead and waiting for it: that step. */
+  readonly pendingActivation = signal<number | null>(null);
+  /** The AI course shown replaced one that no longer fit when it was taken. */
+  readonly aiRefreshed = signal(false);
+  /** A KI course taken for a step ahead no longer fit when the step came. */
+  readonly courseRejected = signal(false);
+
+  /**
+   * While the run plays, the AI courses are computed for the step the
+   * participant can still take them at: now plus the computing time plus the
+   * reaction allowance (plan-b-log-findings.md §4.3). Paused: for now.
+   */
+  private leadSteps(): number {
+    if (!this.store.playing() || this.replay.active()) return 0;
+    return Math.ceil((this.lastComputeSeconds + this.store.proposalReactionSeconds()) * this.store.playSpeed());
+  }
+
+  /** Whole seconds since the last step while the run plays: a 1 s clock,
+   *  restarted on each step and stopped while paused (Q-5). */
+  private readonly secondsSinceStep = signal(0);
+
+  /** Seconds until step `at` while the run plays, counted down every second
+   *  but never ahead of the step the run is on; null when paused. */
+  private secondsUntil(at: number): number | null {
+    const speed = this.store.playing() ? this.store.playSpeed() : 0;
+    if (speed <= 0) return null;
+    const steps = at - this.store.elapsedSteps();
+    const counted = Math.round(steps / speed - this.secondsSinceStep());
+    return Math.max(0, counted, Math.round((steps - 1) / speed));
+  }
+
+  /** Seconds the shown AI course can still be taken in; null without a lead. */
+  readonly aiSecondsLeft = computed(() => {
+    const at = this.result()?.ai_activation_step;
+    if (at == null || this.decided()) return null;
+    return this.secondsUntil(at);
+  });
+
+  /** Seconds until a taken AI course takes over; null when none is waiting. */
+  readonly pendingSecondsLeft = computed(() => {
+    const at = this.pendingActivation();
+    return at == null ? null : this.secondsUntil(at);
+  });
 
   readonly targetHandle = computed(() => (this.decided() ? this.decided()!.handle : this.store.selectedHandle()));
 
   constructor() {
+    effect((onCleanup) => {
+      this.store.elapsedSteps();
+      if (!this.store.playing()) return;
+      untracked(() => this.secondsSinceStep.set(0));
+      const timer = setInterval(() => this.secondsSinceStep.update((n) => n + 1), 1000);
+      onCleanup(() => clearInterval(timer));
+    });
+
     // One effect for both ways in: a different train (from anywhere) or a
     // different option (from this panel or the map). A different train is a
     // different question, so the old answer goes; a different option only asks
@@ -150,6 +208,9 @@ export class ProposalCompareComponent implements OnDestroy {
           this.liveResult.set(null);
           this.store.whatIfPreview.set(null);
           this.appliedVariant.set(null);
+          this.pendingActivation.set(null);
+          this.aiRefreshed.set(false);
+          this.courseRejected.set(false);
         } else if (this.appliedVariant() === 'human') {
           // The confirmation belonged to the option that was taken, not this one.
           this.appliedVariant.set(null);
@@ -157,6 +218,55 @@ export class ProposalCompareComponent implements OnDestroy {
         this.applying.set(null);
         this.committed.set(false);
         if (handle != null) this.load(option);
+      });
+    });
+    // The preview follows the toggles and the courses shown: a new option, a
+    // selected KI alternative or a course still being computed redraws it.
+    // Not while a taken KI course waits for its step: the preview then shows
+    // that course (drawn in `take`), whatever the panel shows meanwhile.
+    effect(() => {
+      if (this.decided() || this.pendingActivation() !== null) return;
+      const r = this.liveResult();
+      const handle = this.targetHandle();
+      const on = this.preview();
+      untracked(() => this.drawPreview(r, handle, on));
+    });
+
+    // An AI course computed with a lead can be taken exactly until its step.
+    // Once that has passed, ask again by itself instead of offering a course
+    // that has run out (plan-b-log-findings.md §4.3).
+    effect(() => {
+      const at = this.liveResult()?.ai_activation_step;
+      const now = this.store.elapsedSteps();
+      if (at == null || now <= at) return;
+      untracked(() => {
+        if (this.decided() || this.loading() || this.applying() !== null
+          || this.appliedVariant() === 'ai' || this.pendingActivation() !== null) return;
+        if (this.targetHandle() != null) this.load(this.chosenOption());
+      });
+    });
+
+    // A taken AI course waiting for its step: when the backend has dealt with
+    // it, close the frame as for any course taken, or say that it no longer
+    // fitted and ask for a new one. Cancelled by another decision or a reset:
+    // ask again, without a message (the participant made that decision).
+    effect(() => {
+      const state = this.store.state();
+      untracked(() => {
+        const at = this.pendingActivation();
+        const outcome = state?.course_activation;
+        if (at == null || !state || state.pending_course || outcome?.activation_step !== at) return;
+        this.pendingActivation.set(null);
+        // Taken over, or not: either way the KI preview kept for the wait ends.
+        this.choice.clearPreview();
+        this.store.whatIfPreview.set(null);
+        if (outcome.outcome === 'rejected' || outcome.outcome === 'cancelled') {
+          this.appliedVariant.set(null);
+          this.courseRejected.set(outcome.outcome === 'rejected');
+          this.load(this.chosenOption());
+        } else {
+          this.closeFrame();
+        }
       });
     });
   }
@@ -196,12 +306,13 @@ export class ProposalCompareComponent implements OnDestroy {
     // «Umleiten» is drawn on the map: until the drag ended, plan and AI only.
     const route = option === 'reroute' ? this.choice.drawnRoute() : null;
     const asked = option === 'reroute' && !route ? undefined : (option ?? undefined);
-    this.api.getProposals(sess.id, handle, asked, route ?? undefined).subscribe({
+    const started = Date.now();
+    this.api.getProposals(sess.id, handle, asked, route ?? undefined, this.leadSteps()).subscribe({
       next: (r) => {
+        this.lastComputeSeconds = Math.max(1, (Date.now() - started) / 1000);
         if (generation !== this.loadGeneration || this.store.session()?.id !== sess.id || this.targetHandle() !== handle) return;
         this.liveResult.set(r);
         this.loading.set(false);
-        this.drawPreview(r, handle);
       },
       error: (err) => {
         if (generation !== this.loadGeneration || this.store.session()?.id !== sess.id || this.targetHandle() !== handle) return;
@@ -216,8 +327,8 @@ export class ProposalCompareComponent implements OnDestroy {
               ? this.i18n.t('proposals.noDrawnRoute')
               : (err?.error?.detail ?? this.i18n.t('proposals.computeFailed')),
         );
+        // Plan and KI stay, and so does a KI preview that is on.
         this.loading.set(false);
-        this.store.whatIfPreview.set(null);
       },
     });
   }
@@ -247,25 +358,37 @@ export class ProposalCompareComponent implements OnDestroy {
       ai_matches_plan: course.matches_plan ?? false,
     };
     this.liveResult.set(next);
-    this.drawPreview(next, handle);
+  }
+
+  /** The previews switched on for the shown train («Vorschau» in the KI and
+   *  Mensch boxes, docs/plans/plan-b-round2-preview.md §1). */
+  readonly preview = this.choice.preview;
+
+  /** The Mensch course can be previewed once it is computed. */
+  readonly humanPreviewable = computed(() => !!this.human()?.trajectories);
+
+  /** A «Vorschau» switch. The click log says which way it went (review
+   *  finding F-7 on #240): its id alone can't tell on from off. */
+  setPreview(course: 'ai' | 'human', on: boolean): void {
+    this.choice.setPreview(course, on);
+    const handle = this.targetHandle();
+    if (handle != null) this.clickLog.object({ kind: 'preview', handle, course, on });
   }
 
   /**
-   * Two paths on the map, which is what the overlay holds: the operator's course
-   * in blue against the AI's in yellow once an option is picked, and the AI's
-   * against the plan before that.
+   * The courses switched on, for the map and the ZWL: the KI course in the
+   * overlay's yellow slot, the Mensch course in its blue one. Nothing is drawn
+   * unless the operator asks for it; the plan is the forecast already shown.
    */
-  private drawPreview(r: ProposalsResult, handle: number): void {
-    const human = r.variants.find((v) => v.id === 'human')?.trajectories;
-    const ai = r.variants.find((v) => v.id === 'ai')?.trajectories;
-    const plan = r.variants.find((v) => v.id === 'plan')?.trajectories;
-    const yellow = ai ?? plan;
-    const blue = human ?? plan;
-    if (!yellow || !blue || yellow === blue) {
+  private drawPreview(r: ProposalsResult | null, handle: number | null, on: { ai: boolean; human: boolean }): void {
+    const course = (id: string) => r?.variants.find((v) => v.id === id)?.trajectories;
+    const ai = on.ai ? course('ai') : undefined;
+    const human = on.human ? course('human') : undefined;
+    if (handle == null || (!ai && !human)) {
       this.store.whatIfPreview.set(null);
       return;
     }
-    this.store.whatIfPreview.set({ baseline: yellow, branch: blue, handles: [handle] });
+    this.store.whatIfPreview.set({ baseline: ai ?? {}, branch: human ?? {}, handles: [handle], source: 'proposals' });
   }
 
   /**
@@ -294,6 +417,8 @@ export class ProposalCompareComponent implements OnDestroy {
     // another train was selected (finding 29).
     const shown = this.shownOptions();
     this.applying.set(variant);
+    this.pendingActivation.set(null);
+    this.courseRejected.set(false);
     this.api.applyProposal(sess.id, {
       variant, handle, priority,
       ...(course?.preview_token ? {
@@ -312,17 +437,36 @@ export class ProposalCompareComponent implements OnDestroy {
         if (this.targetHandle() === handle) {
           this.applying.set(null);
           this.appliedVariant.set(variant);
-          this.store.whatIfPreview.set(null);
-          this.closeFrame();
+          this.aiRefreshed.set(false);
+          if (variant === 'ai' && r.pending && r.activation_step != null) {
+            // Taken for a step ahead: the frame stays open and says when it
+            // takes over; it closes then (the effect on `course_activation`).
+            // Until then the forecast still shows the old course, so a KI
+            // preview that is on stays drawn and shows what is coming; the
+            // Mensch course was not taken and goes. Drawn here, from the course
+            // taken: an alternative inspected or an option asked during the
+            // wait changes the panel, not the course that is coming.
+            const coming = this.preview().ai ? course?.trajectories : undefined;
+            this.choice.setPreview('human', false);
+            this.pendingActivation.set(r.activation_step);
+            this.store.whatIfPreview.set(coming
+              ? { baseline: coming, branch: {}, handles: [handle], source: 'proposals' }
+              : null);
+          } else {
+            this.choice.clearPreview();
+            this.store.whatIfPreview.set(null);
+            this.closeFrame();
+          }
         }
       },
       error: (err) => {
         if (this.store.session()?.id !== sess.id || this.targetHandle() !== handle) return;
         this.applying.set(null);
         if (variant === 'ai' && err?.status === 409) {
-          this.failed.set(this.i18n.t('proposals.previewExpired'));
-          this.liveResult.set(null);
-          this.store.whatIfPreview.set(null);
+          // The course no longer fits where the trains are: compute a new one
+          // right away and say so, rather than leave the participant an error.
+          this.aiRefreshed.set(true);
+          this.load(this.chosenOption());
         } else {
           this.failed.set(err?.error?.detail ?? this.i18n.t('proposals.applyFailed'));
         }
@@ -355,6 +499,7 @@ export class ProposalCompareComponent implements OnDestroy {
     this.committed.set(true);
     this.appliedVariant.set('human');
     this.keepSnapshot(handle, 'human', this.shownOptions());
+    this.choice.clearPreview();
     this.store.whatIfPreview.set(null);
     this.closeFrame();
   }
@@ -467,6 +612,11 @@ export class ProposalCompareComponent implements OnDestroy {
    *
    * Lower is better on all of them, and the bars are scaled per axis.
    */
+  /** Whether the layout offers the human's own option (the Mensch box and its
+   *  options); Plan B round 2's Recommendation screen does not
+   *  (docs/plans/plan-b-round2-recommendation.md, item 2). */
+  readonly humanShown = computed(() => !this.uiConfig.isHidden('widget.proposal-compare.human'));
+
   readonly comparison = computed<ComparisonAxis[] | null>(() => {
     const courses = [this.plan(), this.ai(), this.human()].filter(
       (v): v is ProposalVariant => !!v?.metrics,

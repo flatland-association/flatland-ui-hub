@@ -1764,6 +1764,15 @@ export class WorkingScreen {
   /** The tour toolbar's "finish mode" button; with the survey on, it opens the survey. */
   async finishTourMode(): Promise<void> {
     await this.page.getByTestId('run-finish-mode').click();
+    // A finish by hand asks "Aktuelles Szenario abschliessen?" first, unless the
+    // tour or condition turns it off (#206, hasFinishConfirm).
+    const confirm = this.page.locator('sbb-dialog [data-log="experimentRun.finishConfirm.yes"]');
+    try {
+      await confirm.waitFor({ state: 'visible', timeout: 3_000 });
+    } catch {
+      return;
+    }
+    await confirm.click();
   }
 
   survey(): Locator {

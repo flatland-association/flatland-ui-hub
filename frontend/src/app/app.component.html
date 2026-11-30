@@ -682,12 +682,12 @@
                       data-testid="welcome-experiment-tour-select"
                       [value]="conditionId(selectedStudyCondition())"
                       (change)="setStudyCondition($any($event.target).value)">
-                      @for (condition of guidedConditions; track conditionId(condition)) {
+                      @for (condition of guidedPickerConditions(); track conditionId(condition)) {
                         <option [value]="conditionId(condition)" [selected]="conditionId(condition) === conditionId(selectedStudyCondition())">{{ experimentRun.conditionName(condition) }}</option>
                       }
                     </select>
                   </label>
-                  <p class="welcome-tour-meta">{{ (hasShiftSummary(selectedStudyCondition()) ? 'experimentRun.meta' : 'experimentRun.metaNoShiftSummary') | transloco: { n: selectedStudyCondition().legs?.length ?? 1 } }}</p>
+                  <p class="welcome-tour-meta">{{ (!hasFinalSurvey(selectedStudyCondition()) ? 'experimentRun.metaNoSurvey' : hasShiftSummary(selectedStudyCondition()) ? 'experimentRun.meta' : 'experimentRun.metaNoShiftSummary') | transloco: { n: selectedStudyCondition().legs?.length ?? 1 } }}</p>
                 } @else {
                 <label class="welcome-layout-choice">
                   <span>{{ 'welcome.field.condition' | transloco }}</span>
@@ -695,7 +695,7 @@
                     data-testid="welcome-condition-select"
                     [value]="conditionId(selectedStudyCondition())"
                     (change)="setStudyCondition($any($event.target).value)">
-                    @for (condition of studyConditions; track conditionId(condition)) {
+                    @for (condition of studyPickerConditions(); track conditionId(condition)) {
                       <option [value]="conditionId(condition)" [selected]="conditionId(condition) === conditionId(selectedStudyCondition())">{{ condition.label }}</option>
                     }
                   </select>
@@ -1065,6 +1065,16 @@
                      (change)="draftSmoothMotion.set($any($event.target).checked)">
               <span>{{ 'settings.reflection.smooth' | transloco }}</span>
             </label>
+            <!-- Hidden where the layout fixes the unit (UiConfig.timeUnit), e.g. Plan B round 2. -->
+            @if (!uiConfig.isHidden('control.timeUnit')) {
+              <label [attr.title]="'settings.timeUnit.title' | transloco">
+                <span>{{ 'settings.timeUnit.label' | transloco }}</span>
+                <select [value]="draftTimeUnit()" (change)="draftTimeUnit.set($any($event.target).value)">
+                  <option value="steps">{{ 'settings.timeUnit.steps' | transloco }}</option>
+                  <option value="minutes">{{ 'settings.timeUnit.minutes' | transloco }}</option>
+                </select>
+              </label>
+            }
           </div>
         </section>
 
@@ -1180,13 +1190,13 @@
         @if (store.demoActive()) {
           <span class="footer-demo-progress" [attr.title]="'footer.progressTitle' | transloco">
             @if (experimentRun.active()) {
-              {{ activeTourName() }} · {{ experimentRun.currentLegLabel() }} · <strong>{{ currentModeLabel() }}</strong>
+              {{ activeTourName() }} · {{ experimentRun.currentLegLabel() }}@if (!uiConfig.isHidden('control.modeTabs')) { · <strong>{{ currentModeLabel() }}</strong>}
             } @else {
-              {{ activeTourName() }} · {{ 'footer.mode' | transloco }} {{ store.demoStepIndex() + 1 }}/{{ store.demoSequence().length }} · <strong>{{ currentModeLabel() }}</strong>
+              {{ activeTourName() }} · {{ 'footer.mode' | transloco }} {{ store.demoStepIndex() + 1 }}/{{ store.demoSequence().length }}@if (!uiConfig.isHidden('control.modeTabs')) { · <strong>{{ currentModeLabel() }}</strong>}
             }
           </span>
         }
-        <span>{{ 'footer.step' | transloco }} <strong data-testid="status-step">{{ store.elapsedSteps() }}</strong> / {{ store.maxSteps() }}</span>
+        <span>{{ 'footer.step' | timeKey | transloco }} <strong data-testid="status-step">{{ store.elapsedSteps() }}</strong> / {{ store.maxSteps() }}</span>
         <span>{{ 'footer.grid' | transloco }} <strong>{{ store.state()?.width }} × {{ store.state()?.height }}</strong></span>
         <span>{{ 'footer.agents' | transloco }} <strong>{{ store.agents().length }}</strong></span>
         @if (store.isCoLearning()) {

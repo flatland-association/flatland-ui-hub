@@ -351,6 +351,22 @@ Keep KPI targets simple and configurable (e.g. "all trains arrive",
   `scenario-panel` — both are load-bearing and documented.
 - Don't break the policy-recovery fallbacks (`_recoverPolicyAndRetry*`).
 - Keep mode semantics in the `InteractionMode` union; don't invent parallel flags.
+  - **Recorded exceptions.** A study briefing (`TourBriefing`,
+    `core/demo/tour-briefings.ts`) may adjust how a mode runs for one study
+    condition, so that groups compare under the same conditions. These are the
+    only ones; a new one is added here and in
+    [`panel-mode-matrix.md`](panel-mode-matrix.md) with its reason, or it
+    belongs in the mode:
+    - `decisionMoment: 'hold'`: a new conflict holds the affected trains in
+      Recommendation too, instead of the global pause with a countdown that
+      applies the AI's option. Plan B round 2's control group decides under
+      the same conditions as Co-Learning (#201 D-7,
+      `docs/plans/plan-b-round2-recommendation.md` item 4). Acts in
+      Recommendation only: Co-Learning holds already, Director has no
+      decision moment (`ImpactPanelComponent.modeBehavior`).
+    - `reasonDialog` / `pauseOnReflection`: whether a reflection is asked
+      after each decision, and whether the run pauses for it
+      (`docs/plans/reflection-inline.md`).
 - Frontend stays Angular standalone components + signals + SBB Lyne; backend
   stays FastAPI + Flatland. No new heavy deps for the prototype.
 - Prefer gating presentation in the frontend; only reshape backend payloads when

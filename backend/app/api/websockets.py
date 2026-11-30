@@ -18,6 +18,7 @@ from typing import Optional, Any
 
 from app.core.call_log import log_ws
 from app.core.session_manager import ensure_policy_enabled, session_manager
+from app.core.proposal_preview import course_state
 from app.core.env_step import step_env
 from app.core.dispatcher_driver import playback, broadcast_playback, run_in_worker, interrupted
 from app.core.dispatcher import before_step as dispatcher_before_step
@@ -79,6 +80,7 @@ def _build_state_payload(session_id: str, env) -> dict:
     session = session_manager.get(session_id)
     if session:
         state.update(playback(session))
+        state.update(course_state(session))
     if session and session.dispatcher:
         state["dispatcher"] = session.dispatcher.snapshot(session)
         state["active_policy"] = session.policy

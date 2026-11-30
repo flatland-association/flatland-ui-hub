@@ -109,7 +109,6 @@
   }
 }
 
-.pc-course-sub,
 .pc-system,
 .pc-priority {
   font-size: 11px;
@@ -347,6 +346,13 @@
   font-style: italic;
 }
 
+/* An AI course that has run out while the panel computes the next one:
+   greyed, so its numbers don't read as current. */
+.pc-course.is-stale {
+  color: var(--app-text-muted);
+  opacity: 0.6;
+}
+
 /* The human course while its option is being worked out. */
 .pc-placeholder.is-busy {
   color: var(--app-whatif-human);
@@ -356,6 +362,30 @@
 /* What the comparison's numbers are. */
 .pc-compare-note {
   margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--app-text-muted);
+}
+
+/* «Vorschau»: draw this course in the ZWL and on the map before taking it
+   (docs/plans/plan-b-round2-preview.md §1). */
+.pc-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+
+/* Lyne's smallest switch is still too wide for a third of the panel; this
+   matches the 12px of the take buttons. */
+.pc-preview sbb-toggle-check {
+  --sbb-toggle-check-font-size: 12px;
+  --sbb-toggle-check-height: 14px;
+  --sbb-toggle-check-circle-diameter: 18px;
+  max-width: 100%;
+}
+
+.pc-preview-asof {
   font-size: 11px;
   color: var(--app-text-muted);
 }

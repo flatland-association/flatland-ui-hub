@@ -121,6 +121,21 @@ describe('ExperimentRunService', () => {
     expect(run.guideVisible()).toBeTrue();
   });
 
+  // docs/plans/plan-b-control-group.md §4.5: what the Schichtbilanz's overview lists.
+  it('keeps each decision of a leg with its reason, reflection and events', () => {
+    begin(run, store, TWO_LEGS);
+    const events = [{ code: 'train.malfunction', title: 'Malfunction', message: 'Train 2 …', params: { train: 2 } }];
+    store.decisionLog.set([
+      { seq: 1, t: 0, simStep: 31, mode: 'co-learning', handle: 1, accountableOwner: 'human', action: 'hold', aiSuggestion: null, decisionTimeMs: 900,
+        rationale: 'Vermeide Deadlock', reflection: { gut: 'fit' }, events },
+      { seq: 2, t: 0, simStep: 40, mode: 'co-learning', handle: 2, accountableOwner: 'system', action: 'hold', aiSuggestion: null, decisionTimeMs: null },
+    ]);
+    run.finishLeg('clicked');
+    expect(tour.shiftHistory()[0].decisions).toEqual([
+      { handle: 1, action: 'hold', simStep: 31, decisionTimeMs: 900, reason: 'Vermeide Deadlock', reflection: { gut: 'fit' }, events },
+    ]);
+  });
+
   it('records a finished leg once, with its id, KPIs and reason', () => {
     begin(run, store, TWO_LEGS);
     run.finishLeg('clicked');
@@ -154,6 +169,45 @@ describe('ExperimentRunService', () => {
     });
   }
 
+  it('counts the trains that broke down during the leg, not only at its end', () => {
+    begin(run, store, ONE_LEG);
+    store.session.set({ id: 'broke-down' } as SessionInfo);
+    const at = (step: number, broken: boolean) => store.state.set({
+      width: 78, height: 8, num_agents: 2, elapsed_steps: step, max_episode_steps: 180,
+      rail_grid: [], rail_tiles: [], episode_done: false,
+      agents: [0, 1].map((handle) => ({
+        handle, state: 'MOVING', delay: 0,
+        is_malfunctioning: broken && handle === 0, malfunction_remaining: broken && handle === 0 ? 5 : 0,
+      } as AgentDTO)),
+    });
+    at(20, true);
+    TestBed.tick();
+    at(60, false); // the breakdown is over when the leg ends
+    TestBed.tick();
+    run.finishLeg('clicked');
+    expect(tour.shiftHistory()[0].kpis?.malfunctions).toBe(1);
+  });
+
+  it('does not carry a breakdown over into the next session', () => {
+    begin(run, store, ONE_LEG);
+    store.session.set({ id: 'first' } as SessionInfo);
+    store.state.set({
+      width: 78, height: 8, num_agents: 1, elapsed_steps: 20, max_episode_steps: 180,
+      rail_grid: [], rail_tiles: [], episode_done: false,
+      agents: [{ handle: 0, state: 'MALFUNCTION', delay: 0, is_malfunctioning: true, malfunction_remaining: 5 } as AgentDTO],
+    });
+    TestBed.tick();
+    store.session.set({ id: 'second' } as SessionInfo);
+    store.state.set({
+      width: 78, height: 8, num_agents: 1, elapsed_steps: 3, max_episode_steps: 180,
+      rail_grid: [], rail_tiles: [], episode_done: false,
+      agents: [{ handle: 0, state: 'MOVING', delay: 0 } as AgentDTO],
+    });
+    TestBed.tick();
+    run.finishLeg('clicked');
+    expect(tour.shiftHistory()[0].kpis?.malfunctions).toBe(0);
+  });
+
   it('records a run error on the leg, and nothing when there was none', () => {
     const noteLeg = spyOn(log, 'noteLegFinished');
     begin(run, store, TWO_LEGS);
@@ -179,6 +233,15 @@ describe('ExperimentRunService', () => {
 
     begin(run, store, TWO_LEGS);
     expect(run.finishLabel()).toBe('Finish scenario → questionnaire');
+  });
+
+  // docs/plans/plan-b-round2-experiments.md item 5: a tutorial ends with its Schichtbilanz.
+  it('leads to "Finish" where the run has no questionnaire', () => {
+    begin(run, store, { ...ONE_LEG, surveyParts: [] });
+    expect(run.hasFinalSurvey()).toBeFalse();
+    expect(run.finishLabel()).toBe('Finish scenario → shift summary');
+    run.setPhase('review');
+    expect(run.finishLabel()).toBe('Finish');
   });
 
   // docs/plans/hide-scenario-bar.md §4.3: Plan B names the next scenario by number only.

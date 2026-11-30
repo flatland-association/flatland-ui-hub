@@ -6,6 +6,7 @@ import type { DecisionLogEntry } from '../decision-log';
 import type { InteractionMode } from '../events/event-types';
 import { LearningStore } from '../learning-store.service';
 import { UiConfigService } from '../config/ui-config.service';
+import { TimeUnitService } from '../time-unit/time-unit.service';
 import { OperatorModelService } from '../operator-model.service';
 import type { SessionInfo } from '../models';
 import { SessionStore } from '../session.store';
@@ -49,6 +50,7 @@ describe('InteractionLogService', () => {
   const deployment = signal<boolean | null>(null);
   const restrictions = signal({ hidden: [] as string[], collapsedByDefault: [] as string[], policyAllowlist: null as string[] | null });
   const questionOrder = signal<readonly string[]>(['gut', 'missing', 'tradeoff']);
+  const timeUnit = signal<'steps' | 'minutes'>('steps');
 
   beforeEach(async () => {
     localStorage.clear();
@@ -61,6 +63,7 @@ describe('InteractionLogService', () => {
     store = fakeStore();
     deployment.set(null);
     restrictions.set({ hidden: [], collapsedByDefault: [], policyAllowlist: null });
+    timeUnit.set('steps');
     questionOrder.set(['gut', 'missing', 'tradeoff']);
     TestBed.configureTestingModule({
       providers: [
@@ -69,6 +72,7 @@ describe('InteractionLogService', () => {
         { provide: BuildInfoService, useValue: { info: signal({ commit: 'test' }) } },
         { provide: OperatorModelService, useValue: { operatorId: signal('operator1') } },
         { provide: UiConfigService, useValue: { studyLogging: deployment, snapshot: () => restrictions(), reflectionPromptQuestionOrder: questionOrder } },
+        { provide: TimeUnitService, useValue: { unit: timeUnit } },
       ],
     });
   });
@@ -361,13 +365,25 @@ describe('InteractionLogService', () => {
       hidden: ['control.contrast', 'control.endShift'],
       collapsedByDefault: ['widget.decision-log'],
       policyAllowlist: ['plan'],
-      values: { 'control.contrast': 'default' },
+      values: { 'control.contrast': 'default', 'control.timeUnit': 'steps' },
     });
     restrictions.set({ hidden: [], collapsedByDefault: [], policyAllowlist: null });
     TestBed.tick();
     const last = log.contextEvents().at(-1)!;
     expect(last.type).toBe('ui_state');
-    expect(last.payload).toEqual({ key: 'uiRestrictions', value: { hidden: [], collapsedByDefault: [], policyAllowlist: null, values: {} } });
+    expect(last.payload).toEqual({ key: 'uiRestrictions', value: { hidden: [], collapsedByDefault: [], policyAllowlist: null, values: { 'control.timeUnit': 'steps' } } });
+  });
+
+  /** Review finding F-2 on #234: the unit a participant saw is in the data, hidden or not. */
+  it('records the time unit in effect, and a change of it as ui_state', async () => {
+    await create();
+    start('s1');
+    expect(log.header()!.uiRestrictions!.values['control.timeUnit']).toBe('steps');
+    timeUnit.set('minutes');
+    TestBed.tick();
+    const last = log.contextEvents().at(-1)!;
+    expect(last.type).toBe('ui_state');
+    expect((last.payload as { value: { values: Record<string, unknown> } }).value.values['control.timeUnit']).toBe('minutes');
   });
 
   it('records the order of the reflection\'s questions in the header', async () => {

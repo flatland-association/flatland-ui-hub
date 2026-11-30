@@ -67,7 +67,7 @@
           </span>
           <span class="zwd__chip-who">{{ b.names }}</span>
           <span class="zwd__chip-when">
-            @if (b.inMin > 0) { {{ 'zwd.conflicts.inMin' | transloco: { min: b.inMin } }} }
+            @if (b.inMin > 0) { {{ 'zwd.conflicts.inMin' | timeKey | transloco: { min: b.inMin } }} }
             @else { {{ 'zwd.conflicts.now' | transloco }} }
           </span>
           @if (b.offView) {
@@ -215,6 +215,12 @@
           </g>
         }
 
+        <!-- previewed courses («Vorschau» in the Handlungsoptionen), above the trains -->
+        @for (p of previewLines(); track p.id) {
+          <path class="zwd__preview" [class.zwd__preview--ai]="p.variant === 'ai'"
+                [class.zwd__preview--human]="p.variant === 'human'" [attr.d]="p.d"></path>
+        }
+
         <!-- decision pills: the selected train's next switch, when the panel
              enables them (settings.decisionPills; never in Director) -->
         @if (decisionGlyph(); as g) {
@@ -278,8 +284,13 @@
       </button>
     }
     <span class="zwd__legend-item"><svg width="22" height="6"><line class="zwd__legend-past" x1="0" y1="3" x2="22" y2="3"></line></svg>{{ 'zwd.legend.actual' | transloco }}</span>
-    <span class="zwd__legend-item"><svg width="22" height="6"><line class="zwd__legend-forecast" x1="0" y1="3" x2="22" y2="3"></line></svg>{{ 'zwd.legend.forecast' | transloco }}</span>
     <span class="zwd__legend-item"><span class="zwd__legend-band"></span>{{ 'zwd.legend.conflict' | transloco }}</span>
+    @if (previewLegend().ai) {
+      <span class="zwd__legend-item"><svg width="22" height="6"><line class="zwd__preview zwd__preview--ai" x1="0" y1="3" x2="22" y2="3"></line></svg>{{ 'zwd.legend.previewAi' | transloco }}</span>
+    }
+    @if (previewLegend().human) {
+      <span class="zwd__legend-item"><svg width="22" height="6"><line class="zwd__preview zwd__preview--human" x1="0" y1="3" x2="22" y2="3"></line></svg>{{ 'zwd.legend.previewHuman' | transloco }}</span>
+    }
     @if (hasPlan()) {
       <button type="button" class="zwd__legend-item zwd__legend-toggle" [attr.aria-pressed]="showDelays()"
               [class.zwd__legend-toggle--off]="!showDelays()" (click)="toggleLayer('delays')">

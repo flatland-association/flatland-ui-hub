@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { backendHttpBase } from '../backend-origin';
 import { BuildInfoService } from '../build-info.service';
 import { UiConfigService } from '../config/ui-config.service';
+import { TimeUnitService } from '../time-unit/time-unit.service';
 import { DecisionLogEntry } from '../decision-log';
 import { LearningStore } from '../learning-store.service';
 import { SessionInfo, SessionState } from '../models';
@@ -67,6 +68,7 @@ export class InteractionLogService {
   private readonly streams = inject(StreamStore);
   private readonly operatorModel = inject(OperatorModelService);
   private readonly uiConfig = inject(UiConfigService);
+  private readonly timeUnit = inject(TimeUnitService);
 
   static readonly PARTICIPANT_KEY = 'flatland_study_participant_v1';
   static readonly RUN_INDEX_KEY = 'flatland_study_run_index_v1';
@@ -105,12 +107,15 @@ export class InteractionLogService {
   /** Precedence: definition > deployment > setting > default off. */
   readonly studyLoggingActive = computed<boolean>(() => this.studyLoggingEnforced() ?? this.studyLoggingSetting());
 
-  /** #146's restrictions now, with the value in effect of each hidden stored setting (Q29, Q34). */
+  /** #146's restrictions now, with the value in effect of each hidden stored setting (Q29, Q34),
+   *  and always the time unit: every time on screen depends on it, and it can come from the
+   *  layout or from this browser's setting (review finding F-2 on #234). */
   readonly uiRestrictions = computed<UiRestrictions>(() => {
     const base = this.uiConfig.snapshot();
     const values: Record<string, unknown> = {};
     if (base.hidden.includes('control.contrast')) values['control.contrast'] = this.store.visualEncodingPreset();
     if (base.hidden.includes('control.studyLogging')) values['control.studyLogging'] = this.studyLoggingActive();
+    values['control.timeUnit'] = this.timeUnit.unit();
     return { ...base, values };
   });
   /** Writing a stream to IndexedDB failed; the footer warns. */

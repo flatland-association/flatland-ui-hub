@@ -60,7 +60,7 @@ import { AlgorithmsGalleryComponent } from './features/algorithms-gallery/algori
 import { ScenarioGalleryComponent } from './features/scenario-gallery/scenario-gallery.component';
 import { ContributeComponent } from './features/contribute/contribute.component';
 import { TOURS, TOUR_GROUPS, tourLegPolicy, TOUR_ALIASES, Tour, TourVariant, tourBriefingId, tourById } from './core/demo/tours';
-import { ExperimentLeg, STUDY_CONDITIONS, StudyCondition, conditionId, conditionScenarioId, hasFinishConfirm, hasShiftSummary, isGuidedCondition, isWorkshopCondition } from './core/demo/study-conditions';
+import { ExperimentLeg, STUDY_CONDITIONS, StudyCondition, conditionId, conditionScenarioId, hasFinalSurvey, hasFinishConfirm, hasShiftSummary, isGuidedCondition, isWorkshopCondition } from './core/demo/study-conditions';
 import { ExperimentRunService, ExperimentRunState, SubmittedQuestionnaire, newExperimentRunId } from './core/demo/experiment-run.service';
 import { ExperimentProgressComponent } from './features/experiment-progress/experiment-progress.component';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -70,6 +70,7 @@ import { ConfigShellComponent } from './features/config-shell/config-shell.compo
 import { LAYOUT_PRESETS } from './core/layout/layout-presets';
 import { BuildInfoService } from './core/build-info.service';
 import { InteractionLogService } from './core/interaction-log/interaction-log.service';
+import type { UiRestrictions } from './core/interaction-log/session-record';
 import { ViewTracker } from './core/interaction-log/view-tracker.service';
 import { StateLogService } from './core/interaction-log/state-log.service';
 import { ClickLogService } from './core/interaction-log/click-log.service';
@@ -83,6 +84,7 @@ import { ReplayWatermarkComponent } from './features/replay/replay-watermark.com
 import { ReplayClicksComponent } from './features/replay/replay-clicks.component';
 import { ReplayCursorComponent } from './features/replay/replay-cursor.component';
 import { UiStateRegistry } from './core/interaction-log/ui-state-registry.service';
+import { TimeKeyPipe, TimeUnit, TimeUnitService } from './core/time-unit/time-unit.service';
 type RuntimeLayoutOption = {
   id: string;
   name: string;
@@ -138,7 +140,7 @@ type RuntimeLayoutOption = {
     OnlineLearningSourcesComponent,
     PanelShellComponent,
     ConfigShellComponent,
-    ExperimentProgressComponent,
+    ExperimentProgressComponent, TimeKeyPipe,
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss',
@@ -881,21 +883,22 @@ export class AppComponent implements OnInit {
   };
 
   /** Experiment conditions (`core/demo/study-conditions.ts`): User Study 2 and 3. */
-  readonly studyConditions = STUDY_CONDITIONS.filter((c) => !isGuidedCondition(c));
+  readonly studyConditions = STUDY_CONDITIONS.filter((c) => !isGuidedCondition(c) && !c.unlisted);
   /** Guided conditions: the "Geführtes Experiment" of one participant each. */
-  readonly guidedConditions = STUDY_CONDITIONS.filter((c) => isGuidedCondition(c) && !isWorkshopCondition(c));
+  readonly guidedConditions = STUDY_CONDITIONS.filter((c) => isGuidedCondition(c) && !isWorkshopCondition(c) && !c.unlisted);
   /** The Workshop door's runs (`StudyCondition.door === 'workshop'`). */
   readonly workshopConditions = STUDY_CONDITIONS.filter((c) => isWorkshopCondition(c));
   readonly experimentRun = inject(ExperimentRunService);
   readonly conditionId = conditionId;
   readonly hasShiftSummary = hasShiftSummary;
+  readonly hasFinalSurvey = hasFinalSurvey;
   /** Experiments door: a fixed study condition, or a guided condition
    *  ('tour', the "Geführtes Experiment (mit Umfrage)" choice). */
   readonly experimentKind = signal<'condition' | 'tour'>('condition');
   setExperimentKind(kind: string): void {
     if (kind !== 'condition' && kind !== 'tour') return;
     this.experimentKind.set(kind);
-    const list = kind === 'tour' ? this.guidedConditions : this.studyConditions;
+    const list = kind === 'tour' ? this.guidedPickerConditions() : this.studyPickerConditions();
     if (!list.some((c) => conditionId(c) === conditionId(this.selectedStudyCondition())) && list[0]) {
       this.setStudyCondition(conditionId(list[0]));
     }
@@ -907,6 +910,16 @@ export class AppComponent implements OnInit {
   readonly selectedStudyCondition = computed(
     () => STUDY_CONDITIONS.find((c) => conditionId(c) === this._studyConditionId()) ?? STUDY_CONDITIONS[0],
   );
+  /** What each picker offers: its listed conditions, plus an unlisted one of its
+   *  kind while it is selected (a deep link such as `#/experiment/plan-b-p05`),
+   *  so the picker names the condition Start runs and switching the kind back
+   *  keeps it (review finding F-9 on #238). */
+  readonly guidedPickerConditions = computed(() => this.withSelectedUnlisted(this.guidedConditions, true));
+  readonly studyPickerConditions = computed(() => this.withSelectedUnlisted(this.studyConditions, false));
+  private withSelectedUnlisted(listed: readonly StudyCondition[], guided: boolean): readonly StudyCondition[] {
+    const selected = this.selectedStudyCondition();
+    return selected.unlisted && isGuidedCondition(selected) === guided ? [...listed, selected] : listed;
+  }
   /** Set by `applyWelcomeDeepLink()` from `#/experiment/<layoutId>/<scenarioId>`
    *  when the scenario presets have not loaded yet; applied once they have
    *  (planScenarioPresets needs them to validate the id). */
@@ -1104,9 +1117,11 @@ export class AppComponent implements OnInit {
         const condition = this.selectedStudyCondition();
         if (isGuidedCondition(condition)) {
           const one = condition.legs!.length === 1;
-          const key = hasShiftSummary(condition)
-            ? (one ? 'experimentRun.summaryOne' : 'experimentRun.summary')
-            : (one ? 'experimentRun.summaryOneNoShiftSummary' : 'experimentRun.summaryNoShiftSummary');
+          const key = !hasFinalSurvey(condition)
+            ? (one ? 'experimentRun.summaryOneNoSurvey' : 'experimentRun.summaryNoSurvey')
+            : hasShiftSummary(condition)
+              ? (one ? 'experimentRun.summaryOne' : 'experimentRun.summary')
+              : (one ? 'experimentRun.summaryOneNoShiftSummary' : 'experimentRun.summaryNoShiftSummary');
           return this.i18n.t(key, {
             name: this.experimentRun.conditionName(condition),
             n: condition.legs!.length,
@@ -1316,6 +1331,11 @@ export class AppComponent implements OnInit {
         else this.openExperimentSurvey();
         return;
       case 'review':
+        // A tutorial ends with its Schichtbilanz (docs/plans/plan-b-round2-experiments.md item 5).
+        if (!run.hasFinalSurvey()) {
+          this.completeExperiment();
+          return;
+        }
         run.setPhase('finalSurvey');
         this.openExperimentSurvey();
         return;
@@ -1333,6 +1353,10 @@ export class AppComponent implements OnInit {
   private nextLegOrReview(): void {
     const run = this.experimentRun;
     if (run.isLast()) {
+      if (!run.hasShiftSummary() && !run.hasFinalSurvey()) {
+        this.completeExperiment();
+        return;
+      }
       if (!run.hasShiftSummary()) {
         // Left paused, not ended: an ended shift opens the shift screen, live
         // and in the replay (docs/plans/remove-shift-summary.md D3).
@@ -1691,6 +1715,9 @@ export class AppComponent implements OnInit {
   /** Trains glide between steps (docs/plans/smooth-playback.md); remembered per browser. */
   draftSmoothMotion = signal(true);
   private readonly smoothMotion = inject(SmoothMotionService);
+  /** Times in steps or minutes (docs/plans/plan-b-round2-colearning.md, item 2); remembered per browser. */
+  draftTimeUnit = signal<TimeUnit>('steps');
+  private readonly timeUnit = inject(TimeUnitService);
 
   isDraftSurveyPartEnabled(id: string): boolean {
     return this.draftSurveyParts().includes(id);
@@ -1878,13 +1905,19 @@ export class AppComponent implements OnInit {
         if (active) {
           layoutBeforeReplay ??= this.selectedRuntimeLayoutId();
           this.setRuntimeLayout(layoutId ?? this.systemRuntimeLayoutId);
-          if (recorded) {
-            this.uiConfig.apply({
-              hidden: recorded.hidden,
-              collapsedByDefault: recorded.collapsedByDefault,
-              policyAllowlist: recorded.policyAllowlist ?? undefined,
-            });
-          }
+          // The unit the leg was recorded with, else its layout's, else steps: never
+          // the viewer's own setting (review finding F-2 on #234). Records from
+          // before the unit was recorded had steps unless the layout fixed minutes.
+          const layoutUi = LAYOUT_PRESETS.find((preset) => preset.id === this.selectedRuntimeLayoutId())?.ui ?? {};
+          const timeUnit = recordedTimeUnit(recorded) ?? layoutUi.timeUnit ?? 'steps';
+          this.uiConfig.apply(recorded
+            ? {
+                hidden: recorded.hidden,
+                collapsedByDefault: recorded.collapsedByDefault,
+                policyAllowlist: recorded.policyAllowlist ?? undefined,
+                timeUnit,
+              }
+            : { ...layoutUi, timeUnit });
         } else if (!active && layoutBeforeReplay !== null) {
           this.setRuntimeLayout(layoutBeforeReplay);
           layoutBeforeReplay = null;
@@ -2143,6 +2176,7 @@ export class AppComponent implements OnInit {
     this.draftAutoPauseOnConflict.set(this.store.autoPauseOnConflict());
     this.draftSmoothMotion.set(this.smoothMotion.enabled());
     this.draftDispatcherCommands.set(this.dispatcherCommands.enabled());
+    this.draftTimeUnit.set(this.timeUnit.preference());
     this.draftVisualEncodingPreset.set(this.store.visualEncodingPreset());
     this.scenarioPolicyMode.set(false);
     this.settingsTab.set('basic');
@@ -2179,6 +2213,7 @@ export class AppComponent implements OnInit {
     this.store.setAutoPauseOnConflict(this.draftAutoPauseOnConflict());
     this.smoothMotion.set(this.draftSmoothMotion());
     this.dispatcherCommands.setEnabled(this.draftDispatcherCommands());
+    this.timeUnit.setPreference(this.draftTimeUnit());
     this.store.setVisualEncodingPreset(this.draftVisualEncodingPreset());
     this.persistSessionSettings();
     this.settingsMode.set(false);
@@ -3076,4 +3111,10 @@ function safeDecode(segment: string): string {
   } catch {
     return '';
   }
+}
+
+/** The time unit a leg was recorded with (`uiRestrictions.values['control.timeUnit']`), if any. */
+export function recordedTimeUnit(recorded: UiRestrictions | null): 'steps' | 'minutes' | null {
+  const unit = recorded?.values?.['control.timeUnit'];
+  return unit === 'steps' || unit === 'minutes' ? unit : null;
 }
