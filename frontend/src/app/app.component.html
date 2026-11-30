@@ -648,7 +648,7 @@
                     <select
                       [value]="conditionId(selectedStudyCondition())"
                       (change)="setStudyCondition($any($event.target).value)">
-                      @for (condition of guidedConditions; track conditionId(condition)) {
+                      @for (condition of guidedPickerConditions(); track conditionId(condition)) {
                         <option [value]="conditionId(condition)" [selected]="conditionId(condition) === conditionId(selectedStudyCondition())">{{ experimentRun.conditionName(condition) }}</option>
                       }
                     </select>
@@ -660,7 +660,7 @@
                   <select
                     [value]="conditionId(selectedStudyCondition())"
                     (change)="setStudyCondition($any($event.target).value)">
-                    @for (condition of studyConditions; track conditionId(condition)) {
+                    @for (condition of studyPickerConditions(); track conditionId(condition)) {
                       <option [value]="conditionId(condition)" [selected]="conditionId(condition) === conditionId(selectedStudyCondition())">{{ condition.label }}</option>
                     }
                   </select>

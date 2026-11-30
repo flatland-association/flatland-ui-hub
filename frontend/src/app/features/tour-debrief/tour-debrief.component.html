@@ -98,7 +98,7 @@
               <ul class="db-list">
                 @for (i of interventions(); track i.seq) {
                   <li class="db-item">
-                    <span class="db-item__step">{{ 'tourUi.guide.step' | transloco: { n: i.step } }}</span>
+                    <span class="db-item__step">{{ 'tourUi.guide.step' | timeKey | transloco: { n: i.step } }}</span>
                     <span><strong>{{ trainName(i.handle) }}</strong> · {{ actionLabel(i.action) }}</span>
                     @if (i.reason) {
                       <span class="db-item__reason">{{ 'tourUi.debrief.reason' | transloco: { reason: i.reason } }}</span>
@@ -136,7 +136,7 @@
               @for (m of r.moments; track m.entry.seq) {
                 <div class="db-moment">
                   <span class="db-badge">{{ caseLabel(m.caseType) }}</span>
-                  <span>{{ 'tourUi.guide.step' | transloco: { n: m.entry.simStep } }} · {{ trainName(m.entry.handle) }}</span>
+                  <span>{{ 'tourUi.guide.step' | timeKey | transloco: { n: m.entry.simStep } }} · {{ trainName(m.entry.handle) }}</span>
                   <span class="db-moment__why">{{ 'tourUi.debrief.selectedBecause' | transloco: { why: m.reasons.join(' · ') } }}</span>
                 </div>
               }

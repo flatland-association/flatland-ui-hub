@@ -63,7 +63,10 @@ Each scenario then comes first 3, 2 or 3 times out of 8; exact balance needs
 
 `guidedConditions` (and `studyConditions`) filter out `unlisted`. Deep links
 and resume keep using the full list (`:920-926`, `:1377-1381`), so an
-unlisted condition still opens with `#/experiment/<id>`.
+unlisted condition still opens with `#/experiment/<id>`. While one is
+selected that way, its picker lists it too (`guidedPickerConditions` /
+`studyPickerConditions`), so the picker names what Start runs, and choosing
+the kind again keeps it (review finding F-9).
 
 ### 3. No briefing page, but a briefing
 
@@ -95,7 +98,9 @@ The scenario card and the Schichtbilanz need a briefing
   Recommendation briefing (item 3) leaves it out; nothing else to do here.
 - Minutes (PR B): `tourUi.guide.step` (the overview's "Schritt n") and
   `tourUi.debrief.kpi.totalDelay` (the table's column) get `…Min` siblings
-  and join `MINUTE_KEYS`; the debrief template uses the `timeKey` pipe there.
+  and join `MINUTE_KEYS`; the debrief template uses the `timeKey` pipe there,
+  also for the selected moments and the intervention list, and so does the
+  replay's Schichtbilanz for its delay column (review finding F-8).
 - From #201 (f9d00093): "Kein Eingriff" reads as its button,
   `proposals.keepPlan` ("Nicht eingreifen" with PR A), through the log
   field `proposal`; nothing to do here.
