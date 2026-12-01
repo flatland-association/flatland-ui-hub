@@ -5,7 +5,8 @@ Target: `main`. Overview: [plan-b-round2.md](plan-b-round2.md).
 
 Feedback from the study lead after the round 2 stack (#233–#241) was merged.
 Eight small changes to the round 2 screens; the decisions were taken on
-1 December 2026.
+1 December 2026. Item 9, a bug the study lead found while testing them, was
+added to the same PR on request.
 
 ## Changes
 
@@ -76,6 +77,28 @@ experiment. The demo tour, whose debrief has the loop, keeps it
 `backend/app/fixtures/plan-b/tutorial/scenario.json`: `seconds_per_step` 6 → 8.
 uc2-1, uc2-2 and uc2-4 stay at 4 s **(decided)**.
 
+### 9. The forecast follows a drawn route (bug)
+
+In the tutorial (Co-Learning), when B is sent over the loop with "Fahrweg
+ändern", the ZWL's dashed lines show both trains stopping, and the ZWL and
+the Streckenspiegel show a "blocked" conflict on the bottom track (2,7)–(2,18).
+In the actual run the trains pass at the loop and both arrive.
+
+Cause: the ZWL's forecast lines and the conflict areas of both views come
+from one forecast, `GET /hmi/contentions` (`hmi.py`, `get_contentions`). It
+runs `run_branch(overrides={})`: operator decisions are left out on purpose,
+because a stop answers an earlier situation, not the conflict ahead. A drawn
+route is such a decision (override `REROUTE_ACTION`), so in the forecast B is
+driven by the normal policy, along the bottom track straight at A.
+
+- `get_contentions` passes the committed reroutes (overrides equal to
+  `REROUTE_ACTION`, drawn or computed) to `run_branch`. Stops and the other
+  overrides stay out, as before.
+- `ContentionCache` keys on (session, step, reroutes): the reroutes and their
+  routes (`env._route_overrides`) are part of the key, so committing,
+  redrawing or dropping a route recomputes the forecast within the same
+  step, whichever endpoint changed it.
+
 ## Question answered: a route drawn only part of the way
 
 A route drawn on the map ("Fahrweg ändern") doesn't have to reach the
@@ -106,6 +129,9 @@ is refused ("left the drawn route").
 | `frontend/public/i18n/{en,de,fr}.json` | `panels.decisionLogOnly`, `tourUi.debrief.eyebrowShift`, round 2 purpose texts |
 | `backend/app/fixtures/plan-b/tutorial/scenario.json` | `seconds_per_step: 8` (item 8) |
 | `docs/experiment-logging.md` | The Recommendation log header's click id `panels.decisionLogOnly` (item 5) |
+| `backend/app/api/hmi.py` | `get_contentions`: the committed reroutes in the forecast and in its cache key (item 9) |
+| `backend/app/core/contention_cache.py` | Optional `variant` in the key (item 9) |
+| `backend/tests/test_hmi_contentions.py` | The tutorial with a drawn route: forecast over the loop, no conflict (item 9) |
 | specs of the files above | One per item |
 
 ## Open points

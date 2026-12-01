@@ -9,28 +9,27 @@ key changes and a fresh compute runs.
 Deliberately separate from `scenario_cache`: that cache keys on step +
 override hash + KPI weights and stores Scenario/options shapes; contentions
 are a different signal (forecast conflicts, not scored scenarios) and a
-different invalidation rule (override-agnostic — the *predicted* course
-ignores operator overrides by design, see `run_branch(overrides={})`).
+different invalidation rule (the *predicted* course ignores operator stops by
+design; only committed reroutes go in, and `variant` names them, so a new or
+dropped route recomputes within the step — docs/plans/plan-b-round2-feedback.md
+item 9).
 """
 from typing import Any, Dict, List, Optional, Tuple
 
 
 class ContentionCache:
     def __init__(self):
-        # (session_id, step) -> list of contention groups.
-        self._cache: Dict[Tuple[str, int], List[Any]] = {}
+        # (session_id, step, variant) -> list of contention groups.
+        self._cache: Dict[Tuple[str, int, str], List[Any]] = {}
 
-    def get(self, session_id: str, step: int) -> Optional[List[Any]]:
-        return self._cache.get((session_id, step))
+    def get(self, session_id: str, step: int, variant: str = "") -> Optional[List[Any]]:
+        return self._cache.get((session_id, step, variant))
 
-    def put(self, session_id: str, step: int, groups: List[Any]) -> None:
-        # Drop stale steps for this session so the cache holds at most the
+    def put(self, session_id: str, step: int, groups: List[Any], variant: str = "") -> None:
+        # Drop the session's other entries so the cache holds at most the
         # latest compute per session (one entry each, bounded by session count).
-        self._cache = {
-            k: v for k, v in self._cache.items()
-            if not (k[0] == session_id and k[1] != step)
-        }
-        self._cache[(session_id, step)] = groups
+        self._cache = {k: v for k, v in self._cache.items() if k[0] != session_id}
+        self._cache[(session_id, step, variant)] = groups
 
     def clear_session(self, session_id: str) -> None:
         self._cache = {k: v for k, v in self._cache.items() if k[0] != session_id}
