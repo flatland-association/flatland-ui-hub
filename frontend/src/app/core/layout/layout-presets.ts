@@ -716,6 +716,7 @@ const PLAN_B_UI: UiConfig = {
     'widget.decision-log.actions',        // #150 item 2d — "JSON exportieren", "Leeren"
     'control.guide',                      // hide-scenario-bar.md — the guide strip; «Szenario abschliessen» stays in the toolbar
     'control.legNames',                   // hide-scenario-bar.md — "Szenario k/N" instead of the scenarios' names
+    'control.mapTrainActions',            // plan-b-round2-feedback.md items 4, 7 — no buttons at the trains on the map
   ],
   // Not hidden, and not collapsed either (issue item 2 offered both): the
   // entries carry «Reflexion nachtragen», so the log starts open
@@ -813,7 +814,8 @@ const PLAN_B: LayoutPreset = {
  * layout has to be reviewable on its own. `PLAN_B` stays as it was, because
  * round 1's conditions and replays use it. Differences: no Fahrplan, no
  * Lagebild; "Lage: Risiko & Auswirkung" moves to the left under the events;
- * the ZWL sits above the Streckenspiegel, both always visible, no tabs.
+ * the Streckenspiegel sits above the ZWL, both always visible, no tabs
+ * (the order and its minimum height: docs/plans/plan-b-round2-feedback.md, items 1, 2).
  */
 const PLAN_B_COLEARNING_UI: UiConfig = {
   ...PLAN_B_UI,
@@ -826,7 +828,7 @@ const PLAN_B_COLEARNING: LayoutPreset = {
   id: 'preset-plan-b-colearning',
   name: 'Plan B · Runde 2 · Co-Learning',
   nameKey: 'layouts.planBColearning.name',
-  purpose: 'Plan B, Runde 2, Co-Learning-Gruppe: Ereignisse und Risiko links, ZWL über dem Streckenspiegel in der Mitte, Handlungsoptionen und Entscheidungsprotokoll rechts.',
+  purpose: 'Plan B, Runde 2, Co-Learning-Gruppe: Ereignisse und Risiko links, Streckenspiegel über der ZWL in der Mitte, Handlungsoptionen und Entscheidungsprotokoll rechts.',
   purposeKey: 'layouts.planBColearning.purpose',
   ui: PLAN_B_COLEARNING_UI,
   layout: {
@@ -851,9 +853,10 @@ const PLAN_B_COLEARNING: LayoutPreset = {
         width: 50,
         role: 'main',
         panels: [
-          // Both views at once, the ZWL on top; no tabs.
+          // Both views at once, the Streckenspiegel on top; no tabs. Tall
+          // enough that the track still fits when zoomed in.
+          { id: 'preset-pbc-trackmap', type: 'flatland-map', title: 'Streckenspiegel', expanded: true, collapsible: false, minHeight: 340, settings: { minPanelHeight: 300 } },
           { id: 'preset-pbc-zugweg', type: 'zug-weg-diagramm', title: 'Time-distance diagram', expanded: true, collapsible: false, minHeight: 380 },
-          { id: 'preset-pbc-trackmap', type: 'flatland-map', title: 'Streckenspiegel', expanded: true, collapsible: false, minHeight: 340 },
         ],
       },
       {
@@ -886,7 +889,8 @@ const PLAN_B_COLEARNING: LayoutPreset = {
  */
 const PLAN_B_RECOMMENDATION_UI: UiConfig = {
   ...PLAN_B_COLEARNING_UI,
-  hidden: [...(PLAN_B_COLEARNING_UI.hidden ?? []), 'widget.proposal-compare.human', 'control.mapTrainActions'],
+  // No map buttons at the trains either: every Plan B layout hides them (PLAN_B_UI).
+  hidden: [...(PLAN_B_COLEARNING_UI.hidden ?? []), 'widget.proposal-compare.human'],
 };
 
 const PLAN_B_RECOMMENDATION: LayoutPreset = {
@@ -918,8 +922,8 @@ const PLAN_B_RECOMMENDATION: LayoutPreset = {
         width: 50,
         role: 'main',
         panels: [
+          { id: 'preset-pbr-trackmap', type: 'flatland-map', title: 'Streckenspiegel', expanded: true, collapsible: false, minHeight: 340, settings: { minPanelHeight: 300 } },
           { id: 'preset-pbr-zugweg', type: 'zug-weg-diagramm', title: 'Time-distance diagram', expanded: true, collapsible: false, minHeight: 380 },
-          { id: 'preset-pbr-trackmap', type: 'flatland-map', title: 'Streckenspiegel', expanded: true, collapsible: false, minHeight: 340 },
         ],
       },
       {
@@ -931,7 +935,9 @@ const PLAN_B_RECOMMENDATION: LayoutPreset = {
         role: 'sidebar',
         panels: [
           { id: 'preset-pbr-whatif', type: 'proposal-compare', title: 'Plan / KI / Mensch', expanded: true, collapsible: true, minHeight: 220 },
-          { id: 'preset-pbr-decisions', type: 'decision-log', title: 'Entscheidungsprotokoll', expanded: true, collapsible: true, minHeight: 200 },
+          // No reflection in this group: "Entscheidungsprotokoll" without
+          // "und Reflexion" (plan-b-round2-feedback.md, item 5).
+          { id: 'preset-pbr-decisions', type: 'decision-log', title: 'Decision log (no reflection)', expanded: true, collapsible: true, minHeight: 200 },
         ],
       },
     ],

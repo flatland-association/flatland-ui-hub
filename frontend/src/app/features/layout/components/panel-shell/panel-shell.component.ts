@@ -149,6 +149,19 @@ export class PanelShellComponent implements OnChanges {
     return this.panel?.zone ?? null;
   }
 
+  /** A canvas panel's minimum height from its layout (`settings.minPanelHeight`,
+   *  px), above the centre column's floor: Plan B round 2 keeps the
+   *  Streckenspiegel tall enough to zoom in (docs/plans/plan-b-round2-feedback.md,
+   *  item 1). Opt-in; a panel without it keeps the stylesheet's floor. */
+  @HostBinding('style.min-height.px')
+  get hostMinHeight(): number | null {
+    if (!this.isCanvasPanel) return null;
+    // The preset's `settings` ride along on the runtime panel, as for view-tabs.
+    const settings = (this.panel as (PanelInstance & { settings?: Record<string, unknown> }) | undefined)?.settings;
+    const px = settings?.['minPanelHeight'];
+    return typeof px === 'number' && px > 0 ? px : null;
+  }
+
   @HostBinding('class.layout-panel-shell-host--canvas')
   get isCanvasPanel(): boolean {
     return this.panel?.type === 'flatland-map' || this.panel?.type === 'graphic-timetable';

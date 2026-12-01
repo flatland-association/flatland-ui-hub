@@ -836,18 +836,31 @@ export class ZwlComponent implements AfterViewInit, OnDestroy {
 
   /** Each train's name sits where its line crosses the now-line, just above
    *  it, and moves with it (docs/plans/plan-b-small-changes.md, item 5). A
-   *  train whose line doesn't reach the now-line (not departed yet, already
-   *  arrived, or off this axis now) has no name. Kept apart from `lines`,
-   *  which would otherwise rebuild every path on each animation frame. */
+   *  train whose line doesn't reach the now-line yet (not departed, or not on
+   *  this axis yet) has its name above the start of its line instead, and it
+   *  starts moving once the now-line gets there (plan-b-round2-feedback.md,
+   *  item 3). An arrived train has no name. Kept apart from `lines`, which
+   *  would otherwise rebuild every path on each animation frame. */
   readonly nowLabels = computed(() => {
     const out = new Map<number, NowLabel>();
     const now = this.now();
     const tv = this.timeVertical();
     const line = this.nowLine();
     const right = this.plotX0() + this.plotW();
+    const [, lastStep] = this.stepDomain();
     for (const [handle, { past, forecast }] of this.points()) {
       const last = past[past.length - 1];
-      if (!last || last.pos == null) continue;
+      if (!last || last.pos == null) {
+        // Not on the line yet: above where its forecast line starts.
+        const start = forecast.find((p) => p.pos != null);
+        if (!start || start.pos == null || start.step > lastStep) continue;
+        const [x, y] = this.pt(start.step, start.pos);
+        const nearRight = x > right - 70;
+        out.set(handle, tv
+          ? { x: nearRight ? x - 4 : x + 4, y: y - 4, anchor: nearRight ? 'end' : 'start' }
+          : { x: x + 4, y: y - 4, anchor: 'start' });
+        continue;
+      }
       if (forecast.length === 0 && last.step < now - 1) continue; // arrived
       const at = this.placePos(last.pos);
       if (tv) {

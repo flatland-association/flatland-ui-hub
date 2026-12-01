@@ -206,6 +206,14 @@ export class TourDebriefComponent {
     return [...this.tourContext.shiftHistory().filter((s) => !current.sessionId || s.sessionId !== current.sessionId), current];
   });
   readonly active = signal<DebriefSection>('shift-summary');
+  /** The header names the learning loop only where the debrief has its steps:
+   *  a debrief with just the Schichtbilanz (Plan B) reads "Nach der Schicht"
+   *  (docs/plans/plan-b-round2-feedback.md, item 6). */
+  readonly eyebrowKey = computed(() =>
+    this.sections().some((s) => s.id === 'event-simulation' || s.id === 'ai-learns')
+      ? 'tourUi.debrief.eyebrow'
+      : 'tourUi.debrief.eyebrowShift');
+
   readonly activeIndex = computed(() => this.sections().findIndex((s) => s.id === this.active()));
   readonly nextSection = computed(() => this.sections()[this.activeIndex() + 1] ?? null);
 

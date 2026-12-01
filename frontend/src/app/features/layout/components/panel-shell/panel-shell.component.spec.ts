@@ -103,3 +103,34 @@ describe('PanelShellComponent — open and close on request', () => {
     expect(later.componentInstance.isExpanded()).toBeTrue();
   });
 });
+
+/** A canvas panel's minimum height from its layout (docs/plans/plan-b-round2-feedback.md, item 1). */
+describe('PanelShellComponent — minimum height of a map', () => {
+  let fixture: ComponentFixture<PanelShellComponent>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [PanelShellComponent],
+      providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+    }).overrideComponent(PanelShellComponent, {
+      remove: { imports: [PanelPluginHostComponent] },
+      add: { imports: [PluginHostStub] },
+    });
+    fixture = TestBed.createComponent(PanelShellComponent);
+  });
+
+  const minHeight = (panel: Partial<PanelInstance> & { settings?: Record<string, unknown> }) => {
+    fixture.componentRef.setInput('panel', { id: 'p', title: 'Streckenspiegel', collapsed: false, ...panel } as PanelInstance);
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).style.minHeight;
+  };
+
+  it('sets the map\'s minimum height from settings.minPanelHeight', () => {
+    expect(minHeight({ type: 'flatland-map', settings: { minPanelHeight: 400 } })).toBe('400px');
+  });
+
+  it('leaves it to the stylesheet without the setting, and for other panels', () => {
+    expect(minHeight({ type: 'flatland-map' })).toBe('');
+    expect(minHeight({ type: 'timetable', settings: { minPanelHeight: 400 } })).toBe('');
+  });
+});
