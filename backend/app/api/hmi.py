@@ -153,7 +153,7 @@ def get_impact(session_id: str):
 # feed, not here.
 _CONTENTION_KINDS = ("blocked", "swap_attempt", "deadlock_cycle")
 
-# Forecast lookahead for the no-override branch. Modest, so one call stays
+# Forecast lookahead for the contentions branch (no overrides but reroutes). Modest, so one call stays
 # cheap; the runner exits early when all agents are done anyway.
 _CONTENTION_MAX_STEPS = 50
 
@@ -675,8 +675,8 @@ def get_contentions(session_id: str, trajectories: bool = False):
     lines. Same run, so lines and conflict ribbons can never disagree, and cheap
     enough to refresh while the simulation plays (unlike the scenario rollouts).
 
-    Runs a no-override forecast branch (the predicted course of the network
-    from the current step) and returns the multi-agent conflicts it hits,
+    Runs a forecast branch (the predicted course of the network from the
+    current step, with the committed reroutes but no other overrides) and returns the multi-agent conflicts it hits,
     grouped into contention groups most-urgent first, plus the **forecast
     budget** the panel states on screen. Each group carries, additively to
     `handles` (which stays unchanged for the existing variant):
@@ -746,16 +746,31 @@ def get_contentions(session_id: str, trajectories: bool = False):
             return payload
         return {k: v for k, v in payload.items() if k != "trajectories"}
 
-    cached = contention_cache.get(session_id, elapsed)
+    # The committed reroutes (drawn or computed) are the course the live run
+    # takes, so the forecast keeps them; other overrides stay out (below).
+    # They and their routes are part of the cache key, so a route committed,
+    # redrawn or dropped within a step is forecast at once
+    # (docs/plans/plan-b-round2-feedback.md item 9).
+    from app.core.override_manager import override_manager
+    from app.core.route_overrides import REROUTE_ACTION
+    try:
+        reroutes = {int(h): REROUTE_ACTION for h, a in override_manager.get_all(session_id).items()
+                    if int(a) == REROUTE_ACTION}
+    except Exception:
+        reroutes = {}
+    routes = getattr(env, "_route_overrides", None) or {}
+    variant = repr(sorted((h, tuple(map(tuple, routes.get(h, ())))) for h in reroutes))
+
+    cached = contention_cache.get(session_id, elapsed, variant)
     if cached is not None:
         return _respond(cached)
 
     try:
         # Baseline = what actually drives the session (Director plan replay
         # for goal_directed sessions — see _rollout_baseline). The forecast
-        # is the predicted course under that policy, overrides ignored by
-        # design (a coordinated action answers an upcoming contention, not a
-        # past operator stop).
+        # is the predicted course under that policy. Operator overrides are
+        # left out by design (a coordinated action answers an upcoming
+        # contention, not a past operator stop), except the reroutes above.
         enabled = set(getattr(sess, "enabled_scenario_policies", set(_ALL_POLICIES.keys())))
         enabled = {pid for pid in enabled if pid in _ALL_POLICIES}
         if not enabled:
@@ -763,7 +778,7 @@ def get_contentions(session_id: str, trajectories: bool = False):
         _, baseline_factory = _rollout_baseline(sess, enabled)
 
         runner = TrajectoryBranchRunner(env, baseline_factory)
-        result = runner.run_branch(overrides={}, max_steps=_CONTENTION_MAX_STEPS)
+        result = runner.run_branch(overrides=dict(reroutes), max_steps=_CONTENTION_MAX_STEPS)
         # Only groups with a contended window: one without (a swap attempt the
         # detector could not give an extent) has nothing to draw, name or
         # order trains by. Before the `rep` fix below such a group crashed the
@@ -804,7 +819,7 @@ def get_contentions(session_id: str, trajectories: bool = False):
         return _empty()
 
     payload = {"horizonSteps": _CONTENTION_MAX_STEPS, "groups": groups, "trajectories": forecast}
-    contention_cache.put(session_id, elapsed, payload)
+    contention_cache.put(session_id, elapsed, payload, variant)
     return _respond(payload)
 
 

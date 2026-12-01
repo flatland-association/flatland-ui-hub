@@ -54,6 +54,22 @@ describe('TourDebriefComponent', () => {
     store.endShift();
   };
 
+  // docs/plans/plan-b-round2-feedback.md, item 6.
+  it('names the learning loop in the header only where the debrief has its steps', () => {
+    store.endShift();
+    expect(text(render())).toContain('After the shift · learning loop');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [TourDebriefComponent],
+      providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+    });
+    run = TestBed.inject(ExperimentRunService);
+    store = TestBed.inject(SessionStore);
+    afterLastLeg(TWO_LEGS);
+    const el = render();
+    expect(el.querySelector('.db-eyebrow')?.textContent?.trim()).toBe('After the shift');
+  });
+
   it('keeps the way back, the notes and the KPI chips in a tour', () => {
     store.endShift();
     const el = render();

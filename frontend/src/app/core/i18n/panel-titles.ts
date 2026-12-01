@@ -50,6 +50,8 @@ export const STOCK_PANEL_TITLES: Readonly<Record<string, string>> = {
   // stay for presets and saved layouts.
   'Entscheidungsprotokoll und Reflexion': 'panels.decisionLog',
   'Decision log and reflection': 'panels.decisionLog',
+  // Plan B round 2's Recommendation group has no reflection (plan-b-round2-feedback.md, item 5).
+  'Decision log (no reflection)': 'panels.decisionLogOnly',
   'Lage: Risiko & Auswirkung': 'panels.riskAndImpact',
   'Plan / KI / Mensch': 'panels.planAiHuman',
   // The panel's names since (docs/plans/reflection-inline.md §4.5, §4.8); the

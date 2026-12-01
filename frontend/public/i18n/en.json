@@ -705,6 +705,7 @@
     "trainDetail": "Train detail",
     "agentInspector": "Agent Inspector",
     "decisionLog": "Decision log and reflection",
+    "decisionLogOnly": "Decision log",
     "riskAndImpact": "Situation: risk & impact",
     "planAiHuman": "Action options",
     "riskUncertainty": "Risk & Uncertainty",
@@ -2082,6 +2083,7 @@
     },
     "debrief": {
       "eyebrow": "After the shift · learning loop",
+      "eyebrowShift": "After the shift",
       "title": "Review the shift",
       "backToShift": "← Back to the running shift",
       "stepsAria": "Steps after the shift",
@@ -2719,7 +2721,7 @@
     },
     "planBColearning": {
       "name": "Plan B · Round 2 · Co-Learning",
-      "purpose": "Plan B, round 2, Co-Learning group: events and risk on the left, the ZWL above the track diagram in the centre, action options and decision log on the right."
+      "purpose": "Plan B, round 2, Co-Learning group: events and risk on the left, the track diagram above the ZWL in the centre, action options and decision log on the right."
     },
     "planBRecommendation": {
       "name": "Plan B · Round 2 · Recommendation",

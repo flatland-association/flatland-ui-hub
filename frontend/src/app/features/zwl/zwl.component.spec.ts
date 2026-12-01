@@ -204,3 +204,55 @@ describe('ZwlComponent — previewed courses', () => {
     expect(c.previewLegend()).toEqual({ ai: false, human: false });
   });
 });
+
+/** Train names (docs/plans/plan-b-small-changes.md, item 5;
+ *  plan-b-round2-feedback.md, item 3): on the now-line while a train runs,
+ *  above the start of its line before it gets there. Geometry stubbed: time
+ *  runs down, a point's coordinates are its position and step. */
+describe('ZwlComponent — train names', () => {
+  let c: ZwlComponent;
+  let points: WritableSignal<Map<number, { past: { step: number; pos: number | null; place: null }[]; forecast: { step: number; pos: number | null; place: null }[] }>>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [ZwlComponent],
+      providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(ZwlComponent);
+    c = fixture.componentInstance;
+    points = signal(new Map());
+    const stub = c as unknown as Record<string, unknown>;
+    stub['now'] = () => 10;
+    stub['points'] = points;
+    stub['stepDomain'] = () => [0, 100];
+    stub['nowLine'] = () => ({ x1: 0, y1: 10 });
+    stub['plotX0'] = () => 0;
+    stub['plotW'] = () => 1000;
+    stub['placePos'] = (pos: number) => pos;
+    stub['pt'] = (step: number, pos: number) => [pos, step];
+    c.orientation.set('time-vertical');
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('names a running train on the now-line', () => {
+    points.set(new Map([[0, { past: [{ step: 10, pos: 300, place: null }], forecast: [{ step: 11, pos: 301, place: null }] }]]));
+    expect(c.nowLabels().get(0)).toEqual({ x: 304, y: 6, anchor: 'start' });
+  });
+
+  it('names a train that has not departed above the start of its line', () => {
+    points.set(new Map([[1, {
+      past: [{ step: 10, pos: null, place: null }],
+      forecast: [{ step: 25, pos: null, place: null }, { step: 26, pos: 120, place: null }, { step: 27, pos: 121, place: null }],
+    }]]));
+    expect(c.nowLabels().get(1)).toEqual({ x: 124, y: 22, anchor: 'start' });
+  });
+
+  it('names no train that has arrived, or whose line starts after the diagram ends', () => {
+    points.set(new Map([
+      [2, { past: [{ step: 5, pos: 400, place: null }], forecast: [] }],
+      [3, { past: [], forecast: [{ step: 140, pos: 200, place: null }] }],
+    ]));
+    expect(c.nowLabels().size).toBe(0);
+  });
+});

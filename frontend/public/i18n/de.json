@@ -705,6 +705,7 @@
     "trainDetail": "Zug-Detail",
     "agentInspector": "Zug-Detail",
     "decisionLog": "Entscheidungsprotokoll und Reflexion",
+    "decisionLogOnly": "Entscheidungsprotokoll",
     "riskAndImpact": "Lage: Risiko & Auswirkung",
     "planAiHuman": "Handlungsoptionen",
     "riskUncertainty": "Risiko & Unsicherheit",
@@ -2082,6 +2083,7 @@
     },
     "debrief": {
       "eyebrow": "Nach der Schicht · Lern-Loop",
+      "eyebrowShift": "Nach der Schicht",
       "title": "Schicht auswerten",
       "backToShift": "← Zurück zur laufenden Schicht",
       "stepsAria": "Schritte nach der Schicht",
@@ -2719,7 +2721,7 @@
     },
     "planBColearning": {
       "name": "Plan B · Runde 2 · Co-Learning",
-      "purpose": "Plan B, Runde 2, Co-Learning-Gruppe: Ereignisse und Risiko links, ZWL über dem Streckenspiegel in der Mitte, Handlungsoptionen und Entscheidungsprotokoll rechts."
+      "purpose": "Plan B, Runde 2, Co-Learning-Gruppe: Ereignisse und Risiko links, Streckenspiegel über der ZWL in der Mitte, Handlungsoptionen und Entscheidungsprotokoll rechts."
     },
     "planBRecommendation": {
       "name": "Plan B · Runde 2 · Recommendation",
