@@ -20,11 +20,11 @@ const NATIVE_DEMOS = [
 describe('UC2 RL tours stay separate from participant conditions', () => {
   it('offers exactly the five named native fixtures without overriding their limits or faults', () => {
     expect(UC2_RL_TOURS.length).toBe(5);
-    expect(TOURS.filter(tour => tour.backendPolicy === 'uc2_rl')).toEqual(UC2_RL_TOURS);
+    expect(TOURS.filter(tour => tour.policy === 'uc2_rl')).toEqual(UC2_RL_TOURS);
     for (const [id, preset] of NATIVE_DEMOS) {
       const tour = tourById(id)!;
       expect(tour.infrastructureId).withContext(id).toBe(preset);
-      expect(tour.backendPolicy).toBe('uc2_rl');
+      expect(tour.policy).toBe('uc2_rl');
       expect(tour.layout).toBe('preset-uc2-rl');
       expect(tour.modes).toEqual(['director']);
       expect(tour.maxEpisodeSteps).toBeUndefined();
@@ -93,7 +93,7 @@ describe('UC2 RL native session lifecycle', () => {
 
   function open(preset = 'uc2-3') {
     store.interactionMode.set('director');
-    store.newSession({ pinnedPolicy: 'uc2_rl', scenarioPresetId: preset,
+    store.newSession({ policy: 'uc2_rl', scenarioPresetId: preset,
       policyControlIds: ['deadlock_avoidance'] });
   }
 
@@ -157,7 +157,7 @@ describe('UC2 RL native session lifecycle', () => {
     expect(store.error()).toBeTruthy();
     const tour = tourById('uc2-rl-3')!;
     const opts = restartSessionOpts({ randomEnv: false, opts: {
-      pinnedPolicy: tour.backendPolicy, scenarioPresetId: tour.infrastructureId,
+      policy: tour.policy, scenarioPresetId: tour.infrastructureId,
     } }, {});
     store.newSession(opts);
     expect(api.deleteSession).toHaveBeenCalledOnceWith('uc2');
