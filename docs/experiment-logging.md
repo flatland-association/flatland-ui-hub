@@ -614,7 +614,9 @@ The controls that carry a `data-log` id. An id is the translation key of
 the control's label, so it is the same in every language; `<…>` is filled
 in per click (e.g. `actions.2`, the action's number; the reason chip's
 key; a panel header's title key such as `panels.decisionLog`, which
-expands or collapses it; a centre tab's `views.map`). Other clicks are logged with the fallback `target`. The table is the
+expands or collapses it, or `panels.decisionLogOnly` for the same log in
+Plan B round 2's Recommendation group, which has no reflection; a centre
+tab's `views.map`). Other clicks are logged with the fallback `target`. The table is the
 output of `node frontend/scripts/data-log-ids.mjs`; `npm run i18n:check`
 fails when an id is not a translation key. Ids are not renamed between
 studies: a control whose meaning changes gets a new one.

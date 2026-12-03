@@ -218,6 +218,14 @@ export class TourDebriefComponent {
   /** A debrief per leg (MARL lab tour): its legs are runs, not shifts. */
   readonly perLeg = this.tourContext.debriefPerLeg;
   readonly active = signal<DebriefSection>(this.sections()[0]?.id ?? 'shift-summary');
+  /** The header names the learning loop only where the debrief has its steps:
+   *  a debrief with just the Schichtbilanz (Plan B) reads "Nach der Schicht"
+   *  (docs/plans/plan-b-round2-feedback.md, item 6). */
+  readonly eyebrowKey = computed(() =>
+    this.sections().some((s) => s.id === 'event-simulation' || s.id === 'ai-learns')
+      ? 'tourUi.debrief.eyebrow'
+      : 'tourUi.debrief.eyebrowShift');
+
   readonly activeIndex = computed(() => this.sections().findIndex((s) => s.id === this.active()));
   readonly nextSection = computed(() => this.sections()[this.activeIndex() + 1] ?? null);
 

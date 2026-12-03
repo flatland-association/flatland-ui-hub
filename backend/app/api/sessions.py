@@ -720,11 +720,11 @@ def _invalidate_scenario_forecasts(session_id: str) -> None:
         scenario_cache.clear_session(session_id)
     except Exception:
         pass
-    # The contention forecast keys on (session_id, step) alone, so it survives
-    # a policy switch that happens *within* a step — and its baseline is that
-    # very policy (`_rollout_baseline`). Override changes deliberately do not
-    # invalidate it (the predicted course ignores overrides by design), but a
-    # change to what drives the session must.
+    # The contention forecast keys on (session_id, step, committed reroutes),
+    # so it survives a policy switch that happens *within* a step — and its
+    # baseline is that very policy (`_rollout_baseline`). Other override
+    # changes deliberately do not invalidate it (the predicted course ignores
+    # stops by design), but a change to what drives the session must.
     try:
         from app.core.contention_cache import contention_cache
         contention_cache.clear_session(session_id)

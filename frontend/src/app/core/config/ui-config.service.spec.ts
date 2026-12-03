@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { LAYOUT_PRESETS } from '../layout/layout-presets';
+import { STOCK_PANEL_TITLES } from '../i18n/panel-titles';
 import { UiConfig, UiConfigService } from './ui-config.service';
 
 describe('UiConfigService — the shipped deployment file', () => {
@@ -142,17 +143,38 @@ describe('UiConfigService — the Plan B preset block', () => {
 
   // docs/plans/plan-b-round2-recommendation.md: the control group's screen is the
   // Co-Learning one without the human's own option, in the same layout.
-  it('gives round 2\'s Recommendation screen the Co-Learning restrictions plus no human option and no map actions', () => {
+  it('gives round 2\'s Recommendation screen the Co-Learning restrictions plus no human option', () => {
     const preset = (id: string) => LAYOUT_PRESETS.find((p) => p.id === id)!;
     const co = preset('preset-plan-b-colearning');
     const rec = preset('preset-plan-b-recommendation');
     expect(rec.ui!.timeUnit).toBe('minutes');
-    expect([...rec.ui!.hidden!].sort()).toEqual([...co.ui!.hidden!, 'widget.proposal-compare.human', 'control.mapTrainActions'].sort());
+    expect([...rec.ui!.hidden!].sort()).toEqual([...co.ui!.hidden!, 'widget.proposal-compare.human'].sort());
     const panels = (p: typeof co) => p.layout.columns.map((c) => [c.zone, c.panels.map((x) => x.type)]);
     expect(panels(rec)).toEqual(panels(co));
     service.apply(rec.ui!);
     expect(service.isHidden('widget.proposal-compare.human')).toBeTrue();
     expect(service.isHidden('control.mapTrainActions')).toBeTrue();
+  });
+
+  // docs/plans/plan-b-round2-feedback.md, items 1, 2 and 5.
+  it('puts the Streckenspiegel above the ZWL in round 2, tall enough to zoom in, and titles the Recommendation log without reflection', () => {
+    for (const id of ['preset-plan-b-colearning', 'preset-plan-b-recommendation']) {
+      const centre = LAYOUT_PRESETS.find((p) => p.id === id)!.layout.columns.find((c) => c.zone === 'center')!;
+      expect(centre.panels.map((p) => p.type)).withContext(id).toEqual(['flatland-map', 'zug-weg-diagramm']);
+      expect(centre.panels[0].settings?.['minPanelHeight']).withContext(id).toBe(300);
+    }
+    const log = (id: string) => LAYOUT_PRESETS.find((p) => p.id === id)!.layout.columns.flatMap((c) => c.panels).find((p) => p.type === 'decision-log')!;
+    expect(STOCK_PANEL_TITLES[log('preset-plan-b-recommendation').title]).toBe('panels.decisionLogOnly');
+    expect(STOCK_PANEL_TITLES[log('preset-plan-b-colearning').title]).toBe('panels.decisionLog');
+  });
+
+  // docs/plans/plan-b-round2-feedback.md, items 4 and 7.
+  it('hides the map buttons at the trains in every Plan B layout, and only there', () => {
+    const planBs = LAYOUT_PRESETS.filter((p) => p.id.startsWith('preset-plan-b'));
+    expect(planBs.map((p) => p.id).sort()).toEqual(['preset-plan-b', 'preset-plan-b-colearning', 'preset-plan-b-recommendation']);
+    for (const p of planBs) expect(p.ui?.hidden).withContext(p.id).toContain('control.mapTrainActions');
+    const others = LAYOUT_PRESETS.filter((p) => !p.id.startsWith('preset-plan-b') && p.ui?.hidden?.includes('control.mapTrainActions'));
+    expect(others.map((p) => p.id)).toEqual([]);
   });
 
   it('keeps the map zoom buttons in Plan B (plan-b-small-changes.md, item 2)', () => {

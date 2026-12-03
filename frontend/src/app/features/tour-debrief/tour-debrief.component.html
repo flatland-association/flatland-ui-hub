@@ -1,7 +1,7 @@
 <div class="db" data-testid="tour-debrief">
   <header class="db-head">
     <div>
-      <span class="db-eyebrow">{{ 'tourUi.debrief.eyebrow' | transloco }}</span>
+      <span class="db-eyebrow">{{ eyebrowKey() | transloco }}</span>
       <sbb-title level="2" visual-level="4" class="db-title">{{ 'tourUi.debrief.title' | transloco }}</sbb-title>
     </div>
     @if (canReopen()) {
