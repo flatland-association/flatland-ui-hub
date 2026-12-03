@@ -11,6 +11,20 @@ Docs are grouped by purpose. Start with **reference/** for the living truth.
 
 - [product-vision.md](product-vision.md) — mirror of the [wiki Product Vision](https://github.com/flatland-association/flatland-ui-hub/wiki/Product-Vision) (authoritative there), plus a detailed MVP proposal and an inventory of what exists today
 
+## Running studies
+
+- [dispatcher-agents.md](dispatcher-agents.md) — configure Human, Synthetic or Human + partner staffing; prepared demos, consent, batch and metrics
+- [dispatcher-agents-results.md](dispatcher-agents-results.md) — measured demonstration, exports and verification limits
+- [experiment-logging.md](experiment-logging.md) — what a study records, how to switch each part on, where the files are (issue #129)
+
+## Workshop "Supportive AI & Co-Learning"
+
+- [plans/workshop-supportive-ai-colearning.md](plans/workshop-supportive-ai-colearning.md) — the design: six parts, the crossed experiment of Part 2 (`ws-*` conditions), new and modified files, data collection, risks and open decisions
+- [plans/workshop-entry-profile.md](plans/workshop-entry-profile.md) — plan: one installation that shows only what the workshop needs (`allow` in `ui-config.json`), the workbench for Part 4, the RL demo
+- [workshop/facilitator-guide.md](workshop/facilitator-guide.md) — run of show by the minute, server setup, links, saving the records, reading the results
+- [workshop/participant-guide.md](workshop/participant-guide.md) — instructions for participants: the two runs of Part 2 and the group work of Part 4
+- [workshop/experiment-design-canvas.md](workshop/experiment-design-canvas.md) — worksheet for Part 4: question, comparison, measures, pilot notes
+
 ## Contributing
 
 - [start-contributing.md](start-contributing.md) — step-by-step: setup, starting Codex / Copilot / Cursor / Goose / Kiro / Claude on this repo, first prompts, checks, PR (rules: [CONTRIBUTING.md](../CONTRIBUTING.md))
@@ -35,6 +49,7 @@ The authoritative specs and guides for how the app works today.
 - [ecosystem.md](reference/ecosystem.md) — AI4REALNET and flatland-association repos to reuse, which org is authoritative for what, D3.1/D3.2 notes (moved out of CLAUDE.md)
 - [colour-usage-audit.md](reference/colour-usage-audit.md) — colour concepts grouped into semantic families; consistency, collisions, global-config readiness
 - [design-system.md](reference/design-system.md) — widget-vs-widget and widget-vs-convention Lyne consistency audit (2026-09-05), how deeply Lyne is coupled (measured), what blocks an open-source release, and the 2026-08-23 independence decision (font decoupled, adapter layer next)
+- [experiment-scenarios.md](reference/experiment-scenarios.md) — how to add a study scenario (`.pkl` + `scenario.json` + image) and run it in a guided condition
 - [data-provenance.md](reference/data-provenance.md) — real simulation vs mock vs derived per widget/endpoint; why **Demo ≠ Mock**
 - [component-shell-plugin-api.md](reference/component-shell-plugin-api.md) — panel shell / plugin API
 - [wp4-validation-alignment.md](reference/wp4-validation-alignment.md) — **don't forget:** WP4's Validation Campaign Hub (FAB) + Railway KPI catalog — re-check at real WP 4.3 requirements
@@ -42,20 +57,27 @@ The authoritative specs and guides for how the app works today.
 - [ux-design-topics.md](reference/ux-design-topics.md) — deferred UX/UI backlog (open topics with change lists; not yet implemented)
 
 ## plans/ — planned work
+
 Designs and roadmaps not yet (fully) built. Each carries its own status line.
 
 **Study, data & process**
 - [stable-release-flatland-start.md](plans/stable-release-flatland-start.md) — proposal for a reduced `main`-bound release ahead of the move to `flatland-association`: what to drop, blocker status, one open question
 - [interaction-logging-plan.md](plans/interaction-logging-plan.md) — study data capture: one self-describing record per session (header + decisions + context + survey), so modes/designs can be compared
+- [experiment-logging-frontend-and-replay.md](plans/experiment-logging-frontend-and-replay.md) — #129: frontend-first logging of backend calls, clicks, workflow transitions, flatland trajectories and questionnaires; server call log and trajectory kept; data model, replay, open questions
 - [flatland-43-upgrade.md](plans/flatland-43-upgrade.md) — measured 4.2.6 → 4.3.0 trial: 5 real failures, a 5-line shim, and the seed-stability blocker
 - [docs-maintenance-2026-08.md](plans/docs-maintenance-2026-08.md) — audit 2026-08-19: plan currency, doc overlaps, and where AI4REALNET stands on logging
 - [scenario-variants.md](plans/scenario-variants.md) — controlled study vs. dynamic "simulated wild"; variant axes
 - [scenario-infrastructure-gallery.md](plans/scenario-infrastructure-gallery.md) — the entity model: Network · Traffic · Scenario · Layout · Mode · Setup · Tour · Experiment, what each must describe, a `/scenarios` gallery over them, and the start screen as its front door
+- [experiment-workflow.md](plans/experiment-workflow.md) — #131: the experiment as a guided `StudyCondition` with `ExperimentLeg`s, shown as "⟨name⟩ (k/N)" (global briefing → per leg: intro, run, optional questionnaire → Schichtbilanz over all legs (optional) → final questionnaire → auto-saved record); lands after #146
+- [remove-shift-summary.md](plans/remove-shift-summary.md) — #174: Plan B without the Schichtbilanz; `StudyCondition.shiftSummary` lets a guided condition go from the last leg straight to the final questionnaire
+- [confirm-finish-scenario.md](plans/confirm-finish-scenario.md) — #180: the finish button asks "Aktuelles Szenario abschliessen?" and pauses meanwhile; `finishConfirm: false` on a condition or tour turns it off; each leg records `finishConfirm: {confirmed, backs}`
 - [scripted-events-plan.md](plans/scripted-events-plan.md) — deterministic scenario events for User Study 2
 - [recommendation-reliability.md](plans/recommendation-reliability.md) — guaranteeing a decision moment (variants A–D)
 - [ecml2026-flatland-env.md](plans/ecml2026-flatland-env.md) — reuse the ECML 2026 challenge topology & scenarios (to be discussed)
 
 **Modes, agents & interaction**
+- [flash-ahead-set-path.md](plans/flash-ahead-set-path.md) — #199: a look-ahead slider that flashes each train's set path ("eingestellter Fahrweg") on the Streckenspiegel; the forecasts it can draw from
+- [set-route-on-map.md](plans/set-route-on-map.md) — #199: drawing a train's route on the Streckenspiegel ("Fahrweg einstellen"), override-aware DLA, validated on the Plan B tutorial (built)
 - [agentic-delegation.md](plans/agentic-delegation.md) — handing the Director planner a bounded assignment (scope + constraints + report + release) instead of configuring it up front
 - [control-room-patterns.md](plans/control-room-patterns.md) — control-room patterns (alarm ACK, advice weight, control handover, focus bar) adopted as patterns in Lyne; what could flow back into Lyne
 - [co-learning-direction.md](plans/co-learning-direction.md) — Level A (task) vs Level B (AI learns to work with the human)
@@ -67,6 +89,8 @@ Designs and roadmaps not yet (fully) built. Each carries its own status line.
 - [multi-agent-contributor-setup.md](plans/multi-agent-contributor-setup.md) — 2026-09-25: AGENTS.md as single source, CONTRIBUTING.md, CI convention gates, shared `.agents/skills` — so Codex, Copilot, Goose & co. contribute to the same bar
 
 **Widgets**
+- [tour-picker-groups.md](plans/tour-picker-groups.md) — grouped tour list; the dispatcher demos as tours
+- [synthetic-dispatcher.md](plans/synthetic-dispatcher.md) — synthetic operator: behaviour, boundaries, new and modified files
 - [widget-catalog.md](plans/widget-catalog.md) — candidate widgets A1–D2: sources, effort, contribution to the core questions (the *pipeline*; `core/widgets/widget-catalog.ts` is the *registry*)
 - [widget-a1-risk-uncertainty.md](plans/widget-a1-risk-uncertainty.md) — spec: Risk & Uncertainty (first cut built)
 - [widget-a2-decision-log.md](plans/widget-a2-decision-log.md) — spec: Decision Log & Accountability Strip (first cut built)

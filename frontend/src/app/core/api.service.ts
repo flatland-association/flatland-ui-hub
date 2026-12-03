@@ -1,3 +1,4 @@
+import type { DispatcherDemo, DispatcherState, PreparedDispatcherDemo, PreparedDispatcherDemoKey } from './dispatcher';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -5,6 +6,7 @@ import { backendHttpBase } from './backend-origin';
 import {
   ActionInt,
   PlayRequest,
+  PlaybackStatus,
   PolicyInfo,
   AlgorithmInfo,
   PolicyName,
@@ -25,6 +27,7 @@ import {
   OnlineLearningSettings,
 } from './models';
 import { SandboxCheckpoint, SandboxOption, SandboxRunResult, SandboxState } from './demo/sandbox-replay';
+import type { DrawnRoute } from './routing/route-drawing';
 import { AppNotification, ContentionGroup, ContentionsResponse, ImpactItem, KpiPriorities, ProposalOption, ProposalsResult, Recommendation, ScenarioOption, WhatIfResult } from './events/event-types';
 
 /** Build the KPI query params for the scenario/recommendation endpoints. */
@@ -333,6 +336,48 @@ export class ApiService {
     return this.http.post<SessionInfo>(`${API_BASE}/session`, opts);
   }
 
+  deleteSession(id: string): Observable<unknown> {
+    return this.http.delete(`${API_BASE}/session/${id}`);
+  }
+
+  prepareDirectorComparison(id: string, command_id: string, generation: number): Observable<DispatcherState> {
+    return this.http.post<DispatcherState>(`${API_BASE}/session/${id}/dispatcher/comparison/prepare`, { command_id, generation });
+  }
+
+  commitDirectorComparison(id: string, command_id: string, generation: number, token: string): Observable<DispatcherState> {
+    return this.http.post<DispatcherState>(`${API_BASE}/session/${id}/dispatcher/comparison/commit`, { command_id, generation, token });
+  }
+
+  dispatcherDemo() {
+    return this.http.get<DispatcherDemo>(`${API_BASE}/dispatcher/demo`);
+  }
+
+  preparedDispatcherDemos() {
+    return this.http.get<Record<PreparedDispatcherDemoKey, PreparedDispatcherDemo>>(`${API_BASE}/dispatcher/demos`);
+  }
+
+  dispatcherProfiles() {
+    return this.http.get<Record<string, { modes: string[]; capability: string }>>(`${API_BASE}/dispatcher/profiles`);
+  }
+
+  dispatcherOwnership(id: string, owner: 'human' | 'synthetic') {
+    return this.http.post<DispatcherState>(`${API_BASE}/session/${id}/dispatcher/ownership`, { owner });
+  }
+
+  dispatcherDecision(id: string, commandId: string, generation: number, decision: 'approve' | 'decline') {
+    return this.http.post<DispatcherState>(`${API_BASE}/session/${id}/dispatcher/decision`, {
+      command_id: commandId, generation, decision,
+    });
+  }
+
+  dispatcherStop(id: string, reason: 'stop' | 'mode_change' | 'restart' = 'stop') {
+    return this.http.post<DispatcherState>(`${API_BASE}/session/${id}/dispatcher/stop`, { reason });
+  }
+
+  dispatcherExport(id: string) {
+    return this.http.get<unknown>(`${API_BASE}/session/${id}/dispatcher/export`);
+  }
+
   listScenarioPresets(): Observable<ScenarioPreset[]> {
     return this.http.get<ScenarioPreset[]>(`${API_BASE}/session/scenario-presets`);
   }
@@ -355,29 +400,35 @@ export class ApiService {
     );
   }
 
-  play(id: string, req: PlayRequest = {}): Observable<any> {
-    return this.http.post(`${API_BASE}/session/${id}/play`, req);
+  play(id: string, req: PlayRequest = {}): Observable<PlaybackStatus> {
+    return this.http.post<PlaybackStatus>(`${API_BASE}/session/${id}/play`, req);
   }
 
-  pause(id: string): Observable<any> {
-    return this.http.post(`${API_BASE}/session/${id}/pause`, {});
+  pause(id: string): Observable<PlaybackStatus> {
+    return this.http.post<PlaybackStatus>(`${API_BASE}/session/${id}/pause`, {});
   }
 
-  playStatus(id: string): Observable<{ session_id: string; playing: boolean }> {
-    return this.http.get<any>(`${API_BASE}/session/${id}/play_status`);
+  playStatus(id: string): Observable<PlaybackStatus> {
+    return this.http.get<PlaybackStatus>(`${API_BASE}/session/${id}/play_status`);
   }
 
   /** `context` feeds the MARL lab's intervention log (backend
-   *  app/core/intervention_log.py): the mode the HMI is in and who decided. */
+   *  app/core/intervention_log.py): the mode the HMI is in and who decided.
+   *  `route`: for a reroute (5), the drawn route (via cells and where the drawing began).
+   *  `source` 'system': the HMI's automatic hold, not the operator's (plan-b-log-findings.md §4.4). */
   setOverride(
     id: string,
     handle: number,
     action: ActionInt,
     context: { mode?: string; owner?: string } = {},
+    route?: DrawnRoute,
+    source?: 'system',
   ): Observable<any> {
     return this.http.post(`${API_BASE}/session/${id}/agent/${handle}/override`, {
       action,
       ...context,
+      ...(route?.via.length ? { via: route.via, start: route.start } : {}),
+      ...(source ? { source } : {}),
     });
   }
 
@@ -410,21 +461,23 @@ export class ApiService {
     return this.http.get<PlanResponse>(`${API_BASE}/session/${id}/hmi/plan`);
   }
 
-  /** Axis between two stations (codes or "row,col") for the Zug-Weg-Diagramm. */
+  /** Axis between two stations (codes or "row,col") for the ZWL. */
   getRouteAxis(id: string, from: string, to: string) {
     return this.http.get<RouteAxisResponse>(`${API_BASE}/session/${id}/hmi/route-axis`, { params: { from, to } });
   }
 
   /** Keep / switch policy / PP re-plan for the most urgent contention, simulated. */
-  getContentionStrategies(id: string, priority?: readonly number[]) {
+  getContentionStrategies(id: string, priority?: readonly number[], contentionId?: string) {
     const params: Record<string, string> = priority?.length ? { priority: priority.join(',') } : {};
+    if (contentionId) params['contention_id'] = contentionId;
     return this.http.get<ContentionStrategiesResponse>(`${API_BASE}/session/${id}/hmi/contention-strategies`, { params });
   }
 
-  applyContentionStrategy(id: string, strategy: string, priority?: readonly number[], mode?: string) {
+  applyContentionStrategy(id: string, strategy: string, priority?: readonly number[], mode?: string, contentionId?: string) {
     return this.http.post<{ applied: string; policy: string }>(
       `${API_BASE}/session/${id}/hmi/contention-strategies/apply`,
-      { strategy, priority: priority ? [...priority] : null, mode: mode ?? null },
+      { strategy, priority: priority ? [...priority] : null, mode: mode ?? null,
+        ...(contentionId ? { contention_id: contentionId } : {}) },
     );
   }
 
@@ -624,17 +677,29 @@ export class ApiService {
    *  replan, or apply the operator's option. Unlike the what-if, this writes. */
   applyProposal(
     id: string,
-    body: { variant: 'plan' | 'ai' | 'human'; handle: number; option?: ProposalOption; priority?: number[] },
+    body: {
+      variant: 'plan' | 'ai' | 'human'; handle: number; option?: ProposalOption; priority?: number[];
+      candidate_id?: string | null; preview_token?: string; source_step?: number;
+    },
   ) {
-    return this.http.post<{ applied: string; label: string; step: number; policy: string }>(
+    return this.http.post<{ applied: string; label: string; step: number; policy: string; pending?: boolean; activation_step?: number | null }>(
       `${API_BASE}/session/${id}/proposals/apply`,
       body,
     );
   }
 
-  getProposals(id: string, handle: number, option?: ProposalOption) {
-    let params = new HttpParams().set('handle', handle);
+  /** `route`: for `option` reroute, the drawn route (via cells and where the drawing began). */
+  /** `leadSteps`: compute the AI courses for that many steps ahead, so one can
+   *  still be taken after the participant has read it (plan-b-log-findings.md §4.3). */
+  getProposals(id: string, handle: number, option?: ProposalOption, route?: DrawnRoute, leadSteps = 0) {
+    let params = new HttpParams().set('handle', handle).set('alternatives', 8);
+    if (leadSteps > 0) params = params.set('lead_steps', leadSteps);
     if (option) params = params.set('option', option);
+    if (route?.via.length) {
+      params = params
+        .set('via', route.via.map(([r, c]) => `${r},${c}`).join(';'))
+        .set('start', route.start.join(','));
+    }
     return this.http.get<ProposalsResult>(`${API_BASE}/session/${id}/proposals`, { params });
   }
 

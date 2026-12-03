@@ -2,13 +2,26 @@ import {
   PLAY_SPEED_DEFAULT_LEVEL,
   playSpeedForLevel,
 } from '../play-speed';
-import { TOURS, TOUR_ALIASES, TRAINED_POLICY, tourBriefingId, tourById, tourLegPolicy } from './tours';
+import { TOURS, TOUR_GROUPS, TOUR_ALIASES, TRAINED_POLICY, tourBriefingId, tourById, tourLegPolicy } from './tours';
 import { briefingById } from './tour-briefings';
 import { DEFAULT_SANDBOX_INCIDENT } from './sandbox-outcomes';
 import { LAYOUT_PRESETS } from '../layout/layout-presets';
 import { SANDBOX_OUTCOMES_BY_INCIDENT } from './sandbox-outcomes.generated';
 
 describe('tours', () => {
+  it('lists every Introduction tour in a group, and no other tour', () => {
+    for (const tour of TOURS) {
+      if ((tour.door ?? 'tour') === 'tour') {
+        expect(TOUR_GROUPS).withContext(`${tour.id} has no group`).toContain(tour.group as never);
+      } else {
+        expect(tour.group).withContext(`${tour.id} is not in the list`).toBeUndefined();
+      }
+    }
+    for (const group of TOUR_GROUPS) {
+      expect(TOURS.some((t) => t.group === group)).withContext(`${group} is empty`).toBeTrue();
+    }
+  });
+
   it('has one picker entry per tour, not one per language', () => {
     const ids = TOURS.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -165,7 +178,9 @@ describe('Director tours', () => {
   // slow its Recommendation and Co-Learning legs too, and its network is not the
   // corridor the Director map surfaces are built for. Left alone deliberately.
   const director = TOURS.filter(
-    (tour) => tour.modes.length === 1 && tour.modes[0] === 'director',
+    // A tour that pins a trained driver (the PF-CH RL tour) is watched, not
+    // planned in: it makes no Director decisions and keeps its own tempo.
+    (tour) => tour.modes.length === 1 && tour.modes[0] === 'director' && !tour.dispatcherDemo && !tour.policy,
   );
 
   it('exist', () => {
@@ -225,5 +240,18 @@ describe('Director tours', () => {
         .withContext(`${tour.id} pins an opening step without a measurement`)
         .toBeUndefined();
     }
+  });
+});
+
+
+describe('trained PF-CH RL tour', () => {
+  it('pins the bundled driver and the trained service horizon without a synthetic dispatcher', () => {
+    const tour = tourById('pf-ch-rl-corridor')!;
+    expect(tour.policy).toBe('pf_ch_rl');
+    expect(tour.infrastructureId).toBe('pf-ch-corridor-stops');
+    expect(tour.maxEpisodeSteps).toBe(320);
+    expect(tour.disturbanceIds).toEqual(['corridor-shift-incidents']);
+    expect(tour.dispatcherDemo).toBeUndefined();
+    expect(tourLegPolicy(tour, 0, null)).toBe('pf_ch_rl');
   });
 });

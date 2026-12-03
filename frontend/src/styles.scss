@@ -80,15 +80,11 @@ body {
   --layer-color-switches:       light-dark(#762C8F, #b98ad0);  /* Intercity violet - clearly distinct */
   --layer-color-signals:        #DC8C00;  /* Signal orange */
   --layer-color-grid:           light-dark(#787878, #a8a8a8);  /* Neutral grey */
-  /* Forecast conflicts. Deliberately not the error red: the live disruption ring
-     and the decision pills own that, and this is a conflict the forecast expects,
-     not a failure that has happened — so it takes the warn step of the severity
-     ramp and the two read as two states of one concern.
-     Known proximity: --layer-color-signals is a darker signal orange. The shapes
-     are unmistakable (a small triangle on one cell against a shaded stretch with
-     a large ring) and the signals layer is off by default, but if a reviewer
-     wants these further apart, this is the line to change. */
-  --layer-color-contentions:    var(--app-severity-warn);
+  /* Forecast conflicts: the conflict-area grey, the same as the ZWL's conflict
+     band (--app-zwd-conflict), so one conflict reads the same on the map and in
+     the diagram (docs/plans/plan-b-small-changes.md, item 3). Red until
+     plan-b-round2-general.md, item 3: red is kept for what has gone wrong. */
+  --layer-color-contentions:    var(--app-conflict-area);
 }
 
 
@@ -197,6 +193,26 @@ body {
   --app-on-fill:       var(--sbb-color-white);
 }
 
+/* Replay badge (docs/plans/experiment-logging-frontend-and-replay.md §9.2):
+   a dark pill with a red "recording" mark, as on television. */
+:root {
+  --app-replay-badge-bg:   light-dark(var(--sbb-color-charcoal), var(--sbb-color-milk));
+  --app-replay-badge-text: light-dark(var(--sbb-color-white), var(--sbb-color-charcoal));
+  --app-replay-badge-mark: var(--sbb-color-red);
+  /* Replay veil and watermark: a light tint over the screen and "REPLAY" across it. */
+  --app-replay-veil:      light-dark(color-mix(in srgb, var(--sbb-color-charcoal) 4%, transparent), color-mix(in srgb, var(--sbb-color-black) 18%, transparent));
+  --app-replay-watermark: light-dark(color-mix(in srgb, var(--sbb-color-charcoal) 9%, transparent), color-mix(in srgb, var(--sbb-color-milk) 10%, transparent));
+  /* Replayed clicks: a ring that widens and fades where the participant clicked. */
+  --app-replay-click:      var(--sbb-color-red);
+  --app-replay-click-fill: color-mix(in srgb, var(--sbb-color-red) 18%, transparent);
+  /* The recorded pointer in a replay: a dark arrow with a light outline, readable on any panel. */
+  --app-replay-cursor:         var(--sbb-color-charcoal);
+  --app-replay-cursor-outline: var(--sbb-color-white);
+  --app-replay-cursor-shadow:  color-mix(in srgb, var(--sbb-color-black) 35%, transparent);
+  /* Where the badge and the replay controls sit: just below the header. */
+  --app-replay-top: 4.75rem;
+}
+
 /* Reliability / uncertainty semantic colours (Tile A1, Trust kind).
    NOT calibrated trust — they colour the *level of shown reliability* and the
    *width of the uncertainty band*. Green = high & tight; amber = medium;
@@ -251,13 +267,21 @@ body {
   --app-positive: var(--sbb-color-green, #00973b);
 }
 
-/* Zug-Weg-Diagramm (widget B4) — a forecast contention ribbon is a
-   severity-error concept (two trains will block each other), so it reuses that
-   hue at a translucent fill that keeps the train lines on top readable. The
-   single-track section is a neutral infrastructure fact, not an alarm. */
+/* A forecast conflict (two trains will block each other) is an area of
+   caution, not an alarm: a dark grey, drawn with a dotted outline, so it stays
+   apart from the light single-track bands and the rails, from red (what has
+   gone wrong) and from the KI's yellow-orange. One token for the ZWL and the
+   map (docs/plans/plan-b-round2-general.md, item 3). */
 :root {
-  --app-zwd-conflict: var(--app-severity-error);
-  --app-zwd-conflict-fill: color-mix(in srgb, var(--app-severity-error) 16%, transparent);
+  --app-conflict-area: light-dark(var(--sbb-color-iron), var(--sbb-color-cement));
+}
+
+/* Time-distance diagram (ZWL, widget B4) — the forecast contention ribbon in
+   the conflict-area grey, at a translucent fill that keeps the train lines on
+   top readable. The single-track section is a neutral infrastructure fact. */
+:root {
+  --app-zwd-conflict: var(--app-conflict-area);
+  --app-zwd-conflict-fill: color-mix(in srgb, var(--app-conflict-area) 12%, transparent);
   --app-zwd-single-track: color-mix(in srgb, var(--app-border) 55%, transparent);
   /* Delay localisation: where a delay arises (error), grows (warn) and is
      made up (positive) — the existing severity/positive hues, not new ones. */
@@ -269,7 +293,7 @@ body {
      like a delay that grows, mixed with the text colour: plain orange text is
      below 2:1 on a light surface. */
   --app-train-delay: color-mix(in srgb, var(--app-severity-warn) 55%, var(--app-text));
-  /* The chosen Zug-Weg section, tinted on the track map: the prediction kind's
+  /* The chosen ZWL section, tinted on the track map: the prediction kind's
      hue (the diagram's widget kind), light enough to keep the rails readable. */
   --app-zwd-route: color-mix(in srgb, var(--app-kind-prediction) 22%, transparent);
 }
@@ -876,3 +900,7 @@ app-panel-plugin-host.runtime-toggle-composite[data-panel-type='toggle-view']
 
 /* <<< GLOBAL toggle-view split orientation support */
 
+
+/* Semantic agent action marks on existing controls; never an input driver. */
+[data-dispatcher-highlight="planned"] { outline: 2px dashed var(--app-select-color); outline-offset: 3px; }
+[data-dispatcher-highlight="executed"], [data-dispatcher-highlight="effective"] { outline: 2px solid var(--sbb-color-green); outline-offset: 3px; }

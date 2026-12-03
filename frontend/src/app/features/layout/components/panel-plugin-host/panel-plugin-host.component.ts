@@ -1,5 +1,6 @@
 import { Component, HostBinding, Input, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { PanelInstance } from '../../../../core/layout';
+import { UiConfigService } from '../../../../core/config/ui-config.service';
 
 import { NotificationsPanelComponent } from '../../../notifications-panel/notifications-panel.component';
 import { TriagedEventsComponent } from '../../../triaged-events/triaged-events.component';
@@ -24,7 +25,7 @@ import { WhatifCompareComponent } from '../../../whatif-compare/whatif-compare.c
 import { ProposalCompareComponent } from '../../../proposal-compare/proposal-compare.component';
 import { ReflectionPromptComponent } from '../../../reflection-prompt/reflection-prompt.component';
 import { RiskUncertaintyPanelComponent } from '../../../risk-uncertainty/risk-uncertainty-panel.component';
-import { ZugWegDiagrammComponent } from '../../../zug-weg-diagramm/zug-weg-diagramm.component';
+import { ZwlComponent } from '../../../zwl/zwl.component';
 import { DirectorDivergenceComponent } from '../../../director-divergence/director-divergence.component';
 import { DecisionLogPanelComponent } from '../../../decision-log/decision-log-panel.component';
 import { AiTrackRecordComponent } from '../../../ai-track-record/ai-track-record.component';
@@ -55,7 +56,7 @@ type ViewMode = 'only-map' | 'only-marey' | 'split';
 @Component({
   selector: 'app-panel-plugin-host',
   standalone: true,
-  imports: [TranslocoPipe, 
+  imports: [TranslocoPipe,
     ViewToggleComponent,ToolbarComponent,
     LayerVisibilityComponent,
     GoalAchievementPanelComponent,
@@ -83,7 +84,7 @@ type ViewMode = 'only-map' | 'only-marey' | 'split';
     ProposalCompareComponent,
     ReflectionPromptComponent,
     RiskUncertaintyPanelComponent,
-    ZugWegDiagrammComponent,
+    ZwlComponent,
     DirectorDivergenceComponent,
     DecisionLogPanelComponent,
     AiTrackRecordComponent,
@@ -118,6 +119,7 @@ export class PanelPluginHostComponent implements OnInit, OnDestroy {
   }
 
   readonly store = inject(SessionStore);
+  readonly uiConfig = inject(UiConfigService);
 
   
   // >>> toggle-view-marey-update

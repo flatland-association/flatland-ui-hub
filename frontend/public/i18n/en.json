@@ -59,6 +59,7 @@
     "mode": "mode",
     "guidedDemo": "Guided demo",
     "step": "Step:",
+    "stepMin": "Minute:",
     "grid": "Grid:",
     "agents": "Agents:",
     "interventions": "Interventions:",
@@ -75,7 +76,9 @@
     "autosaveFailed": "Autosave failed — export now",
     "sinkOk": "Saved on server",
     "sinkOkTitle": "A copy of this session record is stored on the study server",
-    "sinkFailed": "Server copy failed — export now"
+    "sinkFailed": "Server copy failed — export now",
+    "streamLogFailed": "Logging incomplete",
+    "streamLogFailedTitle": "Clicks, calls or train movements could not be stored in this browser (private window or storage full). Export now."
   },
   "welcome": {
     "subtitle": "A Human-AI Teaming Playground",
@@ -93,6 +96,10 @@
       "experiments": {
         "title": "Experiments",
         "subtext": "A prepared, reproducible condition: premade plan, chosen disturbances, study layout."
+      },
+      "workshop": {
+        "title": "Workshop",
+        "subtext": "The prepared runs of a workshop. Open the link on your card, or pick your run here."
       }
     },
     "field": {
@@ -106,7 +113,8 @@
       "height": "Height",
       "agents": "# Agents",
       "maxSteps": "Max Steps",
-      "participant": "Participant ID"
+      "participant": "Participant ID",
+      "workshopRun": "Run"
     },
     "trains": "{{count}} trains",
     "network": {
@@ -133,9 +141,20 @@
       "seed": {
         "label": "Seed (optional)",
         "placeholder": "empty = new random run"
+      },
+      "group": {
+        "introduction": "Introduction",
+        "recommendation": "Recommendation",
+        "co-learning": "Co-Learning",
+        "director": "Director",
+        "learning": "The AI learns",
+        "watch": "Dispatcher demos"
       }
     },
     "experimentsNote": "First cut. Only scenarios that ship a premade plan are offered, so a run is reproducible. Each run is saved as a session record in this browser; counterbalanced mode order is not built yet — that is the Experiment entity in the plan.",
+    "build": {
+      "unversioned": "This build has uncommitted changes or no version stamp. Session records will not name the exact code version."
+    },
     "experiments": {
       "kind": {
         "condition": "Study condition",
@@ -150,7 +169,8 @@
     "start": {
       "tour": "Start tour",
       "session": "Start session",
-      "experiment": "Start experiment"
+      "experiment": "Start experiment",
+      "none": "Start"
     },
     "summary": {
       "tour": "You start the tour “{{name}}”: {{modes}}, about {{minutes}} min.",
@@ -162,17 +182,19 @@
       "networkGuided": "the Guided Demo Environment",
       "networkRandom": "a random network ({{w}} × {{h}}, {{n}} trains)",
       "layoutDefault": "the default layout",
-      "layoutNamed": "“{{name}}”"
+      "layoutNamed": "“{{name}}”",
+      "none": "Choose how you want to start."
     },
     "experimentFixed": "Fixed for this condition: {{scenario}}, with its disruption. Every participant meets the same situation.",
     "participantPlaceholder": "e.g. P07",
     "participantHint": "Stamped into the session record. Use a pseudonym, never a name.",
     "records": {
-      "saved": "Session records saved in this browser: {{count}}",
-      "download": "Download all",
-      "delete": "Delete all",
-      "confirmDelete": "Delete every session record saved in this browser? Download them first if you still need them.",
       "full": "The browser storage is full: the latest session record could not be saved. Download and delete the saved records."
+    },
+    "workshop": {
+      "participantPlaceholder": "e.g. A07",
+      "participantHint": "The code on your card. It links your runs and is stored with them. Never a name.",
+      "note": "Each run takes about fifteen minutes and ends in a questionnaire. Your run is recorded."
     }
   },
   "tours": {
@@ -186,19 +208,23 @@
     },
     "colearning-interview": {
       "name": "Co-Learning: interview walk-through",
-      "description": "Introduction to the topic and aim of the interview, then the Walensee disruption in Co-Learning mode with the modules marked, and finally all modules with learning theory. No survey: the interview asks the questions."
+      "description": "Introduction to the topic and aim of the interview, then the Walensee disruption in Co-Learning mode with the modules marked, and finally all modules with learning theory. No survey: the interview asks the questions.",
+      "short": "Interview walk-through"
     },
     "colearning-interview-counter-train": {
       "name": "Co-Learning: interview walk-through · counter-train",
-      "description": "The interview walk-through with a harder incident: a train stops inside the Walensee single-track section while another comes the other way, and the AI proposes something other than the plan. No survey: the interview asks the questions."
+      "description": "The interview walk-through with a harder incident: a train stops inside the Walensee single-track section while another comes the other way, and the AI proposes something other than the plan. No survey: the interview asks the questions.",
+      "short": "Interview walk-through · counter-train"
     },
     "colearning-walkthrough-survey": {
       "name": "Co-Learning: walk-through with survey",
-      "description": "The Walensee disruption in Co-Learning mode with the modules marked, through the shift summary, event simulation and AI-learns card, then a short questionnaire: Co-Learning, workload (NASA-TLX) and user experience (UEQ-S)."
+      "description": "The Walensee disruption in Co-Learning mode with the modules marked, through the shift summary, event simulation and AI-learns card, then a short questionnaire: Co-Learning, workload (NASA-TLX) and user experience (UEQ-S).",
+      "short": "Walk-through with survey"
     },
     "colearning-advanced": {
       "name": "Co-Learning advanced: play the sandbox",
-      "description": "The Walensee single-track section with a train broken down in it and a counter-train approaching, in Co-Learning mode with the modules marked; after the shift the decision moment is replayed in the sandbox with other options (hold until a chosen step, proceed, reroute), each simulated to the end and compared with your run. No survey."
+      "description": "The Walensee single-track section with a train broken down in it and a counter-train approaching, in Co-Learning mode with the modules marked; after the shift the decision moment is replayed in the sandbox with other options (hold until a chosen step, proceed, change route), each simulated to the end and compared with your run. No survey.",
+      "short": "Advanced: play the sandbox"
     },
     "colearning-experiment": {
       "name": "Co-Learning experiment (with survey)",
@@ -218,7 +244,199 @@
     },
     "corridor-director": {
       "name": "PF–CH corridor: the AI dispatches (Director)",
-      "description": "Director mode on the Pfäffikon SZ–Chur corridor with sixteen trains that stop on the way: the AI dispatches every train and re-plans on its own; you choose the objective, preview it and commit it. Planning takes about a minute. No survey."
+      "description": "Director mode on the Pfäffikon SZ–Chur corridor with sixteen trains that stop on the way: the AI dispatches every train and re-plans on its own; you choose the objective, preview it and commit it. Planning takes about a minute. No survey.",
+      "short": "PF–CH corridor: the AI dispatches"
+    },
+    "plan-b-p01": {
+      "name": "Plan B round 1 example",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "dispatcher-recommendation": {
+      "name": "Recommendation: breakdown and reroute",
+      "description": "A train breaks down. Watch the dispatcher plan and accept a reroute after three decision ticks."
+    },
+    "dispatcher-director": {
+      "name": "Director: a goal change in the running plan",
+      "description": "Watch the dispatcher set goal weights, then change punctuality priority. See when the controller plan adopts them."
+    },
+    "dispatcher-team": {
+      "name": "Team: you and a digital shift partner",
+      "description": "A train breaks down. The digital shift partner proposes a reroute and waits: nothing happens until you approve or decline it."
+    },
+    "colearning-kolb": {
+      "short": "Kolb: experience, observe, understand, try out"
+    },
+    "marl-lab-colearning": {
+      "short": "MARL lab · Co-Learning"
+    },
+    "marl-lab-director": {
+      "short": "MARL lab · Director"
+    },
+    "dispatcher-shift": {
+      "name": "A whole shift: watch the dispatcher",
+      "description": "16 trains, several incidents. Watch the synthetic dispatcher work through a whole shift."
+    },
+    "dispatcher-shift-team": {
+      "name": "A whole shift: you and the shift partner",
+      "description": "16 trains, several incidents. The digital shift partner proposes; you approve or decline each step."
+    },
+    "pf-ch-rl-corridor": {
+      "name": "PF-CH · trained RL dispatcher",
+      "short": "PF-CH RL · 16 trains",
+      "description": "Sixteen trains, 48 required stops and four scripted faults. The trained RL policy drives this known demo. Other timetables are outside the demonstrated scope. About 3 minutes, no survey."
+    },
+    "plan-b-p02": {
+      "name": "Plan B · participant 02",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "plan-b-p03": {
+      "name": "Plan B · participant 03",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "plan-b-p04": {
+      "name": "Plan B · participant 04",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "plan-b-p05": {
+      "name": "Plan B · participant 05",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "plan-b-p06": {
+      "name": "Plan B · participant 06",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "plan-b-p07": {
+      "name": "Plan B · participant 07",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "plan-b-p08": {
+      "name": "Plan B · participant 08",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "plan-b-p09": {
+      "name": "Plan B · participant 09",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "plan-b-p10": {
+      "name": "Plan B · participant 10",
+      "description": "Tutorial and four scenarios in Co-Learning mode with the reduced study UI, then the questionnaire."
+    },
+    "ws-a1-rec-weesen": {
+      "name": "Workshop A1 · Supportive AI (Recommendation)",
+      "description": "Workshop experiment: one Walensee disruption with an AI that recommends and shows its uncertainty, then the questionnaire."
+    },
+    "ws-a2-col-single-track": {
+      "name": "Workshop A2 · Co-Learning AI",
+      "description": "Workshop experiment: one Walensee disruption with an AI that offers neutral options, a reflection and a shift summary, then the questionnaire."
+    },
+    "ws-b1-col-weesen": {
+      "name": "Workshop B1 · Co-Learning AI",
+      "description": "Workshop experiment: one Walensee disruption with an AI that offers neutral options, a reflection and a shift summary, then the questionnaire."
+    },
+    "ws-b2-rec-single-track": {
+      "name": "Workshop B2 · Supportive AI (Recommendation)",
+      "description": "Workshop experiment: one Walensee disruption with an AI that recommends and shows its uncertainty, then the questionnaire."
+    },
+    "plan-b-r2-tutorial-colearning": {
+      "name": "Tutorial Co-Learning",
+      "description": "The tutorial scenario in Co-Learning mode with the round 2 study UI, then the shift summary. No questionnaire."
+    },
+    "plan-b-r2-tutorial-recommendation": {
+      "name": "Tutorial Recommendations",
+      "description": "The tutorial scenario in Recommendation mode with the round 2 study UI, then the shift summary. No questionnaire."
+    },
+    "plan-b-r2-colearning-p01": {
+      "name": "Round 2 · Co-Learning · participant 01",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p02": {
+      "name": "Round 2 · Co-Learning · participant 02",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p03": {
+      "name": "Round 2 · Co-Learning · participant 03",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p04": {
+      "name": "Round 2 · Co-Learning · participant 04",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p05": {
+      "name": "Round 2 · Co-Learning · participant 05",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p06": {
+      "name": "Round 2 · Co-Learning · participant 06",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p07": {
+      "name": "Round 2 · Co-Learning · participant 07",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-colearning-p08": {
+      "name": "Round 2 · Co-Learning · participant 08",
+      "description": "Three scenarios in Co-Learning mode with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p01": {
+      "name": "Round 2 · Recommendation · participant 01",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p02": {
+      "name": "Round 2 · Recommendation · participant 02",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p03": {
+      "name": "Round 2 · Recommendation · participant 03",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p04": {
+      "name": "Round 2 · Recommendation · participant 04",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p05": {
+      "name": "Round 2 · Recommendation · participant 05",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p06": {
+      "name": "Round 2 · Recommendation · participant 06",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p07": {
+      "name": "Round 2 · Recommendation · participant 07",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-r2-recommendation-p08": {
+      "name": "Round 2 · Recommendation · participant 08",
+      "description": "Three scenarios in Recommendation mode (control group) with the round 2 study UI, then the shift summary and the questionnaire."
+    },
+    "plan-b-uc2": {
+      "name": "Plan B · UC2-01",
+      "description": "The Walensee disruption in Co-Learning mode with the reduced study UI, then the post-session survey."
+    },
+    "uc2-rl-tutorial": {
+      "name": "Tutorial · trained RL dispatcher",
+      "short": "Tutorial RL",
+      "description": "The trained RL policy runs the original Tutorial scenario, preserving native faults, speeds and timetable. No survey."
+    },
+    "uc2-rl-1": {
+      "name": "UC2-1 · trained RL dispatcher",
+      "short": "UC2-1 RL",
+      "description": "The trained RL policy runs the original UC2-1 scenario, preserving native faults, speeds and timetable. No survey."
+    },
+    "uc2-rl-2": {
+      "name": "UC2-2 · trained RL dispatcher",
+      "short": "UC2-2 RL",
+      "description": "The trained RL policy runs the original UC2-2 scenario, preserving native faults, speeds and timetable. No survey."
+    },
+    "uc2-rl-3": {
+      "name": "UC2-3 · trained RL dispatcher",
+      "short": "UC2-3 RL",
+      "description": "The trained RL policy runs the original UC2-3 scenario, preserving native faults, speeds and timetable. No survey."
+    },
+    "uc2-rl-4": {
+      "name": "UC2-4 · trained RL dispatcher",
+      "short": "UC2-4 RL",
+      "description": "The trained RL policy runs the original UC2-4 scenario, preserving native faults, speeds and timetable. No survey."
     },
     "director-oversight": {
       "name": "Walensee: supervise the AI (Director)",
@@ -334,37 +552,56 @@
       "finished": {
         "title": "Episode finished",
         "message": "All agents have reached their target."
+      },
+      "timeUp": {
+        "title": "Episode finished",
+        "message": "Time is up: {{notArrived}} of {{total}} trains have not arrived."
       }
     },
     "train": {
       "malfunction": {
         "title": "Malfunction",
-        "message": "{{train}} is malfunctioning ({{steps}} steps remaining)."
+        "message": "{{train}} is malfunctioning ({{steps}} steps remaining).",
+        "messageMin": "{{train}} is malfunctioning ({{steps}} min remaining).",
+        "messageOne": "{{train}} is malfunctioning (1 step remaining).",
+        "short": "Malfunction, {{steps}} steps remaining.",
+        "shortMin": "Malfunction, {{steps}} min remaining.",
+        "shortOne": "Malfunction, 1 step remaining."
       },
       "overridePending": {
         "title": "Override active",
-        "message": "{{train}}: operator override {{direction}} pending."
+        "message": "{{train}}: operator override {{direction}} pending.",
+        "short": "Override {{direction}} pending."
+      },
+      "systemHold": {
+        "title": "Held by the system",
+        "message": "{{train}}: held by the system until a decision is taken.",
+        "short": "Held by the system until a decision."
       },
       "decisionPending": {
         "title": "Decision pending",
-        "message": "{{train}} reaches a {{cell}} at ({{row}},{{col}}) in {{distance}} cells."
+        "message": "{{train}} reaches a {{cell}} at ({{row}},{{col}}) in {{distance}} cells.",
+        "short": "Decision: {{cell}} at ({{row}},{{col}}) in {{distance}} cells."
       }
     },
     "override": {
       "riskIncrease": {
         "title": "Override risk increase",
-        "message": "{{train}}: deadlocks may increase ({{before}} → {{after}})."
+        "message": "{{train}}: deadlocks may increase ({{before}} → {{after}}).",
+        "short": "Override: deadlocks may increase ({{before}} → {{after}})."
       },
       "fewerArrivals": {
         "title": "Override reduces arrivals",
-        "message": "{{train}}: fewer agents may finish ({{before}} → {{after}})."
+        "message": "{{train}}: fewer agents may finish ({{before}} → {{after}}).",
+        "short": "Override: fewer agents may finish ({{before}} → {{after}})."
       }
     },
     "direction": {
       "left": "LEFT",
       "forward": "FORWARD",
       "right": "RIGHT",
-      "reroute": "REROUTE"
+      "reroute": "CHANGE ROUTE",
+      "stop": "STOP"
     },
     "cell": {
       "switch": "switch",
@@ -472,6 +709,28 @@
           "description": "A train stops in Weesen, just before the single-track section it was due to cross first."
         }
       }
+    },
+    "corridor-shift-incidents": {
+      "name": "Dispatcher shift: four corridor train delays",
+      "description": "A reproducible demonstration with four authored train delays on the 16-service corridor. This setup does not establish dispatcher performance.",
+      "events": {
+        "0": {
+          "label": "Train fault: 12 steps",
+          "description": "The eastbound service from Schuebelbach to Walenstadt has a temporary train fault."
+        },
+        "1": {
+          "label": "Train fault: 10 steps",
+          "description": "The westbound service from Bad Ragaz to Bilten has a temporary train fault."
+        },
+        "2": {
+          "label": "Train fault: 14 steps",
+          "description": "The service from Ziegelbruecke to Landquart has a temporary train fault later in the shift."
+        },
+        "3": {
+          "label": "Train fault: 12 steps",
+          "description": "The later-departing service from Siebnen to Ziegelbruecke has a temporary train fault."
+        }
+      }
     }
   },
   "policies": {
@@ -506,6 +765,16 @@
     "plan": {
       "label": "Scripted Plan",
       "description": "Drives every train along the scenario's premade plan; trains the plan does not cover, or that the operator overrode, fall back to deadlock avoidance."
+    },
+    "pf_ch_rl": {
+      "label": "PF-CH RL · trained demos",
+      "description": "Learned policy trained on the published PF-CH demos. It controls the trains directly; changed timetables and other maps are outside the validated scope.",
+      "unavailable": "The PF-CH RL policy is unavailable on this server. This session remains stopped."
+    },
+    "uc2_rl": {
+      "label": "UC2 RL · trained demos",
+      "description": "Learned policy trained for the original UC2-1 to UC2-4 and tutorial scenarios. It controls the trains directly.",
+      "unavailable": "The UC2 RL policy is unavailable on this server. This session remains stopped."
     }
   },
   "panels": {
@@ -539,9 +808,10 @@
     "problemOverview": "Problem Overview",
     "trainDetail": "Train detail",
     "agentInspector": "Agent Inspector",
-    "decisionLog": "Decision Log",
+    "decisionLog": "Decision log and reflection",
+    "decisionLogOnly": "Decision log",
     "riskAndImpact": "Situation: risk & impact",
-    "planAiHuman": "Plan / AI / human",
+    "planAiHuman": "Action options",
     "riskUncertainty": "Risk & Uncertainty",
     "aiActivity": "AI Activity",
     "goalAchievement": "Goal Achievement",
@@ -564,7 +834,8 @@
   "train": {
     "name": "Train {{n}}",
     "slackLeft": "{{n}} left",
-    "late": "+{{n}} late",
+    "late": "+{{n}} steps late",
+    "lateOne": "+1 step late",
     "now": "now",
     "inSteps": "in {{n}}",
     "arr": "Arr.",
@@ -604,6 +875,7 @@
     "arrived": "{{n}}/{{total}} arrived",
     "arrivedPct": "{{pct}}% arrived",
     "step": "Step",
+    "stepMin": "Minute",
     "active": "active",
     "delayed": "delayed",
     "malfunctionOne": "malfunction",
@@ -697,7 +969,10 @@
     },
     "status": {
       "arrived": "arrived",
-      "depIn": "dep in {{n}}",
+      "depIn": "dep in {{n}} steps",
+      "depInOne": "dep in 1 step",
+      "disruption": "⚠ disruption, {{n}} steps left",
+      "disruptionOne": "⚠ disruption, 1 step left",
       "ready": "ready"
     }
   },
@@ -735,6 +1010,7 @@
     "conflict": "Conflict · {{n}} trains",
     "conflictAt": "Conflict at {{name}} · {{n}} trains",
     "inSteps": "· in {{s}} steps",
+    "inStepsMin": "· in {{s}} min",
     "trains": "{{n}} trains take another route",
     "trainsOne": "One train takes another route",
     "trainsWaiting": "{{n}} another route · {{w}} waiting",
@@ -772,10 +1048,14 @@
     "policy": "Policy",
     "episodeFinished": "Episode finished",
     "stepsRemaining": "Steps remaining",
+    "stepsRemainingMin": "Minutes remaining",
     "finishSurvey": "Finish & survey",
     "finishModeSurvey": "Finish mode & survey →",
     "finishTour": "Finish tour",
-    "nextMode": "Next mode →"
+    "nextMode": "Next mode →",
+    "runError": "The simulation stopped because of an error.",
+    "runErrorExperiment": "Please tell the experimenter.",
+    "reflectionsMissing": "{{n}} decision(s) still without a reflection. They are marked in the decision log."
   },
   "rec": {
     "empty": "No active recommendations",
@@ -834,7 +1114,7 @@
     "preview": {
       "pinned": "Preview pinned",
       "pin": "Pin preview",
-      "hintPinned": "The reroute stays visible on the track diagram & time-distance diagram",
+      "hintPinned": "The changed route stays visible on the track diagram & time-distance diagram",
       "hintHover": "Hovering shows the changed route on the track diagram & time-distance diagram"
     },
     "accept": "Accept",
@@ -867,10 +1147,12 @@
     "aiSuggestionTitle": "The AI’s suggestion at the time of the decision",
     "exportJson": "Export JSON",
     "clear": "Clear",
+    "showEntries": "Show entries",
+    "hideEntries": "Hide entries",
     "action": {
       "hold": "Hold",
       "proceed": "Proceed",
-      "reroute": "Reroute"
+      "reroute": "Change route"
     },
     "verb": {
       "accepted": "Accepted",
@@ -878,7 +1160,15 @@
       "rejected": "Rejected",
       "directive": "Directive set"
     },
-    "wholePlan": "Whole plan"
+    "wholePlan": "Whole plan",
+    "openCount": "{{n}} open",
+    "showOpenReflections": "Show open reflections",
+    "reflectionOpen": "Add reflection",
+    "viewDecision": "View",
+    "hideDecision": "Hide",
+    "decidedAt": "Already decided · step {{n}} · for information only",
+    "decidedAtMin": "Already decided · minute {{n}} · for information only",
+    "reflectionDone": "Reflection recorded"
   },
   "rationale": {
     "title": "Why this decision?",
@@ -899,7 +1189,8 @@
       "deadlock": "Avoid deadlock",
       "critical": "Critical situation",
       "experience": "Experience",
-      "other": "Other"
+      "other": "Other",
+      "unknown": "Don’t know"
     }
   },
   "effect": {
@@ -930,7 +1221,7 @@
     "impact": {
       "eta": "Reaches the spot in",
       "clears": "Spot clears in",
-      "reroute": "Reroute possible",
+      "reroute": "Another route possible",
       "steps": "{{n}} steps",
       "yes": "yes",
       "no": "no"
@@ -952,13 +1243,15 @@
     "reachesIn": "Reaches the spot in",
     "clearsIn": "Spot clears in",
     "steps": "{{n}} steps",
+    "stepsMin": "{{n}} min",
     "buffer": "Time buffer",
     "bufferNone": "none — the train would stand for {{n}} steps",
+    "bufferNoneMin": "none — the train would stand for {{n}} min",
     "bufferTight": "just enough",
     "measures": "Possible measures",
     "measureHold": "Hold",
-    "measureHoldOrReroute": "Hold or reroute",
-    "handoff": "Decide under “Plan / AI / human”.",
+    "measureHoldOrReroute": "Hold or change route",
+    "handoff": "Decide under “Action options”.",
     "autonomous": "AI handling autonomously",
     "recommendedTag": "Recommended",
     "notAvailable": "n/a",
@@ -982,7 +1275,7 @@
       "fits": "Fits here as well. It speaks for: {{measure}}. The options stay equal; the decision is yours.",
       "measure": {
         "hold": "Hold",
-        "reroute": "Reroute",
+        "reroute": "Change route",
         "proceed": "Proceed",
         "ai": "the AI proposal"
       }
@@ -1227,7 +1520,7 @@
     "active": "Active",
     "preferred": "Fits the preference you taught me — {{why}}. A suggestion, not a preselection.",
     "unchanged": "Runs every train like the current plan.",
-    "reroutes": "Reroutes {{n}} train(s).",
+    "reroutes": "Changes the route of {{n}} train(s).",
     "holds": "{{n}} wait instead of taking another route.",
     "stabilityHint": "Stability {{hint}}.",
     "fellBackTo": "The planner takes {{plan}} here — the search found nothing better.",
@@ -1239,7 +1532,7 @@
     "simDelay": "Delay {{delta}}",
     "simArrivals": "Arrivals {{delta}} ({{arrived}}/{{trains}})",
     "simConnections": "Connections {{delta}} ({{kept}}/{{keptOf}})",
-    "contradicts": "Careful: the simulation contradicts the assessment above. The models judge rerouted paths too optimistically — when in doubt, the replay counts.",
+    "contradicts": "Careful: the simulation contradicts the assessment above. The models judge changed routes too optimistically — when in doubt, the replay counts.",
     "applying": "Committing …",
     "applied": "Applied",
     "apply": "Commit",
@@ -1254,8 +1547,8 @@
     "identicalToRunning": "identical to the running plan",
     "simFailed": "The simulation failed — the model values above stand.",
     "planFailed": "The strategies could not be planned.",
-    "previewComputing": "The reroute is being computed.",
-    "previewPause": "Pause the run — then the reroute is computed and can be clicked here.",
+    "previewComputing": "The changed route is being computed.",
+    "previewPause": "Pause the run — then the changed route is computed and can be clicked here.",
     "previewNoPlan": "First “Compute options” — without a plan there is no route to show.",
     "previewNoRoute": "No route is available for this goal.",
     "limitedBy": "limited by {{factor}} ({{value}})",
@@ -1414,7 +1707,8 @@
       "apply": "Apply",
       "moveEarlier": "{{train}} {{n}} place(s) earlier",
       "moveLater": "{{train}} {{n}} place(s) later",
-      "youMoved": "You moved {{moves}}."
+      "youMoved": "You moved {{moves}}.",
+      "applying": "Applying…"
     },
     "chip": {
       "movedEarlier": "Moved {{n}} earlier than the AI proposal",
@@ -1515,7 +1809,7 @@
       "steeredGroup": "Steered",
       "sideEffects": "Not steered, but affected",
       "untouched": "Untouched: {{trains}}",
-      "planDetail": "The reroute in detail",
+      "planDetail": "The changed route in detail",
       "inOrder": "{{n}} trains in the order",
       "goesFirst": "goes through the section first",
       "holdsUntil": "holds until {{train}} is clear",
@@ -1539,13 +1833,14 @@
     }
   },
   "proposals": {
-    "titleTooltip": "Plan, AI proposal and your choice for the selected train, all computed equally far ahead.",
-    "note": "Three courses for the chosen train: the plan without intervention, the AI’s proposal and your choice. None of it is carried out until you take one of the three.",
+    "titleTooltip": "No intervention, AI proposal and your choice for the selected train, all computed equally far ahead.",
+    "note": "Three courses for the chosen train: no intervention, the AI’s proposal and your choice. None of it is carried out until you take one of the three.",
+    "noteNoHuman": "Two courses for the chosen train: no intervention and the AI’s proposal. Neither is carried out until you take one.",
     "empty": "Choose a train — on the map, in the timetable or in the impact panel.",
     "optionAria": "Your option",
-    "noReroute": "There is no reroute for this train here.",
+    "noReroute": "There is no other route for this train here.",
     "loading": "Computing the courses…",
-    "plan": "Plan",
+    "plan": "No intervention",
     "ai": "AI",
     "human": "Human",
     "planSub": "without intervention",
@@ -1554,19 +1849,23 @@
     "atDestination": "{{done}}/{{total}} trains at their destination",
     "taken": "✓ taken",
     "taking": "taking it…",
-    "keepPlan": "Keep the plan",
+    "keepPlan": "Don’t intervene",
     "takeAi": "Take the AI plan",
+    "previewAi": "Preview",
+    "previewHuman": "Preview",
+    "previewAsOf": "As of step {{n}}",
+    "previewAsOfMin": "As of minute {{n}}",
     "takeHuman": "Take “{{label}}”",
     "order": "Order: {{order}}",
-    "placeholder": "Choose an option above, then we compute your course.",
+    "placeholder": "Choose an option, then we compute your course.",
     "compare": "Comparison",
-    "lessIsBetter": "less is better",
     "notAvailable": "n/a",
-    "aiMatchesPlan": "The AI would stay with the plan here: its best order changes no arrival.",
-    "hideAlternatives": "Hide further AI orders",
-    "showAlternatives": "Further AI orders ({{n}})",
+    "aiMatchesPlan": "This AI course changes no arrival compared with no intervention.",
+    "hideAlternatives": "Hide further AI courses",
+    "showAlternatives": "Further AI courses ({{n}})",
     "holdCaveat": "In the prototype the train stops with this; you give the release yourself once the spot is clear.",
     "aiTakenCaveat": "The trains now run by the AI’s plan. “vs. plan” still measures against the original timetable.",
+    "aiTakenCaveatKept": "The trains now run by the AI’s plan; trains with your decision (stop, turn, reroute) keep it. “vs. plan” still measures against the original timetable.",
     "option": {
       "hold": "Hold",
       "holdHint": "The train stays put until you release it again.",
@@ -1574,28 +1873,57 @@
       "holdUntilClearHint": "The train waits until the spot is clear again, then carries on.",
       "proceed": "Proceed",
       "proceedHint": "The train carries on without intervention.",
-      "reroute": "Reroute",
-      "rerouteHint": "The train takes a route around the blocked spot and still calls at its stops."
+      "reroute": "Change route",
+      "rerouteHint": "Draw the train's route on the map, over the switches you choose."
     },
     "computeFailed": "The courses could not be computed.",
     "applyFailed": "The course could not be taken.",
     "notArriving": "does not arrive",
     "step": "Step {{n}}",
+    "stepMin": "Minute {{n}}",
     "stepOnPlan": "Step {{n}} · on plan",
+    "stepOnPlanMin": "Minute {{n}} · on plan",
     "stepVsPlan": "Step {{n}} · {{delta}} vs. plan",
+    "stepVsPlanMin": "Minute {{n}} · {{delta}} vs. plan",
     "axis": {
       "lateness": "Delay against the timetable",
       "time": "Time in the network",
       "unit": "steps",
       "stops": "Skipped stops",
-      "stopsUnit": "stops"
+      "stopsUnit": "stops",
+      "unitMin": "min"
     },
     "strandedOne": "With “{{name}}” at least one train does not arrive within the period considered — the figures are only partly comparable.",
     "strandedMany": "With {{names}} trains do not arrive within the period considered — the figures are only partly comparable.",
     "and": "and",
     "quoted": "“{{name}}”",
     "computing": "Working out “{{option}}” …",
-    "compareNote": "Totals over all trains, in simulation steps."
+    "compareNote": "Totals over all trains, in simulation steps.",
+    "compareNoteMin": "Totals over all trains, in minutes.",
+    "previewExpired": "The simulation or plan has changed. Refresh the courses before taking one.",
+    "refreshCourses": "Refresh courses",
+    "inspectCourse": "Show this course",
+    "course": {
+      "rl": "The model’s own course",
+      "branch": "Take the {{direction}} branch at step {{step}}",
+      "branchMin": "Take the {{direction}} branch at minute {{step}}",
+      "wait": "Wait {{n}} steps from step {{step}}",
+      "waitMin": "Wait {{n}} minutes from minute {{step}}",
+      "left": "left",
+      "forward": "straight",
+      "right": "right",
+      "waitOne": "Wait one step from step {{step}}",
+      "waitOneMin": "Wait one minute from minute {{step}}"
+    },
+    "drawRoute": "Press on the train on the map and drag its route over the switches. Release to see the course; Esc cancels.",
+    "noDrawnRoute": "There is no route through the cells you drew.",
+    "drawnRouteLeft": "The train has already left the route you drew. Draw it again from where the train is now.",
+    "aiValidFor": "Can be taken for another {{seconds}} s; after that it is recomputed.",
+    "aiRecomputing": "Computing a new AI course…",
+    "aiPending": "The AI course takes over in about {{seconds}} s. Until then the trains run as they do now.",
+    "aiPendingPaused": "The AI course takes over once the simulation runs on. Until then the trains run as they do now.",
+    "aiRefreshed": "The earlier AI course no longer fitted the situation. This one is new.",
+    "courseRejected": "The AI course no longer fitted the situation when it was due, so it was not carried out. Choose a course again."
   },
   "zwl": {
     "empty": "Select a train to see its time-distance trajectory.",
@@ -1611,14 +1939,18 @@
     "contentionAtStation": "Conflict at {{name}}",
     "contentionAtCell": "Conflict at cell {{row}}, {{col}}",
     "contentionDetail": "{{trains}} trains · in {{n}} step(s)",
+    "contentionDetailMin": "{{trains}} trains · in {{n}} min",
     "contentionDetailNow": "{{trains}} trains · now",
     "holdMark": "Train {{train}} waits here {{n}} step(s) instead of taking another route",
+    "holdMarkMin": "Train {{train}} waits here {{n}} min instead of taking another route",
     "agentTitle": "{{name}} (train {{train}}): {{problems}}",
     "released": "{{name}} — released {{rank}}. in the action",
-    "predicted": " · {{delta}} min predicted",
+    "predicted": " · {{delta}} steps predicted",
+    "predictedMin": " · {{delta}} min predicted",
     "clickToPin": "Click the cell to pin",
     "optionsAria": "Options for {{name}}",
     "compareInPanel": "{{name}} · compare in the panel",
+    "closeTrainOptions": "Close the options",
     "panUp": "Pan up",
     "panLeft": "Pan left",
     "panRight": "Pan right",
@@ -1628,13 +1960,14 @@
     "opacity": "Rail tiles opacity",
     "problem": {
       "malfunctionLeft": "Disruption — {{n}} step(s) left",
+      "malfunctionLeftMin": "Disruption — {{n}} min left",
       "malfunction": "Disruption",
       "delay": "Delay {{n}}",
       "blockedBy": "blocked by train {{train}} at ({{row}}, {{col}}) — reaches it in {{eta}}, clear in {{clears}}",
       "blocking": "blocking train {{trains}}"
     },
-    "noReroute": "No reroute for this train here.",
-    "compareTitle": "Work it out under “Plan / AI / human”",
+    "noReroute": "No other route for this train here.",
+    "compareTitle": "Work it out under “Action options”",
     "selectTrain": "Select {{name}}",
     "zugWeg": {
       "title": "Time-distance at {{name}}",
@@ -1749,16 +2082,17 @@
     "impact": {
       "template": "When {{block}} and {{reroute}}, you choose {{strategy}}.",
       "blockLong": "the section is blocked for another {{n}} steps",
+      "blockLongMin": "the section is blocked for another {{n}} minutes",
       "blockShort": "the section clears within {{n}} steps",
-      "reroute": "a reroute exists",
-      "noReroute": "there is no reroute"
+      "blockShortMin": "the section clears within {{n}} minutes",
+      "reroute": "another route exists",
+      "noReroute": "there is no other route"
     }
   },
   "reflectionPrompt": {
     "title": "Why this decision?",
     "optional": "optional, a few words",
-    "more": "More questions ({{n}})",
-    "ruleHint": "As a rule: the AI takes this into account in similar situations. Just this once: it keeps your reason but learns nothing from it.",
+    "ruleHint": "As a rule: the AI takes this into account in similar situations.",
     "q": {
       "factors": "Which factors mattered?",
       "gut": "Did a gut feeling play a part?",
@@ -1768,22 +2102,74 @@
     "gut": {
       "fit": "It matched the decision",
       "against": "It pointed the other way",
-      "none": "None"
+      "none": "None",
+      "unknown": "Don’t know"
     },
     "missing": {
       "duration": "How long the disruption lasts",
       "connections": "Effect on connections",
       "otherTrains": "What the other trains do",
       "nothing": "Nothing",
-      "other": "Something else"
+      "other": "Something else",
+      "unknown": "Don’t know"
     }
   },
   "zwd": {
+    "extended": {
+      "title": "Forecast conflict details",
+      "snapshot": "Conflict forecast requested at simulation step {{step}}.",
+      "refreshFailed": "Conflict forecast refresh failed; the last result may be outdated.",
+      "select": "Select a forecast conflict for details and its location on the map.",
+      "step": "First expected at step {{step}}",
+      "location": "Location: {{name}}",
+      "cell": "Representative cell: row {{row}}, column {{col}}",
+      "noLocation": "Location unavailable",
+      "mapHint": "Shown on the separate map when a mapped cell is available.",
+      "mapSelection": "Selected forecast conflict",
+      "entry": "First entry (step)",
+      "headway": "Occupancy (steps)",
+      "delay": "Current overdue time (steps)",
+      "slack": "Time to latest arrival (steps)",
+      "unavailable": "Unavailable"
+    },
+    "origin": {
+      "explanation": "Timetable: reference · Actual: observed · Forecast: possible future. Time is in simulation steps.",
+      "categoryHint": "Train category inferred from scenario names; the map uses different train colours.",
+      "category": {
+        "longDistance": "Red: long-distance",
+        "regional": "Orange: regional",
+        "freight": "Violet: freight",
+        "service": "Blue: locomotive / service",
+        "unknown": "Grey: category unknown"
+      },
+      "selected": "Selected: {{name}}",
+      "select": "Select a train line for details.",
+      "delay": "Delay: {{delay}} steps",
+      "status": {
+        "malfunction": "Malfunction",
+        "moving": "Moving",
+        "stopped": "Stopped",
+        "done": "Arrived",
+        "waiting": "Waiting to depart",
+        "ready": "Ready to depart",
+        "unknown": "Status unavailable"
+      },
+      "noPlan": "No timetable available yet.",
+      "noForecast": "No train forecast available yet.",
+      "noConflictForecast": "Conflict forecast unavailable.",
+      "corridor": "Corridor (schematic)",
+      "conflict": "Forecast conflict"
+    },
     "title": "Time-distance diagram — trains along the corridor over time",
     "noAxis": "This scenario has no named corridor — the time-distance diagram needs a scene with stations (e.g. Walensee).",
     "wholeLine": "Whole line",
     "fitTraffic": "Fit to traffic",
     "singleTrack": "single track",
+    "timeUnit": "Step",
+    "timeUnitMin": "min",
+    "toNow": "Back to now",
+    "delaySteps": "{{n}} steps",
+    "delayStepsMin": "{{n}} min",
     "kind": {
       "blocked": "Blocking",
       "swap_attempt": "Head-on",
@@ -1792,17 +2178,20 @@
     "conflicts": {
       "label": "Forecast conflicts",
       "none": "No conflicts forecast",
-      "inMin": "in {{min}} min",
+      "inMin": "in {{min}} steps",
+      "inMinMin": "in {{min}} min",
       "now": "now",
       "unnamed": "Unnamed section",
       "offView": "outside this view",
       "near": "near {{name}}"
     },
     "legend": {
-      "actual": "Actual",
+      "actual": "Actual and forecast",
       "forecast": "Forecast",
       "conflict": "Forecast conflict",
-      "plan": "Timetable"
+      "plan": "Timetable",
+      "previewAi": "Preview AI",
+      "previewHuman": "Preview Human"
     },
     "orientation": {
       "rotate": "Rotate axes",
@@ -1844,20 +2233,21 @@
       "module": "Co-Learning module",
       "afterEpisode": "after the episode",
       "step": "Step {{n}}",
+      "stepMin": "Minute {{n}}",
       "afterLive": "All steps during the run are done. End the shift: the shift summary, event simulation and what the AI learned follow.",
       "afterLiveNoDebrief": "All steps are done. Keep driving, compare the learned policy with its starting point, or end the shift.",
+      "afterLiveNoShiftSummary": "All steps during the run are done. Finish the scenario when you are ready.",
       "allDone": "All nine steps are done.",
       "reopenReflection": "Open reflection",
       "endShift": "End shift",
       "legDone": "This run’s steps are done."
     },
     "reason": {
-      "eyebrow": "Co-Learning · Step 6 Reflection",
-      "lead": "The simulation is paused. The AI only learns from reasons you confirm.",
-      "note": "The simulation continues afterwards."
+      "eyebrow": "Co-Learning · Step 6 Reflection"
     },
     "debrief": {
       "eyebrow": "After the shift · learning loop",
+      "eyebrowShift": "After the shift",
       "title": "Review the shift",
       "backToShift": "← Back to the running shift",
       "stepsAria": "Steps after the shift",
@@ -1874,7 +2264,8 @@
         "arrived": "arrived",
         "delayed": "delayed",
         "totalDelay": "steps of delay in total",
-        "malfunctions": "disruption(s) at the end"
+        "totalDelayMin": "minutes of delay in total",
+        "malfunctions": "still disrupted at the finish"
       },
       "interventions": "Your interventions ({{n}})",
       "noInterventions": "You did not intervene yourself in this shift.",
@@ -1922,7 +2313,7 @@
       "action": {
         "hold": "Hold",
         "proceed": "Proceed",
-        "reroute": "Reroute",
+        "reroute": "Change route",
         "accept": "Accepted",
         "override": "Overridden",
         "dismiss": "Dismissed",
@@ -1974,7 +2365,7 @@
               "description": "{T2} runs up to the entry and waits there."
             },
             "reroute": {
-              "label": "Reroute {T2}",
+              "label": "Change the route of {T2}",
               "description": "{T2} takes the bypass offered by the AI."
             }
           }
@@ -2051,7 +2442,7 @@
         "hold_until": "Hold, then release",
         "hold": "Hold without release",
         "proceed": "Proceed",
-        "reroute": "Reroute"
+        "reroute": "Change route"
       },
       "releaseLabel": "Release at step",
       "releaseHint": "section clear from about step {{n}}",
@@ -2065,7 +2456,7 @@
         "hold_until": "Hold {{train}}, release at step {{release}}",
         "hold": "Hold {{train}}, no release",
         "proceed": "Let {{train}} proceed",
-        "reroute": "Reroute {{train}}"
+        "reroute": "Change the route of {{train}}"
       },
       "vsPlayed": {
         "better": "{{n}} steps less delay than your run",
@@ -2093,28 +2484,28 @@
       "blockLabel": "The section is blocked for at least",
       "blockSteps": "Steps",
       "blockUnit": "more steps",
-      "rerouteAria": "Reroute condition",
+      "rerouteAria": "Other-route condition",
       "reroute": {
-        "yes": "a reroute is possible",
-        "no": "no reroute is possible",
-        "any": "reroute does not matter"
+        "yes": "another route is possible",
+        "no": "no other route is possible",
+        "any": "route does not matter"
       },
       "measureAria": "Measure",
       "thenLabel": "then:",
       "measure": {
         "proceed": "Proceed",
         "hold_until": "Hold until clear",
-        "reroute": "Reroute"
+        "reroute": "Change route"
       },
       "then": {
         "proceed": "let the train proceed",
         "hold_until": "hold the train until the section is clear",
-        "reroute": "reroute the train"
+        "reroute": "change the train's route"
       },
       "cond": {
         "block": "the section is blocked for at least {{n}} more steps",
-        "reroute": "a reroute is possible",
-        "noReroute": "no reroute is possible"
+        "reroute": "another route is possible",
+        "noReroute": "no other route is possible"
       },
       "and": " and ",
       "sentence": "When {{cond}}, {{measure}}.",
@@ -2124,8 +2515,8 @@
       "summary": "Your rule applies in {{applied}} of {{total}} cases. There it was the best choice {{best}}×, made no difference {{tie}}×, and was worse {{worse}}×.",
       "caseShift": "Shift {{n}}, step {{step}}: {{train}}",
       "caseTest": "Step {{step}}: {{train}}",
-      "factsReroute": "blocked for {{n}} steps, reroute possible",
-      "factsNoReroute": "blocked for {{n}} steps, no reroute",
+      "factsReroute": "blocked for {{n}} steps, another route possible",
+      "factsNoReroute": "blocked for {{n}} steps, no other route",
       "notApplies": "rule does not apply",
       "verdict": {
         "best": "best choice here",
@@ -2367,6 +2758,19 @@
       "controlDesc": "Policies available in the dispatcher toolbar.",
       "scenario": "Scenario Policies",
       "scenarioDesc": "Policies used to generate scenario alternatives."
+    },
+    "studyLogging": {
+      "title": "Study logging",
+      "label": "Record clicks, calls and train movements",
+      "hint": "Saved in this browser and added to the session export, for analysis and replay. Off by default.",
+      "enforced": "Set by this experiment.",
+      "enforcedDeployment": "Set for this installation."
+    },
+    "timeUnit": {
+      "label": "Time unit",
+      "title": "Show times in simulation steps or in minutes. One step is shown as one minute; only the wording changes.",
+      "steps": "Steps",
+      "minutes": "Minutes"
     }
   },
   "tile": {
@@ -2960,5 +3364,547 @@
     "recordTitle": "Who actually decided this session",
     "record": "you {{human}} · AI {{ai}} · system {{system}}",
     "dialFlag": "Changing the level per decision type is not built yet."
+  },
+  "experimentRun": {
+    "legLabel": "{{name}} ({{k}}/{{n}})",
+    "legUnnamed": "Scenario {{k}}/{{n}}",
+    "summaryOne": "{{name}}: one scenario in {{mode}} mode, then the shift summary and a questionnaire.",
+    "summary": "{{name}}: {{n}} scenarios in {{mode}} mode, then the shift summary and a questionnaire.",
+    "meta": "Scenarios: {{n}} · then the shift summary and a questionnaire",
+    "summaryNoShiftSummary": "{{name}}: {{n}} scenarios in {{mode}} mode, then a questionnaire.",
+    "summaryOneNoShiftSummary": "{{name}}: one scenario in {{mode}} mode, then a questionnaire.",
+    "summaryNoSurvey": "{{name}}: {{n}} scenarios in {{mode}} mode, then the shift summary, no questionnaire.",
+    "summaryOneNoSurvey": "{{name}}: one scenario in {{mode}} mode, then the shift summary, no questionnaire.",
+    "metaNoShiftSummary": "Scenarios: {{n}} · then a questionnaire",
+    "metaNoSurvey": "Scenarios: {{n}} · then the shift summary, no questionnaire",
+    "finish": {
+      "toQuestionnaire": "Finish scenario → questionnaire",
+      "toLeg": "Finish scenario → {{next}}",
+      "toReview": "Finish scenario → shift summary",
+      "toFinalSurvey": "On to the questionnaire",
+      "complete": "Finish"
+    },
+    "finishConfirm": {
+      "title": "Finish the current scenario?",
+      "yes": "Yes",
+      "back": "Back"
+    },
+    "done": {
+      "title": "Thank you",
+      "body": "The experiment is complete. Its record has been saved.",
+      "back": "Back to the start"
+    },
+    "resume": {
+      "prompt": "Interrupted experiment: {{name}}, scenario {{k}} of {{n}}.",
+      "continue": "Continue",
+      "discard": "Discard"
+    },
+    "progress": {
+      "aria": "Experiment progress",
+      "briefing": "Briefing",
+      "legSurvey": "Questionnaire",
+      "review": "Shift summary",
+      "survey": "Questionnaire",
+      "end": "End",
+      "repeat": "↻ ×{{n}}",
+      "repeatTitle": "{{n}} scenarios one after the other",
+      "leftOne": "1 more scenario before the shift summary",
+      "leftMany": "{{n}} more scenarios before the shift summary",
+      "leftNone": "Last scenario before the shift summary",
+      "leftOneNoShiftSummary": "1 more scenario",
+      "leftManyNoShiftSummary": "{{n}} more scenarios",
+      "leftNoneNoShiftSummary": "Last scenario"
+    },
+    "review": {
+      "leg": "Scenario",
+      "interventions": "Interventions",
+      "total": "Total",
+      "overviewTitle": "Your decisions and reflections",
+      "overviewTitleNoReflection": "Your decisions",
+      "events": "Events",
+      "decisions": "Decisions",
+      "reflection": "Reflection",
+      "noDecisions": "No interventions"
+    },
+    "media": {
+      "workingScreenAlt": "The working screen: the situation on the left, the track map in the centre, the Co-Learning modules on the right.",
+      "sectorWalenstadtAlt": "The line in the Walenstadt sector."
+    },
+    "scenarioMissing": "This experiment needs the scenario «{{id}}», which the backend does not offer. It does not start: check the backend log."
+  },
+  "experimentLegs": {
+    "wsWeesen": "Walensee A",
+    "wsSingleTrack": "Walensee B",
+    "walSingleTrack": "Walensee single track",
+    "walFollower": "Walensee follower"
+  },
+  "savedRuns": {
+    "summary": "Saved runs: {{count}}",
+    "selectAll": "Select all",
+    "selected": "Sessions selected: {{count}}",
+    "kind": {
+      "tour": "Tour",
+      "free": "Free session"
+    },
+    "sessions": "Sessions: {{count}}",
+    "leg": "Scenario {{n}}",
+    "minutes": "{{min}} min",
+    "download": "Download data",
+    "questionnaires": "Questionnaires (xlsx)",
+    "preparing": "Preparing…",
+    "deleteSelected": "Delete selected",
+    "confirmDelete": "Delete the {{count}} selected sessions from this browser? Copies on the server stay. Download them first if you still need them.",
+    "import": "Import files…",
+    "importHint": "Add export files from other machines (session exports, “Download data” files, run files; .json or .json.gz) to this list, to export them together. Kept until the page is reloaded; nothing is saved in this browser.",
+    "imported": "Imported sessions: {{count}} (until the page is reloaded).",
+    "importFailed": "Not an export file: {{files}}.",
+    "importedBadge": "imported",
+    "replay": "Replay",
+    "replayHint": "Play this session back on the working screen, read-only.",
+    "notReplayable": "No train movements recorded: \"Study logging\" was off.",
+    "replayRun": "Replay run",
+    "replayRunHint": "Play every scenario of this run one after the other, with the screens between them. Scenarios without train movements are skipped."
+  },
+  "replay": {
+    "speed": "Speed",
+    "position": "Position in the recording",
+    "badge": "REPLAY",
+    "leg": "Scenario {{n}} of {{total}}",
+    "controls": "Replay controls",
+    "play": "Play",
+    "pause": "Pause",
+    "exit": "End replay"
+  },
+  "dispatcher": {
+    "operator": "Operator",
+    "human": "Human",
+    "synthetic": "Synthetic dispatcher",
+    "profile": "Profile",
+    "delay": "Response delay (logical units)",
+    "trainOrder": "Train order (handles, comma separated)",
+    "objective": "Priority objective",
+    "switchAt": "Replace directive at logical time",
+    "replacement": "Replacement directive",
+    "frozen": "Parameters stay fixed for this run. Changing them requires a new run.",
+    "incompatible": "Synthetic operators are not supported in Co-Learning.",
+    "takeover": "Human takes over",
+    "handBack": "Delegate to dispatcher",
+    "takeoverFirst": "Take over the operator role before intervening.",
+    "monitor": "Dispatcher event log",
+    "clock": "Logical time",
+    "due": "Due at logical time",
+    "results": "Run and interaction results",
+    "export": "Export synthetic run",
+    "profiles": {
+      "baseline": "Cooperative Baseline",
+      "delayed": "Delayed Response",
+      "priority": "Priority-Based Dispatcher",
+      "goal-switch": "Goal-Switch Dispatcher"
+    },
+    "description": {
+      "baseline": "Accept the currently preferred contention strategy, or maintain explicit Director weights.",
+      "delayed": "Use the baseline selection after the configured logical delay; revalidate the original alternative.",
+      "priority": "Request the existing PP train order, with a logged baseline fallback, or emphasise a supported Director objective.",
+      "goal-switch": "Replace the initial global Director weights at the configured logical time; report controller uptake separately."
+    },
+    "status": {
+      "paused": "Paused",
+      "waiting": "Waiting for situation",
+      "planned": "Action planned",
+      "executed": "Executed",
+      "rejected": "Rejected",
+      "human_control": "Human has control",
+      "stopped": "Stopped",
+      "error": "Error"
+    },
+    "owner": {
+      "human": "Human",
+      "synthetic": "Synthetic dispatcher"
+    },
+    "axes": {
+      "punctuality": "Punctuality",
+      "connections": "Connections",
+      "stability": "Stability"
+    },
+    "mode": "Interaction mode",
+    "demoLoad": "Load synthetic test setup",
+    "demoActive": "Synthetic test setup: an authored E1 breakdown at Weesen on the long-approach scenario. This is an explicit scripted test event.",
+    "demoClear": "Remove test setup",
+    "stop": "Stop synthetic run",
+    "rules": {
+      "preferred_strategy": "Preferred strategy in the existing backend ranking",
+      "explicit_pp_train_order": "Explicit PP train order",
+      "explicit_directive": "Explicit global Director weights"
+    },
+    "runState": {
+      "ready": "Ready",
+      "running": "Running",
+      "finished": "Finished",
+      "error": "Error",
+      "aborted": "Aborted"
+    },
+    "demos": {
+      "preparing": "Preparing the demo. The first controller plan may take a moment.",
+      "recommendation": {},
+      "director": {
+        "description": "Watch the current Director plan, compare one different native candidate on the map, then adopt that exact execution-checked plan."
+      },
+      "team": {}
+    },
+    "activity": {
+      "observing": "Observing traffic. Waiting for a valid opportunity to act.",
+      "planned_strategy": "Recommendation detected: “{{action}}” is planned for logical tick {{due}}.",
+      "planned_directive": "Goal weights {{weights}} are planned for logical tick {{due}}.",
+      "executed_strategy": "“{{action}}” was accepted by the system at logical tick {{at}}.",
+      "executed_directive": "Goal weights {{weights}} accepted. Controller-plan confirmation is still pending.",
+      "effective": "Goal weights {{weights}} are effective in the controller plan at logical tick {{at}}.",
+      "cancelled": "Pending action cancelled. It will not be executed.",
+      "stale": "The original option is no longer valid. The command was discarded.",
+      "rejected": "The system rejected the action: {{reason}}.",
+      "unsupported": "The action is unavailable: {{reason}}.",
+      "human": "The human owns the operator role. The dispatcher performs no new actions.",
+      "error": "Dispatcher stopped with an error: {{reason}}.",
+      "trains": "Affected train handles: {{trains}}",
+      "allTrains": "Global goal directive · all trains",
+      "schedule": "Configured goal replacement: logical tick {{at}}",
+      "stages": {
+        "observing": "Observing",
+        "planned": "Planned",
+        "executed": "Accepted",
+        "effective": "Plan confirmed",
+        "cancelled": "Cancelled",
+        "stale": "Discarded",
+        "rejected": "Rejected",
+        "unsupported": "Unavailable",
+        "human": "Human control",
+        "error": "Error",
+        "preparing": "Preparing",
+        "awaiting_approval": "Awaiting your approval",
+        "approved": "Approved by you",
+        "declined": "Declined by you"
+      },
+      "strategies": {
+        "keep": "Keep the current strategy",
+        "pp": "Replan with PP",
+        "pp-human": "Replan with the configured train order"
+      },
+      "hide": "Hide action explanation",
+      "show": "Show action explanation",
+      "preparing": "Director run prepared. Waiting for the first directive to be confirmed in the controller plan.",
+      "maintaining": "Maintaining the confirmed goal directive",
+      "awaiting_approval_strategy": "My proposal: “{{action}}”. Waiting for your approval.",
+      "awaiting_approval_directive": "My proposed goal weights: {{weights}}. Waiting for your approval.",
+      "approved_strategy": "You approved “{{action}}”. Execution is still pending.",
+      "approved_directive": "You approved goal weights {{weights}}. Execution is still pending.",
+      "declined": "You declined the proposal. It will not be executed."
+    },
+    "overlay": {
+      "cursor": "Dispatcher action marker",
+      "toggle": "Details",
+      "close": "Close",
+      "log": "Event log"
+    },
+    "live": {
+      "states": {
+        "observing": "Active",
+        "planning": "Calculating",
+        "acting": "Action planned",
+        "waiting": "Awaiting confirmation",
+        "paused": "Paused",
+        "human": "You are in control",
+        "finished": "Finished",
+        "stopped": "Stopped",
+        "error": "Error",
+        "offline": "Connection lost",
+        "stale": "Awaiting update",
+        "starting": "Awaiting current state",
+        "awaiting_approval": "Waiting for your approval",
+        "approved": "Approval recorded",
+        "co_learning": "Observing neutrally",
+        "control_pending": "Request pending",
+        "draining": "Finishing current calculation"
+      },
+      "messages": {
+        "observing": "I am monitoring traffic. No new intervention is currently scheduled.",
+        "planning": "The timetable or alternatives are being prepared.",
+        "acting": "A decision is planned and waiting for its scheduled execution point.",
+        "waiting": "The directive was accepted. Confirmation in the controller plan is still pending.",
+        "paused": "The simulation is paused.",
+        "human": "You have taken over. The dispatcher is issuing no commands.",
+        "finished": "This run has ended.",
+        "stopped": "The dispatcher has been stopped.",
+        "error": "The run reported an error. Details are in the event log.",
+        "offline": "New simulation data is unavailable until the connection is restored.",
+        "stale": "No new simulation data has arrived for a while. A calculation may still be running.",
+        "starting": "Waiting for current simulation data.",
+        "awaiting_approval": "A proposal is waiting for your decision. The partner has not executed it.",
+        "approved": "Your approval was recorded. The original command has not yet been executed.",
+        "co_learning": "You own the decisions and reflection. I observe without preferring an option.",
+        "control_pending": "Your request is pending. The system has not confirmed it yet.",
+        "draining": "The current calculation must finish before the system can confirm your request."
+      },
+      "step": "Simulation step {{step}}",
+      "freshness": "Last simulation update {{seconds}} s ago",
+      "lastAction": "Latest action",
+      "progress": "Alternatives: {{done}} / {{total}} complete",
+      "planningDuration": "Waiting for planning: {{seconds}} s"
+    },
+    "team": "Human + digital shift partner",
+    "teamApprovalHint": "The partner proposes; you approve or decline. There is no automatic approval.",
+    "teamCoLearning": "In Co-Learning the partner observes neutrally. You choose the options and provide your own reflection.",
+    "control": {
+      "pending": "Waiting for system confirmation…",
+      "play": "Starting requested. Waiting for the system to confirm playback.",
+      "pause": "Pause requested. Waiting for system confirmation.",
+      "ownership": "Control handoff requested. Waiting for system confirmation.",
+      "stop": "Stop requested. Waiting for system confirmation.",
+      "decision": "Your decision is being sent. Waiting for system confirmation.",
+      "draining": "A calculation is still in progress. The request can be confirmed after it finishes."
+    },
+    "consent": {
+      "approve": "Approve",
+      "decline": "Decline",
+      "approvedHint": "Approval recorded. The original proposal waits for the next normal dispatcher pulse.",
+      "pausedHint": "The simulation is paused. Approval keeps it paused; resume it when you are ready.",
+      "recommendationHint": "The simulation waits at this decision for your response.",
+      "directorHint": "Your decision concerns the goal directive. Train planning remains with the autonomous controller."
+    },
+    "commands": {
+      "settingsTitle": "Dictation and text commands",
+      "settingsLabel": "Enable command entry in the dispatcher speech bubble",
+      "settingsHint": "Type into the field or dictate with Wispr Flow while it is focused. Submit explicitly with Enter or Send.",
+      "label": "Dispatcher command",
+      "hint": "Focus this field, dictate with Wispr Flow, then press Enter or Send.",
+      "placeholder": "e.g. Pause",
+      "send": "Send",
+      "examples": "Pause · Resume · Approve proposal · Decline proposal · Take over",
+      "feedback": {
+        "submitted": "Command sent. The dispatcher status shows the result.",
+        "unknown": "Command not recognised. Use one of the examples.",
+        "stale": "The session or proposal changed. Clear the field and enter the command again.",
+        "blocked": "This command is unavailable in the current state. Use the existing controls or wait for the pending request to finish.",
+        "noop": "No change was needed; the requested state is already active."
+      }
+    },
+    "eventKind": {
+      "configured": "configured",
+      "goal_change_scheduled": "goal change scheduled",
+      "observing": "observing",
+      "planned": "planned",
+      "waiting": "waiting",
+      "result": "result",
+      "directive_effective": "directive in effect",
+      "human_command": "human command",
+      "human_decision": "human decision",
+      "hand_back": "handed back",
+      "paused": "paused",
+      "takeover": "human took over",
+      "reset": "reset",
+      "stop": "stopped",
+      "mode_change": "mode changed",
+      "restart": "restarted",
+      "session_end": "session ended",
+      "episode_end": "episode ended",
+      "pulse_limit": "pulse limit reached",
+      "run_error": "run error"
+    },
+    "resultStatus": {
+      "executed": "executed",
+      "stale": "stale",
+      "rejected": "rejected",
+      "cancelled": "cancelled",
+      "unsupported": "unsupported",
+      "declined": "declined",
+      "awaiting_approval": "awaiting approval",
+      "pending": "pending"
+    },
+    "bubble": {
+      "trains": "Affected trains: {{trains}}",
+      "commandHelp": "Dictation help and commands",
+      "queueCount": "Visible conflicts: {{count}}",
+      "queueTitle": "Forecast queue",
+      "observedConflicts": "Observed conflicts",
+      "observed": "Observed; human control",
+      "queueStates": {
+        "pending": "Current proposal",
+        "answered": "Already handled while visible",
+        "queued": "Waiting for a decision",
+        "unavailable": "No available option"
+      },
+      "proposalEvidence": "Reason for this proposal",
+      "lastEvidence": "Last decision evidence",
+      "fallback": "The configured train order was unavailable; the available preferred option was used.",
+      "directive": "Goal weights: {{weights}}",
+      "forecastAt": "Forecast at step {{step}} · horizon {{horizon}} steps",
+      "forecastHint": "Forecasts, not measured results. Δ = selected − Keep; zero means equal predictions.",
+      "metric": "Metric",
+      "keep": "Keep",
+      "selected": "Selected",
+      "metrics": {
+        "lateness": "Summed lateness (steps)",
+        "lateTrains": "Late trains",
+        "notArrivedDue": "Due but not arrived",
+        "deadlocks": "Deadlocks",
+        "arrived": "Arrived"
+      },
+      "observedSince": "Observed since the last accepted command",
+      "observedProgress": "{{arrived}} additional arrivals over {{steps}} simulation steps.",
+      "arrivalDelay": "Summed arrival delay (steps)",
+      "notMeasured": "Not measured",
+      "measuredArrivals": "{{before}} → {{after}} measured arrivals",
+      "intervening": "Other accepted dispatcher commands since then: {{count}}.",
+      "notCausal": "These are observations. They do not establish that this command caused the change.",
+      "contentionObservation": {
+        "visible": "The conflict was still visible in the forecast at step {{step}}.",
+        "not_visible": "The conflict was no longer visible in the forecast at step {{step}}."
+      },
+      "conflictStep": "Predicted conflict at step {{step}}",
+      "forecastReferences": {
+        "plan": "Forecast lateness reference: plan arrival times.",
+        "latest_arrival": "Forecast lateness reference: latest-arrival deadlines.",
+        "unavailable": "No lateness reference is available for this forecast."
+      },
+      "arrivalReferences": {
+        "authored_plan": "Observed arrival-delay reference: the original plan captured at run start.",
+        "latest_arrival": "Observed arrival-delay reference: latest-arrival deadlines captured at run start.",
+        "unavailable": "No arrival-delay reference was available at run start."
+      }
+    },
+    "shift": {
+      "title": "Full shift",
+      "description": "Recommendation mode: 16 services and several disruptions; watch the dispatcher or work together.",
+      "watch": "Watch shift",
+      "team": "Work as a team"
+    },
+    "assessment": {
+      "proposal": "Current proposal",
+      "latest": "Latest assessment",
+      "maintain": "Keep the current plan",
+      "change": "Use “{{action}}”",
+      "forecast": "Forecast from step {{step}}; not a measured result.",
+      "comparison": "Forecast {{metric}}: {{selected}} vs {{other}} ({{alternative}}).",
+      "reasons": {
+        "better": "Compared {{count}} forecasts: this option ranks ahead of the alternatives.",
+        "equal": "Compared {{count}} forecasts: this option ties with the best alternative.",
+        "worse": "This option ranks below another available forecast.",
+        "unavailable": "No alternative forecast is available for this assessment.",
+        "missing": "The available forecast data does not support a reliable comparison.",
+        "preference": "The configured preference chose this option; another forecast ranks higher."
+      }
+    },
+    "comparison": {
+      "stages": {
+        "idle": "Director comparison",
+        "waiting": "Comparison checkpoint",
+        "preparing": "Checking one alternative",
+        "baseline": "Current plan on the map",
+        "alternative": "Alternative on the map",
+        "committing": "Adopting the checked plan",
+        "committed": "Checked plan adopted",
+        "unavailable": "No suitable visible alternative",
+        "cancelled": "Automatic comparison cancelled"
+      },
+      "messages": {
+        "idle": "",
+        "waiting": "The simulation is held at the decision checkpoint.",
+        "preparing": "The native planner prepares one candidate and checks its actual execution. The current plan is unchanged.",
+        "baseline": "This is the plan currently driving the trains. Simulation time is held.",
+        "alternative": "The map now marks the candidate’s actual route changes and holds. It has not been adopted yet.",
+        "committing": "The system is installing the exact candidate shown on the map.",
+        "committed": "The native controller confirmed adoption of the checked candidate.",
+        "unavailable": "No different, drawable and executable candidate is available. No comparison commit was made.",
+        "cancelled": "Automatic adoption and resumption are cancelled. Use the native controls to continue."
+      },
+      "differences": "Different routes: {{reroutes}} · additional holds: {{holds}}.",
+      "validated": "Native execution check: {{arrived}} / {{total}} trains arrived. Future scripted incidents are excluded.",
+      "forecast": "Candidate forecast — separate from the execution check:",
+      "currentGoal": "Current confirmed goal; no new forecast score for this checkpoint."
+    },
+    "outcome": {
+      "titles": {
+        "tracking": "Observing the outcome",
+        "complete": "Result of the adopted plan",
+        "partial": "Not all trains have arrived",
+        "stopped": "Outcome observation stopped",
+        "error": "Execution reported an error",
+        "intervened": "Further interventions in this run",
+        "unavailable": "Outcome measurements unavailable"
+      },
+      "messages": {
+        "tracking": "The checked plan was adopted. I am now watching actual arrivals.",
+        "complete": "The run has ended. Here is the measured outcome.",
+        "partial": "The run ended before every train arrived.",
+        "stopped": "The run was stopped. The observations so far remain visible.",
+        "error": "The run reported an error. Check the remaining trains and the recorded observations.",
+        "intervened": "There were further interventions after adoption. The observed progress remains visible.",
+        "unavailable": "I cannot report a confirmed outcome from the available measurements."
+      },
+      "sinceAdoption": "Observed since this plan was adopted",
+      "expected": "Plan check: {{arrived}} / {{total}} arrivals expected.",
+      "expectedUnavailable": "The plan-check arrival count is unavailable.",
+      "actual": "Actual: {{arrived}} / {{total}} trains arrived.",
+      "actualUnavailable": "Confirmed live arrival measurements are unavailable.",
+      "remaining": "Still to arrive: {{count}}.",
+      "measuredArrivals": "Measured arrivals: {{count}}",
+      "delayUnavailable": "Arrival delay has not been measured.",
+      "intervened": "Further interventions occurred after adoption. This result cannot be attributed to this plan alone."
+    }
+  },
+  "status": {
+    "loading": {
+      "preset": "Loading prebuilt scenario: {{id}}",
+      "scene": "Creating session from infrastructure: {{name}} · sending {{cells}} cells · {{trains}} trains",
+      "selectedScene": "selected scene",
+      "random": "Creating session from random infrastructure"
+    },
+    "loaded": {
+      "preset": "Loaded scenario preset: {{id}} · {{width}} × {{height}} · {{trains}} trains",
+      "plan": "running the premade plan",
+      "disturbanceOne": "1 disturbance",
+      "disturbanceOther": "{{count}} disturbances",
+      "scene": "Loaded infrastructure scene: {{id}}",
+      "sceneDiagnostics": "cells {{cells}} · switches {{switches}} · trains {{trains}}",
+      "mismatches": "mismatches {{count}}",
+      "unknownTiles": "unknown tiles {{count}}",
+      "random": "Loaded random infrastructure"
+    },
+    "episodeFinished": "Episode finished. Use Reset to start again.",
+    "episodeFinishedPlay": "Episode finished. Use Reset before Play.",
+    "wsUnknown": "Unknown WebSocket error",
+    "failed": {
+      "create": "Create failed: {{reason}}",
+      "state": "State failed: {{reason}}",
+      "autoStep": "Auto-step failed: {{reason}}",
+      "step": "Step failed: {{reason}}",
+      "reset": "Reset failed: {{reason}}",
+      "play": "Play failed: {{reason}}",
+      "pause": "Pause failed: {{reason}}",
+      "setPolicy": "Set policy failed: {{reason}}",
+      "setScenarioPolicies": "Set scenario policies failed: {{reason}}",
+      "setOverride": "Set override failed: {{reason}}",
+      "clearOverride": "Clear override failed: {{reason}}"
+    }
+  },
+  "surveyUi": {
+    "page": "Page {{k}} of {{n}}",
+    "back": "Back",
+    "next": "Next",
+    "submit": "Submit",
+    "missing": "Please answer all questions on this page.",
+    "statement": "Statement"
+  },
+  "layouts": {
+    "uc2Rl": {
+      "name": "UC2 RL",
+      "purpose": "Supervise the trained UC2/tutorial policy on the original native scenarios."
+    },
+    "planBColearning": {
+      "name": "Plan B · Round 2 · Co-Learning",
+      "purpose": "Plan B, round 2, Co-Learning group: events and risk on the left, the track diagram above the ZWL in the centre, action options and decision log on the right."
+    },
+    "planBRecommendation": {
+      "name": "Plan B · Round 2 · Recommendation",
+      "purpose": "Plan B, round 2, Recommendation group: as Co-Learning, but without the human’s own option; the AI proposes, the human takes it or does not intervene."
+    }
   }
 }

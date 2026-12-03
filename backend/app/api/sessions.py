@@ -2,22 +2,28 @@ import asyncio
 
 from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 import logging
 import time
 from typing import Any, List
 
 from app.core.session_manager import ensure_policy_enabled, session_manager
 from app.core.station_aware_env import own_observation_builder
+from app.core.proposal_preview import course_state
 from app.core.infrastructure_scene_adapter import build_scene_diagnostics, count_routable_agents
 from app.core.serializer import serialize_env
 from app.core.ws_manager import ws_manager
 from app.core.override_manager import override_manager
 from app.core.notification_manager import notification_manager
 from app.core.marey_history import capture_marey_history_snapshot, reset_marey_history
-from app.core.disturbances import apply_due_disturbances
 from app.core.online_learning.manager import manager as online_learning_manager
 from app.config import settings
-from app.core.scenario_presets import get_preset, list_presets, select_disturbances
+from app.core.director_objectives import DIRECTOR_STRATEGY_PRESETS
+from app.core.env_step import step_env
+from app.core.dispatcher_driver import playback, run_in_worker, interrupted
+from app.core.dispatcher import before_step as dispatcher_before_step, identity, require_human
+from app.core.pf_ch_control import actor_transaction, preflight_policy, is_specialist_policy
+from app.core.scenario_presets import check_session_request, list_presets, preset_image, preset_video, select_disturbances
 from app.models.session import (
     SessionCreateRequest,
     SessionInfo,
@@ -25,8 +31,10 @@ from app.models.session import (
 )
 from app.models.agent import ActionRequest
 from app.policies.override_policy import OverridePolicy
+from app.policies.plan_policy import revert_accepted_plan
 from app.policies.registry import (
     PLAN_POLICY_ID,
+    create_driving_policy,
     create_runtime_policy,
     policy_specs,
     selectable_policy_ids,
@@ -82,6 +90,14 @@ def _build_state_payload(session_id: str, env) -> dict:
     overrides = override_manager.get_all(session_id)
     state = serialize_env(env, overrides=overrides)
     state["episode_done"] = _is_done(env)
+    session = session_manager.get(session_id)
+    if session is not None:
+        state.update(playback(session))
+        # as the play loop's broadcast (websockets.py)
+        state.update(course_state(session))
+    if session and session.dispatcher:
+        state["dispatcher"] = session.dispatcher.snapshot(session)
+        state["active_policy"] = session.policy
     return {"type": "state", "session_id": session_id, "state": state}
 
 
@@ -103,9 +119,29 @@ def _build_policy(session_id: str, env, policy_name: str):
         default = create_runtime_policy(policy_name, env)
     except KeyError:
         raise HTTPException(400, f"Unknown policy: {policy_name}")
+    except ValueError as exc:
+        if is_specialist_policy(policy_name):
+            raise HTTPException(400, str(exc)) from exc
+        raise
     wrapped = OverridePolicy(default, session_id)
     wrapped.reset(env)
     return wrapped
+
+
+def _build_driving_policy(session_id: str, env, policy_name: str):
+    """`(effective id, OverridePolicy)` for a live step: like `_build_policy`, but
+    an accepted AI plan keeps driving (`registry.create_driving_policy`)."""
+    try:
+        effective, default = create_driving_policy(policy_name, env)
+    except KeyError:
+        raise HTTPException(400, f"Unknown policy: {policy_name}")
+    except ValueError as exc:
+        if is_specialist_policy(policy_name):
+            raise HTTPException(400, str(exc)) from exc
+        raise
+    wrapped = OverridePolicy(default, session_id)
+    wrapped.reset(env)
+    return effective, wrapped
 
 
 def _scene_counts(infrastructure_scene: dict[str, Any]) -> dict[str, int]:
@@ -119,17 +155,30 @@ def _scene_counts(infrastructure_scene: dict[str, Any]) -> dict[str, int]:
     }
 
 
+def _check_proposal_agent(req: SessionCreateRequest) -> None:
+    from app.core.proposal_agents.registry import get_proposal_agent
+
+    if req.proposal_agent is not None and get_proposal_agent(req.proposal_agent) is None:
+        raise HTTPException(400, f"Unknown proposal agent {req.proposal_agent!r}")
+
+
 @router.post("", response_model=SessionInfo)
 def create_session(req: SessionCreateRequest):
+    _check_proposal_agent(req)
     scenario_preset_id = req.scenario_preset_id or None
     if scenario_preset_id:
         # Prebuilt scenario preset (e.g. ECML 2026): env is loaded from file,
         # generation params and any scene are ignored. Validate up front so the
         # UI gets a clean 400 rather than a 500 from the loader.
         try:
-            get_preset(scenario_preset_id)
+            check_session_request(
+                scenario_preset_id,
+                disturbance_ids=req.disturbance_ids,
+                malfunction_rate=req.malfunction_rate,
+                max_episode_steps=req.max_episode_steps,
+            )
             disturbances = select_disturbances(scenario_preset_id, req.disturbance_ids)
-        except (KeyError, FileNotFoundError) as e:
+        except (KeyError, FileNotFoundError, ValueError) as e:
             raise HTTPException(400, str(e))
         _perf_log.info(
             "[INFRA] create requested mode=preset id=%s disturbances=%s",
@@ -142,15 +191,22 @@ def create_session(req: SessionCreateRequest):
             enabled_scenario_policy_ids=req.enabled_scenario_policy_ids,
             scenario_preset_id=scenario_preset_id,
             disturbances=disturbances,
+            run=req.run.model_dump() if req.run else None,
+            operator_type=req.operator_type,
+            dispatcher=req.dispatcher.model_dump() if req.dispatcher else None,
+            interaction_mode=req.interaction_mode,
             # A rate above 0 makes this a live run: random breakdowns seeded by
             # `seed` (env_factory.apply_live_malfunctions). 0, the default,
             # keeps the preset's own pinned rate.
             malfunction_rate=req.malfunction_rate,
             malfunction_min_duration=req.malfunction_min_duration,
             malfunction_max_duration=req.malfunction_max_duration,
+            # Validated above: locked study presets still reject overrides.
+            max_episode_steps=req.max_episode_steps if "max_episode_steps" in req.model_fields_set else None,
         )
-        if settings.online_learning_autostart:
+        if settings.online_learning_autostart and req.operator_type == "human":
             online_learning_manager.note_scenario(scenario_preset_id)
+        session.proposal_agent_id = req.proposal_agent
         _perf_log.info(
             "[INFRA] create built session=%s mode=preset id=%s env=%sx%s agents=%s plan=%s policy=%s",
             session.id,
@@ -161,7 +217,12 @@ def create_session(req: SessionCreateRequest):
             "yes" if session.trainrun_plan else "no",
             session.policy,
         )
+        if session.dispatcher:
+            session.creation_config = req.model_dump()
+            session.scenario_version = identity(serialize_env(session.env))
         return SessionInfo(
+            operator_type=session.dispatcher.operator_type if session.dispatcher else "human",
+            dispatcher=session.dispatcher.snapshot(session) if session.dispatcher else None,
             id=session.id,
             width=session.env.width,
             height=session.env.height,
@@ -234,9 +295,14 @@ def create_session(req: SessionCreateRequest):
         enabled_policy_ids=req.enabled_policy_ids,
         enabled_scenario_policy_ids=req.enabled_scenario_policy_ids,
         infrastructure_scene=infrastructure_scene,
+        run=req.run.model_dump() if req.run else None,
+        operator_type=req.operator_type,
+        dispatcher=req.dispatcher.model_dump() if req.dispatcher else None,
+        interaction_mode=req.interaction_mode,
     )
-    if settings.online_learning_autostart and infrastructure_scene is None:
+    if settings.online_learning_autostart and infrastructure_scene is None and req.operator_type == "human":
         online_learning_manager.note_scenario(f"gen:{width}x{height}:{number_of_agents}:{req.seed}")
+    session.proposal_agent_id = req.proposal_agent
     capture_marey_history_snapshot(session)
 
     diagnostics = build_scene_diagnostics(infrastructure_scene, session.env)
@@ -264,7 +330,12 @@ def create_session(req: SessionCreateRequest):
             len(session.env.agents),
         )
 
+    if session.dispatcher:
+        session.creation_config = req.model_dump()
+        session.scenario_version = identity(serialize_env(session.env))
     return SessionInfo(
+        operator_type=session.dispatcher.operator_type if session.dispatcher else "human",
+        dispatcher=session.dispatcher.snapshot(session) if session.dispatcher else None,
         id=session.id,
         width=session.env.width,
         height=session.env.height,
@@ -285,6 +356,41 @@ def get_scenario_presets() -> List[dict]:
     return list_presets()
 
 
+_IMAGE_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
+@router.get("/scenario-presets/{preset_id}/image")
+def get_scenario_preset_image(preset_id: str):
+    """The image an experiment scenario's `scenario.json` names — that one file only."""
+    try:
+        image = preset_image(preset_id)
+    except (KeyError, FileNotFoundError):
+        image = None
+    if image is None:
+        raise HTTPException(404, f"No image for scenario preset {preset_id!r}")
+    path, media_type = image
+    # An .svg opened directly would run its scripts with the app's origin: no
+    # scripts, no requests, a sandboxed document. An <img> is not affected.
+    return FileResponse(path, media_type=media_type, headers=_IMAGE_HEADERS)
+
+
+@router.get("/scenario-presets/{preset_id}/video")
+def get_scenario_preset_video(preset_id: str):
+    """The video an experiment scenario's `scenario.json` names — that one file
+    only. `FileResponse` answers range requests, so the player can seek."""
+    try:
+        video = preset_video(preset_id)
+    except (KeyError, FileNotFoundError):
+        video = None
+    if video is None:
+        raise HTTPException(404, f"No video for scenario preset {preset_id!r}")
+    path, media_type = video
+    return FileResponse(path, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
+
+
 @router.get("/{session_id}/state")
 def get_state(session_id: str):
     session = session_manager.get(session_id)
@@ -293,6 +399,11 @@ def get_state(session_id: str):
     overrides = override_manager.get_all(session_id)
     state = serialize_env(session.env, overrides=overrides)
     state["episode_done"] = _is_done(session.env)
+    state.update(playback(session))
+    if session.dispatcher:
+        state["dispatcher"] = session.dispatcher.snapshot(session)
+        state["active_policy"] = session.policy
+    state.update(course_state(session))
     state["infrastructure_scene_id"] = getattr(session, "infrastructure_scene_id", None)
     state["infrastructure_scene_diagnostics"] = build_scene_diagnostics(
         getattr(session, "infrastructure_scene", None),
@@ -301,11 +412,12 @@ def get_state(session_id: str):
     return state
 
 
-@router.post("/{session_id}/step")
-async def step(session_id: str, req: StepRequest):
+def _step_sync(session_id: str, req: StepRequest):
     session = session_manager.get(session_id)
     if not session:
         raise HTTPException(404, f"Session {session_id} not found")
+    if session.dispatcher and session.dispatcher.run_status == "error":
+        raise HTTPException(409, "The failed dispatcher run is terminal; start a new run")
 
     env = session.env
 
@@ -323,10 +435,19 @@ async def step(session_id: str, req: StepRequest):
     if not ensure_policy_enabled(session, req.policy):
         raise HTTPException(400, f"Policy '{req.policy}' is not enabled for this session")
 
-    policy = _build_policy(session_id, env, req.policy)
+    # The prepared comparison's first pulse installs its explicit C directive.
+    # Build its policy after that pulse, avoiding a discarded neutral cold plan.
+    # All ordinary sessions keep their existing construction path.
+    defer_comparison_policy = bool(session.dispatcher and session.dispatcher.config.comparison)
+    step_policy = session.policy if session.dispatcher else req.policy
+    preflight_policy(env, step_policy)
+    # An accepted AI plan keeps driving while the client pins its policy
+    # (registry.driving_policy_id); the pinned policy then drives off-plan trains.
+    effective, policy = (step_policy, None) if defer_comparison_policy else _build_driving_policy(session_id, env, step_policy)
     # Track the most recently used policy so /hmi/scenarios can
     # use it as baseline.
-    session.policy = req.policy
+    if not session.dispatcher:
+        session.policy = effective
 
     rewards = {}
     dones = {}
@@ -336,15 +457,31 @@ async def step(session_id: str, req: StepRequest):
     n_done_steps = 0
 
     for _ in range(req.n_steps):
+        if interrupted(session):
+            break
         if _is_done(env):
             all_done = True
             break
+        if not dispatcher_before_step(session):
+            if session.dispatcher.run_status == "error":
+                break
+            if session.dispatcher.comparison is not None and session.dispatcher.comparison.held:
+                break
+            continue
+        if interrupted(session):
+            break
+        if session.dispatcher:
+            policy = _build_policy(session_id, env, session.policy)
         handles = env.get_agent_handles()
         observations: dict[int, Any] = session.last_observations or {}
         policy.start_step()
         actions = policy.act_many(handles, observations)
+        if interrupted(session):
+            policy.end_step()
+            break
+        plan_before = getattr(env, "_trainrun_plan", None)
         try:
-            next_obs, rewards, dones, info = env.step(actions)
+            next_obs, rewards, dones, info = step_env(session_id, session, actions, policy=policy)
         except Exception as e:
             if "Episode is done" in str(e):
                 policy.end_step()
@@ -352,11 +489,13 @@ async def step(session_id: str, req: StepRequest):
                 break
             raise
         policy.end_step()
-        session.last_observations = next_obs
-        session.last_info = info
-        # Scripted disturbances fire against the state the step just produced,
-        # so a delay injected at step N is visible from step N onwards.
-        apply_due_disturbances(session_id, session, env)
+        if getattr(env, "_trainrun_plan", None) is not plan_before:
+            # A pending KI course took over during this step: drive the
+            # remaining steps with it, as the play loop does.
+            effective, driver = create_driving_policy(req.policy, env)
+            policy = OverridePolicy(driver, session_id)
+            policy.reset(env)
+            session.policy = effective
         # Capture exact executed state for Marey history.
         capture_marey_history_snapshot(session)
         n_done_steps += 1
@@ -364,28 +503,78 @@ async def step(session_id: str, req: StepRequest):
             all_done = True
             break
 
-    t_total_ms = (time.perf_counter() - t_total0) * 1000
-    t_ser0 = time.perf_counter()
-    state_payload = await _broadcast_state(session_id, env)
-    t_ser_ms = (time.perf_counter() - t_ser0) * 1000
+    return {"session_id": session_id, "elapsed_steps": int(env._elapsed_steps),
+            "rewards": _to_plain(rewards), "dones": _to_plain(dones),
+            "all_done": bool(all_done), "episode_done": _is_done(env),
+            "_step_stats": (n_done_steps, (time.perf_counter() - t_total0) * 1000)}
 
-    n_agents = len(env.get_agent_handles())
-    avg_ms = t_total_ms / max(n_done_steps, 1)
-    _perf_log.info(
-        f"[STEP] requested={req.n_steps} done={n_done_steps} agents={n_agents} "
-        f"total={t_total_ms:.1f}ms avg={avg_ms:.1f}ms/step "
-        f"final_broadcast={t_ser_ms:.1f}ms"
-    )
 
-    return {
-        "session_id": session_id,
-        "elapsed_steps": int(env._elapsed_steps),
-        "rewards": _to_plain(rewards),
-        "dones": _to_plain(dones),
-        "all_done": bool(all_done),
-        "episode_done": _is_done(env),
-        "state": state_payload["state"],
-    }
+async def _first_director_plan_off_loop(session_id: str, session, policy_name: str) -> None:
+    """Plan the Director's first plan in a thread, as `/director/weights` does.
+
+    A layout without the Director panel (e.g. the direct-driver RL layouts)
+    reaches its first `goal_directed` step with no plan yet. Planning takes
+    seconds to minutes, and doing it inside this async handler would block
+    every other request, Pause included. The plan stays on the env, so the
+    step's own `GoalDirectedPolicy` reuses it.
+    """
+    if policy_name != "goal_directed" or getattr(session.env, "dones", {}).get("__all__"):
+        return
+    from app.policies.goal_directed_policy import GoalDirectedPolicy, plan_player
+
+    if plan_player(session.env) is not None:
+        return
+    _progress(session_id, phase="first-plan")
+    try:
+        await asyncio.to_thread(GoalDirectedPolicy, session.env)
+    finally:
+        _DIRECTOR_PROGRESS.pop(session_id, None)
+
+
+@router.post("/{session_id}/step")
+async def step(session_id: str, req: StepRequest):
+    session = session_manager.get(session_id)
+    if not session:
+        raise HTTPException(404, f"Session {session_id} not found")
+    if not session.dispatcher and not _is_done(session.env):
+        # Validate before the transaction (as `_step_sync` does again): a
+        # refused step must not stop Play.
+        if not ensure_policy_enabled(session, req.policy):
+            raise HTTPException(400, f"Policy '{req.policy}' is not enabled for this session")
+        preflight_policy(session.env, req.policy)
+    async with actor_transaction(session, req.policy):
+        return await _step_session(session_id, session, req)
+
+
+async def _step_session(session_id: str, session, req: StepRequest):
+    """`step` once validated, inside its actor transaction."""
+    try:
+        if session.dispatcher:
+            result = await run_in_worker(session, lambda: _step_sync(session_id, req))
+        else:
+            await _first_director_plan_off_loop(session_id, session, req.policy)
+            result = _step_sync(session_id, req)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        runtime = session.dispatcher
+        if runtime and runtime.run_status not in {"aborted", "error", "finished"}:
+            runtime.invalidate(session, "run_error")
+            runtime.status = runtime.run_status = "error"
+            runtime.abort_reason = str(exc)
+            await _broadcast_state(session_id, session.env)
+        raise
+    stats = result.pop('_step_stats', None)
+    if stats is None:
+        return result
+    started = time.perf_counter()
+    state_payload = await _broadcast_state(session_id, session.env)
+    result['state'] = state_payload['state']
+    count, total_ms = stats
+    _perf_log.info(f"[STEP] requested={req.n_steps} done={count} agents={len(session.env.agents)} "
+                   f"total={total_ms:.1f}ms avg={total_ms / max(count, 1):.1f}ms/step "
+                   f"final_broadcast={(time.perf_counter() - started) * 1000:.1f}ms")
+    return result
 
 
 @router.post("/{session_id}/reset")
@@ -393,9 +582,21 @@ async def reset_session(session_id: str):
     session = session_manager.get(session_id)
     if not session:
         raise HTTPException(404, f"Session {session_id} not found")
+    if session.dispatcher:
+        session.dispatcher.invalidate(session, "reset", human=True)
+        if session.dispatcher.run_status not in {"aborted", "error", "finished"}:
+            session.dispatcher.run_status = "aborted"
+            session.dispatcher.abort_reason = "reset_requires_new_run"
     # Replay the IDENTICAL scenario (same rail, schedule, malfunctions) so a
     # Reset — and each guided-demo mode switch — restarts the same situation,
     # instead of env.reset() rolling a fresh random episode.
+    # The episode starts over on the session's own plan, not an accepted AI plan,
+    # and without a KI course waiting for a step of the old run.
+    revert_accepted_plan(session.env)
+    # A course still waiting is reported as cancelled (`course_activation`),
+    # so the panel stops waiting for it; the middleware may have done so already.
+    from app.core.proposal_preview import clear_previews
+    clear_previews(session)
     if session.seed is not None:
         obs, info = session.env.reset(
             regenerate_rail=False, regenerate_schedule=False, random_seed=session.seed
@@ -412,8 +613,17 @@ async def reset_session(session_id: str):
     # Flatland's reset() overwrites _max_episode_steps; re-apply the session's.
     if session.max_episode_steps:
         session.env._max_episode_steps = session.max_episode_steps
+    # reset may replace a rail map or change its native cache UUID. Release
+    # retired maps once reset completed; live maps lazily repopulate pure LRUs.
+    from app.core.native_env_cache import clear_native_environment_caches
+    clear_native_environment_caches()
     session.last_observations = obs
     session.last_info = info
+    if is_specialist_policy(session.policy):
+        from app.core.disturbances import DisturbanceScheduler
+        session.disturbance_scheduler = DisturbanceScheduler(session.disturbances)
+    if session.trajectory is not None:
+        session.trajectory.on_reset(session.env)  # a new episode in the same folder
     session.marey_history_snapshots = []
     # A reset starts the lab's comparison over (lab_session.note_origin).
     session.lab_origin = None
@@ -432,12 +642,11 @@ async def manual_action(session_id: str, req: ActionRequest):
     session = session_manager.get(session_id)
     if not session:
         raise HTTPException(404, f"Session {session_id} not found")
+    require_human(session)
     env = session.env
     if _is_done(env):
         raise HTTPException(409, "Episode is done, cannot apply action")
-    next_obs, rewards, dones, info = env.step({req.handle: req.action})
-    session.last_observations = next_obs
-    session.last_info = info
+    next_obs, rewards, dones, info = step_env(session_id, session, {req.handle: req.action}, disturbances=False)
     # Capture manual action state for Marey history.
     capture_marey_history_snapshot(session)
 
@@ -453,7 +662,19 @@ async def manual_action(session_id: str, req: ActionRequest):
 
 
 @router.delete("/{session_id}")
-def delete_session(session_id: str):
+async def delete_session(session_id: str):
+    if session_manager.get(session_id) is None:
+        raise HTTPException(404, f"Session {session_id} not found")
+    # A demo may have switched from RL to PP. Drain whichever actor is actually
+    # running before releasing its environment; a racing Pause may then 404
+    # safely, rather than leaving an orphan Play task after DELETE succeeds.
+    from app.core.play_manager import play_manager
+    await play_manager.stop(session_id)
+    # Running forecasts stop at their next step, not minutes later (#118).
+    from app.core.env_guard import cancel_forecasts
+    doomed = session_manager.get(session_id)
+    if doomed is not None:
+        cancel_forecasts(doomed.env)
     if not session_manager.delete(session_id):
         raise HTTPException(404, f"Session {session_id} not found")
     override_manager.clear_all(session_id)
@@ -463,6 +684,8 @@ def delete_session(session_id: str):
     # this a deleted session's last forecast stayed for the process's life.
     from app.core.contention_cache import contention_cache
     contention_cache.clear_session(session_id)
+    from app.core.scenario_cache import scenario_cache
+    scenario_cache.clear_session(session_id)
     return {"deleted": session_id}
 
 
@@ -478,17 +701,27 @@ class ScenarioPoliciesUpdateRequest(BaseModel):
 
 
 @router.post("/{session_id}/policy")
-def set_session_policy(session_id: str, req: PolicyChangeRequest):
+async def set_session_policy(session_id: str, req: PolicyChangeRequest):
     """Switch the active policy for a session without stepping.
     Subsequent steps and /hmi/scenarios use this as baseline."""
     session = session_manager.get(session_id)
     if not session:
         raise HTTPException(404, f"Session {session_id} not found")
+    require_human(session)
     if not ensure_policy_enabled(session, req.policy):
         raise HTTPException(400, f"Policy '{req.policy}' is not enabled for this session")
-    session.policy = req.policy
-    _invalidate_scenario_forecasts(session_id)
-    return {"session_id": session_id, "policy": session.policy}
+    preflight_policy(session.env, req.policy)
+    async with actor_transaction(session, req.policy) as actor_change:
+        if actor_change:
+            from app.core.play_manager import play_manager
+
+            await play_manager.stop(session_id)
+        # A deliberate switch ends an accepted AI plan (plan_policy.accept_trainrun_plan).
+        if req.policy != PLAN_POLICY_ID:
+            revert_accepted_plan(session.env)
+        session.policy = req.policy
+        _invalidate_scenario_forecasts(session_id)
+        return {"session_id": session_id, "policy": session.policy}
 
 
 def _invalidate_scenario_forecasts(session_id: str) -> None:
@@ -496,16 +729,19 @@ def _invalidate_scenario_forecasts(session_id: str) -> None:
     /hmi/scenarios call recomputes them — required whenever what drives
     the session changes without a step (policy switch, committed re-plan,
     enabled-policy change)."""
+    session = session_manager.get(session_id)
+    if session is not None:
+        session.control_revision += 1
     try:
         from app.core.scenario_cache import scenario_cache
         scenario_cache.clear_session(session_id)
     except Exception:
         pass
-    # The contention forecast keys on (session_id, step) alone, so it survives
-    # a policy switch that happens *within* a step — and its baseline is that
-    # very policy (`_rollout_baseline`). Override changes deliberately do not
-    # invalidate it (the predicted course ignores overrides by design), but a
-    # change to what drives the session must.
+    # The contention forecast keys on (session_id, step, committed reroutes),
+    # so it survives a policy switch that happens *within* a step — and its
+    # baseline is that very policy (`_rollout_baseline`). Other override
+    # changes deliberately do not invalidate it (the predicted course ignores
+    # stops by design), but a change to what drives the session must.
     try:
         from app.core.contention_cache import contention_cache
         contention_cache.clear_session(session_id)
@@ -594,6 +830,7 @@ def set_director_weights_for_session(
     session = session_manager.get(session_id)
     if not session:
         raise HTTPException(404, f"Session {session_id} not found")
+    require_human(session)
     try:
         set_env_weights(
             session.env, req.punctuality, req.connections, req.stability
@@ -610,14 +847,12 @@ def set_director_weights_for_session(
                 GoalDirectedPolicy(session.env)
             finally:
                 _DIRECTOR_PROGRESS.pop(session_id, None)
-            replanned = plan_info(session.env) is not None
+            replanned = plan_player(session.env) is not None
         else:
             # Running episode: residual re-plan from the current state,
-            # ungated — the user changed the objective.
-            replanned = (
-                replan_now(session.env, reason="weights change", gate=False)
-                is not None
-            )
+            # The objective may trade away benefit, never executability.
+            event = replan_now(session.env, reason="weights change", gate=False)
+            replanned = event is not None and event.get("gate") not in {"execution-veto", "execution-stale"}
         if replanned:
             _invalidate_scenario_forecasts(session_id)
     return {
@@ -720,7 +955,8 @@ def _schedule_entries(schedules: list, handle: int) -> tuple:
     for schedule in schedules or ():
         if int(schedule.handle) == int(handle):
             return tuple(
-                (int(entry.node_id), int(entry.wait)) for entry in schedule.entries
+                (int(entry.node_id), int(entry.wait), int(entry.not_before))
+                for entry in schedule.entries
             )
     return ()
 
@@ -736,29 +972,11 @@ def _strategy_cache_key(env, info: dict) -> tuple:
         tuple(info.get("weights") or ()),
         info.get("source"),
         len(info.get("replans") or []),
+        tuple(sorted((info.get("not_before") or {}).items())),
     )
 
 
-DIRECTOR_STRATEGY_PRESETS: list[dict[str, object]] = [
-    {
-        "id": "focus_delay",
-        "ident": "A",
-        "focus": "punctuality",
-        "weights": {"punctuality": 5, "connections": 2, "stability": 2},
-    },
-    {
-        "id": "focus_connections",
-        "ident": "B",
-        "focus": "connections",
-        "weights": {"punctuality": 2, "connections": 5, "stability": 2},
-    },
-    {
-        "id": "focus_stability",
-        "ident": "C",
-        "focus": "stability",
-        "weights": {"punctuality": 2, "connections": 2, "stability": 5},
-    },
-]
+
 
 
 @router.get("/{session_id}/director/activity")
@@ -956,7 +1174,10 @@ def get_director_strategies(session_id: str):
     step0_key = (
         step0_cache.fingerprint(
             session.env, env_weights(session.env), "strategies",
-            against=repr((info.get("source"), info.get("weighted"), len(info.get("replans") or []))),
+            against=repr((info.get("source"), info.get("weighted"),
+                          len(info.get("replans") or []),
+                          tuple(_schedule_entries(schedules, s.handle)
+                                for s in schedules))),
         )
         if step0_cache.in_start_window(session.env) else None
     )
@@ -1272,6 +1493,7 @@ def replan_director_now(session_id: str):
     session = session_manager.get(session_id)
     if not session:
         raise HTTPException(404, f"Session {session_id} not found")
+    require_human(session)
     event = replan_now(session.env, reason="manual")
     if event is None:
         raise HTTPException(
@@ -1434,6 +1656,7 @@ def set_scenario_policies(session_id: str, req: ScenarioPoliciesUpdateRequest):
     session = session_manager.get(session_id)
     if not session:
         raise HTTPException(404, f"Session {session_id} not found")
+    require_human(session)
 
     scenario_available = set(scenario_policy_factories().keys())
     requested_scenarios = set(req.enabled_ids or [])

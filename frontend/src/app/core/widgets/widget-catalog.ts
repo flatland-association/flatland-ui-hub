@@ -253,6 +253,7 @@ const ALL_MODES: WidgetModeBehaviour = {
  * docs/plans/widget-catalog.md (no live preview; shown as spec cards).
  */
 export const WIDGET_CATALOG: WidgetMeta[] = [
+
   // ── Event ────────────────────────────────────────────────────────────────
   {
     type: 'situation-summary',
@@ -561,7 +562,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     catalogId: 'B1b',
     type: 'proposal-compare',
-    title: 'Plan / KI / Mensch',
+    title: 'Handlungsoptionen',
     dataSource: 'simulation',
     kind: 'prediction',
     granularity: 'detail',
@@ -587,7 +588,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
     // Absorbs the former B2 "Conflict-aware Marey" entry (2026-09-22 decision,
     // zwl-improvements-briefing.md §5.2) — one build, not two gallery cards.
     catalogId: 'B4',
-    type: 'zug-weg-diagramm',
+    type: 'zug-weg-diagramm', // the ZWL; value kept for saved designs and the study data (#173)
     title: 'Time-distance diagram',
     dataSource: 'simulation',
     kind: 'prediction',
@@ -612,7 +613,49 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
     },
     defaultZone: 'center',
     minHeight: 260,
-    spec: 'docs/plans/widget-b4-zug-weg-diagramm.md',
+    spec: 'docs/plans/widget-b4-zwl.md',
+  },
+  {
+    type: 'zwl-origin',
+    title: 'ZWL origin',
+    dataSource: 'simulation',
+    kind: 'prediction',
+    granularity: 'overview-detail',
+    writes: 'simulation',
+    status: 'first-cut',
+    description: 'Dispatch-oriented time-distance view with a schematic corridor, train selection and forecast conflicts.',
+    promise: 'Read the timetable, actual movement and forecast together along a named corridor.',
+    grounding: 'Time-distance diagrams in railway dispatching practice. Reuses the existing ZWL and its Flatland forecasts; the corridor is schematic, not a signalling diagram.',
+    availableModes: 'all',
+    perMode: {
+      recommendation: 'Read the diagram; optional train actions mark the policy choice.',
+      'co-learning': 'Read the same diagram; optional train actions are neutral.',
+      director: 'Read-only supervision; train action pills are suppressed.',
+    },
+    defaultZone: 'center',
+    minHeight: 400,
+    spec: 'docs/plans/widget-b4-zwl.md',
+  },
+  {
+    type: 'zwl-origin-extended',
+    title: 'ZWL origin extended',
+    dataSource: 'simulation',
+    kind: 'prediction',
+    granularity: 'overview-detail',
+    writes: 'simulation',
+    status: 'first-cut',
+    description: 'Time-distance view with selectable forecast conflict details and a link to the separate map.',
+    promise: 'Inspect the trains and available measures of a predicted conflict and locate it on the map.',
+    grounding: 'Railway dispatch time-distance diagrams. Reuses the existing ZWL, map and Flatland contention forecast; new presentation only.',
+    availableModes: 'all',
+    perMode: {
+      recommendation: 'Inspect conflicts; optional train actions mark the policy choice.',
+      'co-learning': 'Inspect conflicts; optional train actions are neutral.',
+      director: 'Read-only supervision; train action pills are suppressed.',
+    },
+    defaultZone: 'center',
+    minHeight: 500,
+    spec: 'docs/plans/widget-b4-zwl.md',
   },
   {
     catalogId: 'B6',

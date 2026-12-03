@@ -1,3 +1,4 @@
+@if (!uiConfig.isHidden('widget.' + panel.type)) {
 <div
   class="panel-plugin-host"
   [attr.data-panel-type]="panel.type"
@@ -31,7 +32,7 @@
 
           @if (store.showMarey()) {
             <section class="panel-plugin-host__toggle-marey marey-section">
-              <app-zug-weg-diagramm [embedded]="true"></app-zug-weg-diagramm>
+              <app-zwl [embedded]="true"></app-zwl>
             </section>
           }
         </div>
@@ -127,6 +128,7 @@
       <app-strategy-reflection></app-strategy-reflection>
     }
 
+
     @case ('ai-activity') {
       <app-ai-activity></app-ai-activity>
     }
@@ -213,16 +215,16 @@
 
     <!-- The Marey ("ZWL") is archived (docs/plans/tours-experiments-cleanup.md
          §4): its panel types stay so layouts saved in a browser keep working,
-         and render the Zug-Weg-Diagramm. -->
+         and render the ZWL. -->
     @case ('marey') {
       <div class="panel-plugin-host__timetable">
-        <app-zug-weg-diagramm [embedded]="true"></app-zug-weg-diagramm>
+        <app-zwl [embedded]="true"></app-zwl>
       </div>
     }
 
     @case ('marey-chart') {
       <div class="panel-plugin-host__timetable">
-        <app-zug-weg-diagramm [embedded]="true"></app-zug-weg-diagramm>
+        <app-zwl [embedded]="true"></app-zwl>
       </div>
     }
 
@@ -232,13 +234,25 @@
 
     @case ('zug-weg-diagramm') {
       <div class="panel-plugin-host__timetable">
-        <app-zug-weg-diagramm [embedded]="true" [decisionPills]="!!$any(panel)?.settings?.decisionPills"></app-zug-weg-diagramm>
+        <app-zwl [embedded]="true" [decisionPills]="!!$any(panel)?.settings?.decisionPills"></app-zwl>
+      </div>
+    }
+
+    @case ('zwl-origin') {
+      <div class="panel-plugin-host__timetable">
+        <app-zwl [embedded]="true" [origin]="true" [decisionPills]="!!$any(panel)?.settings?.decisionPills"></app-zwl>
+      </div>
+    }
+
+    @case ('zwl-origin-extended') {
+      <div class="panel-plugin-host__timetable">
+        <app-zwl [embedded]="true" [origin]="true" [extended]="true" [decisionPills]="!!$any(panel)?.settings?.decisionPills"></app-zwl>
       </div>
     }
 
     @case ('graphic-timetable') {
       <div class="panel-plugin-host__timetable">
-        <app-zug-weg-diagramm [embedded]="true"></app-zug-weg-diagramm>
+        <app-zwl [embedded]="true"></app-zwl>
       </div>
     }
 
@@ -285,3 +299,4 @@
     }
   }
 </div>
+}

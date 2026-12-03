@@ -1,4 +1,7 @@
+import type { DispatcherConfig, DispatcherOperatorType, DispatcherState } from './dispatcher';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs';
 import { ApiService, DirectorDivergence, DirectorStrategy } from './api.service';
 import {
   VISUAL_ENCODING_PRESETS,
@@ -16,6 +19,7 @@ import {
   DecisionValueAxis,
   actionLabelFor,
   CoordinatedDecision,
+  disturbanceEventsAt,
 } from './decision-log';
 import type { ActionOrigin } from './dispatch/train-action.service';
 import {
@@ -38,6 +42,7 @@ import {
 import { ForecastSignals } from './strategy-forecast';
 import { WebSocketService } from './websocket.service';
 import { LanguageService } from './i18n/language.service';
+import { UiConfigService } from './config/ui-config.service';
 import {
   LearningRecord,
   LearningStore,
@@ -48,7 +53,9 @@ import {
 } from './learning-store.service';
 import { AgentDTO, PolicyInfo, PolicyName, RailTile, RouteAxisResponse, SceneGeography, SessionInfo, SessionState, StationRef } from './models';
 import { CombinedActionPreview } from './combined-actions/combined-actions-preview';
-import { PLAY_SPEED_DEFAULT_LEVEL, clampPlaySpeedLevel, playSpeedForLevel } from './play-speed';
+import type { ProposalOption, ProposalsResult } from './events/event-types';
+import type { DrawnRoute, RouteDrawing } from './routing/route-drawing';
+import { PLAY_SPEED_DEFAULT_BASE, PLAY_SPEED_DEFAULT_LEVEL, clampPlaySpeedLevel, playSpeedBaseFor, playSpeedForLevel } from './play-speed';
 
 /**
  * One human intervention captured while in Co-Learning mode (WP 3.3).
@@ -78,6 +85,27 @@ export interface CoLearningEntry {
   /** Operator's confirmation of the hypothesis. 'once' = a one-off, explicitly
    *  NOT promoted to a persistent preference (overfitting guard). */
   hypothesisResponse?: 'yes' | 'once' | 'no';
+}
+
+/** The answers of a reflection typed but not sent yet (D30). */
+export interface ReflectionDraft {
+  factors: string[];
+  gut: string | null;
+  missing: string[];
+  tradeoff: string;
+}
+
+/**
+ * What «Handlungsoptionen» showed for a decision when its course was taken,
+ * shown again, read-only, in the decision's reflection
+ * (docs/plans/reflection-inline.md §4.8, D26). In memory only, not exported;
+ * `result` without the map trajectories.
+ */
+export interface ProposalSnapshot {
+  handle: number;
+  result: ProposalsResult;
+  applied: 'plan' | 'ai' | 'human';
+  option: ProposalOption | null;
 }
 
 /**
@@ -118,9 +146,168 @@ export interface TrajectoryPoint {
   state: string;
 }
 
+/** The run a new session belongs to: a guided condition or a tour. The backend
+ *  files the session's study data under that run's folder
+ *  (docs/plans/experiment-logging-frontend-and-replay.md §4.2). */
+export interface SessionRunRef {
+  kind: 'condition' | 'tour';
+  /** Condition id or tour id. */
+  id: string;
+  runId: string;
+  /** Run start, epoch ms. */
+  runStartedAt: number;
+}
+
+type DispatcherControl = 'play' | 'pause' | 'ownership' | 'stop' | 'decision';
+
 @Injectable({ providedIn: 'root' })
 export class SessionStore {
+  readonly dispatcher = computed(() => this.state()?.dispatcher ?? this.session()?.dispatcher ?? null);
+  readonly syntheticDispatcher = computed(() => !!this.dispatcher() && this.session()?.operator_type !== 'human_dispatcher_team');
+  readonly dispatcherControlPending = signal<DispatcherControl | null>(null);
+  readonly backendBusy = signal(false);
+  /** Local launch intent is never reconstructed from a remote session snapshot. */
+  readonly directorComparisonLauncher = signal<string | null>(null);
+  readonly directorComparisonInterruption = signal(0);
+  cancelDirectorComparison(): void {
+    this.directorComparisonLauncher.set(null);
+    this.directorComparisonInterruption.update(value => value + 1);
+  }
+  acceptDirectorComparison(data: DispatcherState): void { this.updateDispatcher(data); }
+
+  private controlRevision = 0;
+  private pendingPlaybackStatus: { playing?: boolean; busy?: boolean } | null = null;
+
+  private beginControl(kind: DispatcherControl): number | null {
+    if (this.dispatcherControlPending()) return null;
+    this.pendingPlaybackStatus = null;
+    this.dispatcherControlPending.set(kind);
+    return ++this.controlRevision;
+  }
+
+  private finishControl(revision: number): void {
+    if (revision !== this.controlRevision) return;
+    this.dispatcherControlPending.set(null);
+    const status = this.pendingPlaybackStatus;
+    this.pendingPlaybackStatus = null;
+    if (status) this.applyPlaybackStatus(status);
+  }
+
+  private applyPlaybackStatus(status: { playing?: boolean; busy?: boolean } | null | undefined): void {
+    if (!status) return;
+    if (typeof status.busy === 'boolean') this.backendBusy.set(status.busy);
+    const pending = this.dispatcherControlPending();
+    // A draining pause/takeover remains pending until its response confirms it.
+    if (pending && ['pause', 'ownership', 'stop'].includes(pending)) {
+      this.pendingPlaybackStatus = {
+        playing: status.playing ?? this.pendingPlaybackStatus?.playing,
+        busy: status.busy ?? this.pendingPlaybackStatus?.busy,
+      };
+      if (status.playing === false) return;
+    }
+    if (typeof status.playing === 'boolean') this.playing.set(status.playing);
+  }
+
+  dispatcherDecision(commandId: string, generation: number, decision: 'approve' | 'decline'): void {
+    const session = this.session();
+    if (!session) return;
+    const revision = this.beginControl('decision');
+    if (revision === null) return;
+    this.api.dispatcherDecision(session.id, commandId, generation, decision).subscribe({
+      next: data => {
+        this.finishControl(revision);
+        if (this.session()?.id !== session.id) return;
+        this.updateDispatcher(data);
+      },
+      error: e => {
+        this.finishControl(revision);
+        if (this.session()?.id === session.id) this.error.set(e.error?.detail ?? e.message);
+      },
+    });
+  }
+
+  stopDispatcher(): void {
+    this.cancelDirectorComparison();
+    this._autoplaySessionId = null;
+    const session = this.session();
+    if (!session) return;
+    const revision = this.beginControl('stop');
+    if (revision === null) return;
+    this.api.dispatcherStop(session.id).subscribe({ next: data => {
+      this.finishControl(revision);
+      if (this.session()?.id !== session.id) return;
+      this.updateDispatcher(data);
+      this.applyPlaybackStatus({ playing: false, busy: false });
+    }, error: e => {
+      this.finishControl(revision);
+      if (this.session()?.id === session.id) this.error.set(e.message);
+    } });
+  }
+
+  dispatcherDirectiveMark(): string | null {
+    const operator = this.dispatcher();
+    if (operator?.pending?.command.kind === 'directive') return 'planned';
+    const last = [...(operator?.events ?? [])].reverse().find(event => event.kind === 'result' && event.decision?.command.kind === 'directive');
+    return last?.result?.status ?? null;
+  }
+
+  dispatcherOwnership(owner: 'human' | 'synthetic'): void {
+    this.cancelDirectorComparison();
+    if (owner === 'human') this._autoplaySessionId = null;
+    const session = this.session();
+    if (!session) return;
+    const revision = this.beginControl('ownership');
+    if (revision === null) return;
+    this.api.dispatcherOwnership(session.id, owner).subscribe({
+      next: data => {
+        this.finishControl(revision);
+        if (this.session()?.id !== session.id) return;
+        this.updateDispatcher(data);
+        if (owner === 'human') this.applyPlaybackStatus({ playing: false, busy: false });
+      }, error: e => {
+        this.finishControl(revision);
+        if (this.session()?.id === session.id) this.error.set(e.message);
+      },
+    });
+  }
+
+  private isOlderDispatcher(data: DispatcherState | undefined): boolean {
+    const current = this.dispatcher();
+    if (!data || !current) return false;
+    if (data.generation !== current.generation) return data.generation < current.generation;
+    // Consent appends an event without changing generation. An older queued
+    // frame must not revive the proposal after its HTTP decision was confirmed.
+    return (data.events.at(-1)?.seq ?? -1) < (current.events.at(-1)?.seq ?? -1);
+  }
+
+  private updateDispatcher(data: DispatcherState): void {
+    if (this.isOlderDispatcher(data)) return;
+    this.state.update(state => state ? { ...state, dispatcher: data } : state);
+    this.session.update(session => session ? { ...session, dispatcher: data } : session);
+  }
+
+  dispatcherMark(handle: number): string | null {
+    const operator = this.dispatcher();
+    if (!operator) return null;
+    if (operator.pending?.command.handles?.includes(handle)) return 'planned';
+    const last = [...operator.events].reverse().find(e => e.kind === 'result' && e.decision?.command.handles?.includes(handle));
+    return last?.result?.status ?? null;
+  }
+
   private api = inject(ApiService);
+  private uiConfig = inject(UiConfigService);
+
+  /**
+   * The "which scenario loaded" lines below, gated at the source rather than
+   * where they render (docs/plans/configurable-ui-plan.md §1.1 item 9).
+   * `message` is a shared channel — it also carries "Episode finished. Use
+   * Reset to start again." and backend-supplied text — so hiding the rendered
+   * line would swallow run-state feedback the dispatcher needs. Setting `null`
+   * is what the other call sites already do when there is nothing to say.
+   */
+  private sessionInfo(text: string): string | null {
+    return this.uiConfig.isHidden('control.sessionInfo') ? null : text;
+  }
   private ws = inject(WebSocketService);
   private learning = inject(LearningStore);
   /** Malfunction type labels are shown in the viewer's language. */
@@ -128,6 +315,9 @@ export class SessionStore {
 
   readonly session = signal<SessionInfo | null>(null);
   readonly state = signal<SessionState | null>(null);
+  /** A recorded session is being replayed (`ReplayService`, docs/plans/experiment-logging-frontend-and-replay.md §9.2):
+   *  the screen is read-only, nothing reaches the backend and nothing is logged. */
+  readonly replayActive = signal(false);
   // Single-selection: at most one agent at a time.
   readonly selectedHandle = signal<number | null>(null);
   readonly enabledScenarioPolicyIds = signal<string[]>([]);
@@ -136,6 +326,12 @@ export class SessionStore {
   /** When user hovers a scenario card, store its id here so the Marey
    *  can swap its forecast preview. null = use the active baseline. */
   readonly previewScenarioId = signal<string | null>(null);
+
+  /** The route the operator draws on the map after «Umleiten» (route mode):
+   *  the train, the cells so far and, once the drag ended, the via cells the
+   *  Mensch course and the override use. Null outside route mode.
+   *  Plan: docs/plans/set-route-on-map.md (§4.3). */
+  readonly routeDrawing = signal<RouteDrawing | null>(null);
 
   /** What-if Compare map preview: the two branch forecast paths the map
    *  draws when the operator picks an action. baseline = AI course (yellow),
@@ -146,6 +342,11 @@ export class SessionStore {
     baseline: WhatIfTrajById;
     branch: WhatIfTrajById;
     handles: number[];
+    /** Who wrote it: `'proposals'` is the Handlungsoptionen's «Vorschau» (KI course
+     *  in `baseline`, Mensch course in `branch`), which the ZWL draws too. What-if
+     *  Compare leaves it unset: its baseline can be the timetable plan, and the
+     *  ZWL doesn't show it (review finding F-6 on #240). */
+    source?: 'proposals';
   } | null>(null);
 
   /**
@@ -256,10 +457,23 @@ export class SessionStore {
   readonly shiftEnded = signal<boolean>(false);
 
   /** Whether to show the closing review instead of the decision surfaces. */
-  readonly shiftReviewOpen = computed(() => this.episodeDone() || this.shiftEnded());
+  readonly shiftReviewOpen = computed(() => {
+    if (this.shiftEnded()) return true;
+    const session = this.session();
+    const actor = this.dispatcher();
+    const comparison = actor?.comparison;
+    // This prepared demonstration reports its observed outcome beside the map.
+    // Explicit End shift and guided review flows retain their usual lifecycle.
+    const keepsDirectorOutcome = !this.demoActive() && this.interactionMode() === 'director'
+      && actor?.mode === 'director' && ['synthetic_dispatcher', 'mixed'].includes(actor.operator_type)
+      && !!session && ['synthetic_dispatcher', 'mixed'].includes(session.operator_type ?? '')
+      && !!actor.config.comparison && comparison?.phase === 'committed' && comparison.session_id === session.id;
+    return this.episodeDone() && !keepsDirectorOutcome;
+  });
 
   /** Declare the shift over: stop the run and switch to the review. */
   endShift(): void {
+    if (this.dispatcher()) this.stopDispatcher();
     if (this.playing()) this.pause();
     this.shiftEnded.set(true);
   }
@@ -337,25 +551,42 @@ export class SessionStore {
     return ags.length > 0 ? ags[0].handle : null;
   });
   readonly loading = signal(false);
+  /** Replacement requests keep their old session until the new one is ready. */
+  readonly sessionCreating = signal(false);
+  readonly sessionOpening = signal(false);
+  private openingSessionId: string | null = null;
+  private sessionCreationRevision = 0;
   /** When a multi-step request is in flight, this holds the elapsed_steps
    *  value the backend should reach. UI can derive 'steps left' as
    *  (targetStep() - state().elapsed_steps). Reset to null on response. */
   readonly targetStep = signal<number | null>(null);
   private _pollHandle: ReturnType<typeof setInterval> | null = null;
   readonly error = signal<string | null>(null);
+  /** The run stopped on a run error: the server's play loop raised and sent a
+   *  WebSocket `error`. Apart from `error`, which HTTP and forecast failures
+   *  set too without stopping the run. Not resumed: the toolbar says so and the
+   *  leg records it (docs/plans/toolbar-under-guide.md D7, D12). */
+  readonly runError = signal<{ message: string; simStep: number; at: number } | null>(null);
   readonly message = signal<string | null>(null);
 
   readonly playing = signal(false);
   /** Play tempo as an abstract level 1–5 (2 = normal), shared by the
    *  toolbar slider and every automatic Play (tour autostart, dialogs). */
   readonly playSpeedLevel = signal(PLAY_SPEED_DEFAULT_LEVEL);
+  /** Steps per second at «normal»: the session's scenario pace, else the default.
+   *  Set per session in `newSession`. */
+  readonly playSpeedBase = signal(PLAY_SPEED_DEFAULT_BASE);
   /** Steps per second the backend play loop aims for at the current level. */
-  readonly playSpeed = computed(() => playSpeedForLevel(this.playSpeedLevel()));
+  readonly playSpeed = computed(() => playSpeedForLevel(this.playSpeedLevel(), this.playSpeedBase()));
   readonly panResetTrigger = signal(0);
   readonly wsConnected = computed(() => this.ws.connected());
 
   readonly showMap = signal(true);
   readonly showMarey = signal(false);
+  /** The centre tab on screen, by its view type (`zug-weg-diagramm` for
+   *  the ZWL, `flatland-map`, …), set by the view tabs; null without them.
+   *  `showMap` / `showMarey` cannot tell the ZWL from the map. */
+  readonly centerView = signal<string | null>(null);
 
   readonly trajectories = signal<Map<number, TrajectoryPoint[]>>(new Map());
 
@@ -398,17 +629,17 @@ export class SessionStore {
    *  generated network (loaded per session, see the constructor). */
   readonly geography = signal<SceneGeography | null>(null);
 
-  /** The section the Zug-Weg-Diagramm draws, as two station references (a
+  /** The section the ZWL draws, as two station references (a
    *  geography code, or "row,col" where a network names nothing) — shared so
    *  the widget's pickers and the track map's "from here / to here" stay in
    *  sync. Either end may still be empty ('') while the other is being chosen.
    *  Tied to the session it was chosen in; null = the scene's whole corridor.
    *  View only. */
-  readonly zugWegRoute = signal<{ sessionId: string; from: string; to: string } | null>(null);
+  readonly zwlRoute = signal<{ sessionId: string; from: string; to: string } | null>(null);
 
   /** The chosen route when both ends are set, differ and belong to this session. */
-  readonly zugWegRouteComplete = computed(() => {
-    const r = this.zugWegRoute();
+  readonly zwlRouteComplete = computed(() => {
+    const r = this.zwlRoute();
     return r && r.sessionId === this.session()?.id && r.from && r.to && r.from !== r.to ? r : null;
   });
 
@@ -416,16 +647,16 @@ export class SessionStore {
    *  `to` cannot be reached from `from`, null while loading or without a route.
    *  Loaded here rather than in the widget so the track map can highlight the
    *  same cells without asking twice. */
-  readonly zugWegRouteAxis = signal<RouteAxisResponse | 'none' | null>(null);
-  private _zugWegRouteKey: string | null = null;
+  readonly zwlRouteAxis = signal<RouteAxisResponse | 'none' | null>(null);
+  private _zwlRouteKey: string | null = null;
 
-  /** Set one end of the Zug-Weg route (widget picker or track map), keeping the other. */
-  setZugWegEnd(end: 'from' | 'to', ref: string): void {
+  /** Set one end of the ZWL section (widget picker or track map), keeping the other. */
+  setZwlEnd(end: 'from' | 'to', ref: string): void {
     const sid = this.session()?.id;
     if (!sid) return;
-    const cur = this.zugWegRoute();
+    const cur = this.zwlRoute();
     const base = cur && cur.sessionId === sid ? cur : { sessionId: sid, from: '', to: '' };
-    this.zugWegRoute.set({ ...base, [end]: ref });
+    this.zwlRoute.set({ ...base, [end]: ref });
   }
   private _geographySession: string | null = null;
 
@@ -506,10 +737,53 @@ export class SessionStore {
     });
   }
 
+  /** Whether `policy` is a specialist (the catalog's `specialist`, backend
+   *  `PolicySpec.bundle`): a trained network bound to its infrastructures, which
+   *  the store never swaps for a fallback policy. */
+  isSpecialistPolicy(policy: string | null | undefined): boolean {
+    return !!policy && this._policies().some((p) => p.id === policy && p.specialist === true);
+  }
+
+  private _policiesRequested = false;
+  private _policiesSettled = false;
+  private readonly _afterPolicies: Array<() => void> = [];
+
+  /** Whether the catalog has answered (or failed): until then a specialist is
+   *  not recognised. */
+  private _policiesKnown(): boolean {
+    return this._policiesSettled || this._policies().length > 0;
+  }
+
+  /** Runs `run` once the catalog is known: a deep link can open a tour before
+   *  `/policies` answered, and its pinned specialist must be recognised. */
+  private _whenPoliciesKnown(run: () => void): void {
+    if (this._policiesKnown()) {
+      run();
+      return;
+    }
+    this._afterPolicies.push(run);
+    if (!this._policiesRequested) this.loadPolicies();
+  }
+
   loadPolicies(): void {
-    this.api.listPolicies().subscribe({
+    this._policiesRequested = true;
+    this.api.listPolicies().pipe(finalize(() => {
+      this._policiesSettled = true;
+      this._afterPolicies.splice(0).forEach((run) => run());
+    })).subscribe({
       next: (list) => {
         this._policies.set(list);
+        const active = this.activePolicy();
+        if (this.session() && this.isSpecialistPolicy(active)
+            && !list.some((p) => p.id === active && p.show_in_ui)) {
+          this._autoplaySessionId = null;
+          this._openAtStep = 0;
+          if (this.playing()) this.pause();
+          this.finishSessionOpening(this.session()!.id);
+          this.loading.set(false);
+          this.error.set(this.i18n.t(`policies.${active}.unavailable`));
+          return;
+        }
         if (list.length === 0) return;
 
         if (this.enabledControlPolicyIds().length === 0) {
@@ -518,9 +792,19 @@ export class SessionStore {
         if (this.enabledScenarioPolicyIds().length === 0) {
           this.enabledScenarioPolicyIds.set(list.filter((p) => p.supports_scenarios).map((p) => p.id));
         }
+        // Which policy a session runs when nobody picks one. The backend's
+        // own `is_default` decides, except where a deployment's allowlist
+        // (docs/plans/configurable-ui-plan.md §4.3c) excludes it — then the
+        // first allowed policy is the default instead. That is what makes a
+        // one-entry allowlist a complete instruction: it both hides the
+        // selector and names what runs, with no separate "default" setting.
+        const allowlist = this.uiConfig.policyAllowlist();
+        const allowed = allowlist === null ? list : list.filter((p) => allowlist.includes(p.id));
+        const choosable = allowed.length > 0 ? allowed : list;
         const current = this._activePolicy();
-        if (!list.some((p) => p.id === current)) {
-          const def = list.find((p) => p.is_default) ?? list[0];
+        if (this.session() && this.isSpecialistPolicy(current)) return;
+        if (!choosable.some((p) => p.id === current)) {
+          const def = choosable.find((p) => p.is_default) ?? choosable[0];
           this._activePolicy.set(def.id as PolicyName);
         }
       },
@@ -631,19 +915,63 @@ export class SessionStore {
    *  operator answers the "why?" prompt, not at append time. */
   private _appendDecision(entry: Omit<DecisionLogEntry, 'seq'>): number {
     let seq = 0;
+    let trimmed = false;
+    // What the TMS reports at this moment goes with the decision: the list
+    // changes every step (docs/plans/plan-b-control-group.md D-21).
+    // Untracked: a decision made inside an effect must not subscribe it to the TMS list.
+    const events = entry.events ?? disturbanceEventsAt(untracked(() => this.notifications()), entry.handle);
+    if (events.length && !entry.events) entry = { ...entry, events };
     this.decisionLog.update((list) => {
       seq = list.length ? list[list.length - 1].seq + 1 : 1;
       const next = [...list, { ...entry, seq }];
-      return next.length > DECISION_LOG_CAP
-        ? next.slice(next.length - DECISION_LOG_CAP)
-        : next;
+      trimmed = next.length > DECISION_LOG_CAP;
+      return trimmed ? next.slice(next.length - DECISION_LOG_CAP) : next;
     });
+    if (trimmed) this._forgetBefore(this.decisionLog()[0].seq);
     return seq;
+  }
+
+  /** The decided options and drafts of entries cut from the log go with them
+   *  (D26, D30). */
+  private _forgetBefore(firstSeq: number): void {
+    for (const seq of this._reflectionDrafts.keys()) if (seq < firstSeq) this._reflectionDrafts.delete(seq);
+    if ([...this.proposalSnapshots().keys()].some((seq) => seq < firstSeq)) {
+      this.proposalSnapshots.update((m) => new Map([...m].filter(([seq]) => seq >= firstSeq)));
+    }
   }
 
   /** Clear the log (e.g. on session reset). */
   clearDecisionLog(): void {
     this.decisionLog.set([]);
+    // A decision window still open from the previous leg would otherwise time
+    // the next leg's decision for the same train number from back then
+    // (plan-b-log-findings.md §4.4).
+    this._decisionWindowStart.set({});
+    // A reflection patches its decision: with the decisions gone, nothing is
+    // left to ask (docs/plans/reflection-inline.md §4.1). Every reset clears
+    // the log, so this also starts a new leg without open reflections.
+    this.openReflections.set([]);
+    this._closed.clear();
+    this._shownSeq.set(null);
+    this._refusedSeqs.set(new Set());
+    this.proposalSnapshots.set(new Map());
+    this._reflectionDrafts.clear();
+  }
+
+  /** The decided options per decision (`decisionSeq`), for its reflection (D26). */
+  readonly proposalSnapshots = signal<Map<number, ProposalSnapshot>>(new Map());
+
+  /** File what «Handlungsoptionen» showed under the newest decision taken
+   *  there for that train; nothing when there is none. */
+  keepProposalSnapshot(snapshot: ProposalSnapshot): void {
+    const entry = [...this.decisionLog()].reverse().find((e) => e.handle === snapshot.handle && e.origin === 'proposals');
+    if (!entry) return;
+    const result = {
+      ...snapshot.result,
+      variants: snapshot.result.variants.map(({ trajectories, ...v }) => v),
+      ai_alternatives: [],
+    };
+    this.proposalSnapshots.update((m) => new Map(m).set(entry.seq, { ...snapshot, result }));
   }
 
   /**
@@ -665,9 +993,12 @@ export class SessionStore {
       aiSuggestion: null,
       decisionTimeMs: this._closeDecisionWindow(handle),
       origin: 'proposals',
+      // Which course was taken: `proceed` alone reads like the human's own
+      // "Weiterfahren" (docs/plans/plan-b-control-group.md §4.5).
+      proposal: action === 'accept' ? 'ai' : 'plan',
     });
     if (this.interactionMode() === 'director') return;
-    this.pendingRationale.set({
+    this._askReflection({
       handle,
       // No Flatland action stands for "keep the plan" or "run the AI's plan";
       // the label carries the meaning and the context keeps the situation.
@@ -749,9 +1080,23 @@ export class SessionStore {
   /** Decision time budget (seconds) before the system applies the recommended
    *  option itself (Recommendation & Co-Learning). Configurable in Settings. */
   readonly decisionCountdownSeconds = signal<number>(10);
+  /** The finish dialog "Aktuelles Szenario abschliessen?" is open (#180): the
+   *  simulation waits behind it, and so does the decision countdown. Set by
+   *  `AppComponent`, which owns the dialog. */
+  readonly finishConfirmOpen = signal(false);
 
   setDecisionCountdownSeconds(n: number): void {
     this.decisionCountdownSeconds.set(Math.max(3, Math.min(60, Math.floor(n || 10))));
+  }
+
+  /** How long a participant may take to read and take a KI course while the
+   *  run plays. The course is computed for the step reached after this (plus
+   *  the computing time), so taking it in time is exact
+   *  (plan-b-log-findings.md Q-1). A default, not yet a study decision. */
+  readonly proposalReactionSeconds = signal<number>(10);
+
+  setProposalReactionSeconds(n: number): void {
+    this.proposalReactionSeconds.set(Math.max(0, Math.min(60, Math.floor(n || 0))));
   }
 
   /** How long an AI recommendation shows a countdown before it reads as
@@ -852,10 +1197,15 @@ export class SessionStore {
 
   /** Workstream B Tier 1: an override awaiting its "why?" (deck slide 7).
    *  Non-null right after a human override that overrode a recommendation (or
-   *  any Co-Learning intervention); the rationale-capture UI reads this. Cleared
-   *  on submit / dismiss / session reset. Mode-agnostic store, mode-specific
-   *  capture surface (docs/plans/colearning-across-modes.md §2). */
-  readonly pendingRationale = signal<PendingRationale | null>(null);
+   *  any Co-Learning intervention); the rationale-capture UI reads this.
+   *  Mode-agnostic store, mode-specific capture surface
+   *  (docs/plans/colearning-across-modes.md §2). The one reflection *shown*,
+   *  derived from `openReflections`, which holds every decision still without
+   *  one (docs/plans/reflection-inline.md §4.1). */
+  readonly pendingRationale = computed<PendingRationale | null>(() => {
+    const seq = this._shownSeq();
+    return seq == null ? null : (this.openReflections().find((r) => r.decisionSeq === seq) ?? null);
+  });
 
   /**
    * Director's own capture surface, the "Tier 2" the override prompt above
@@ -1083,10 +1433,19 @@ export class SessionStore {
   /** Elapsed step the next session should open on; see
    *  `_autoAdvanceToOpeningState`. Set by `newSession`, consumed once. */
   private _openAtStep = 0;
+  private _autoplaySessionId: string | null = null;
 
   setInteractionMode(mode: InteractionMode): void {
     const prev = this.interactionMode();
     if (mode === prev) return;
+    if (this.dispatcher()?.owner === 'synthetic') {
+      this.error.set(this.i18n.t('dispatcher.takeoverFirst'));
+      return;
+    }
+    if (this.dispatcher() && this.session()) {
+      this.api.dispatcherStop(this.session()!.id, 'mode_change').subscribe({ next: data => this.updateDispatcher(data), error: e => this.error.set(e.message) });
+    }
+    this.cancelDirectorComparison();
     this.interactionMode.set(mode);
 
     if (!this.session()) return;
@@ -1099,11 +1458,13 @@ export class SessionStore {
       this.pause();
     }
 
-    // Director mode drives the trains with its own planner: entering
-    // selects the goal_directed policy for the session, leaving restores
-    // whatever was active before. If the user hand-picked a different
-    // policy *while in* Director, that choice wins — no restore over it.
-    if (mode === 'director' && this.activePolicy() !== 'goal_directed') {
+    // A policy the session was opened with pinned (a tour's `Tour.policy`, a
+    // study condition's `policy`) remains the driver when the operator changes
+    // mode: Director then runs with that driver. Other sessions enter Director
+    // with its planner and restore their prior policy on leaving, unless the
+    // operator chose another policy meanwhile.
+    if (mode === 'director' && this.activePolicy() !== 'goal_directed'
+        && !this._pinsActivePolicy()) {
       this._policyBeforeDirector = this.activePolicy();
       this._applySessionPolicy('goal_directed');
     } else if (prev === 'director') {
@@ -1115,9 +1476,8 @@ export class SessionStore {
     }
   }
 
-  /** Switch the session's policy backend-first, mirroring the toolbar's
-   *  own flow: the local signal follows only when the backend accepted. */
-  private _applySessionPolicy(policy: PolicyName): void {
+  /** Apply a policy; a fresh session opens only after its requested policy is accepted. */
+  private _applySessionPolicy(policy: PolicyName, onAccepted?: () => void): void {
     const sess = this.session();
     if (!sess) return;
     // Set locally first. A fresh session starts advancing at once
@@ -1127,11 +1487,25 @@ export class SessionStore {
     // same scenario started from different states (and missed the precomputed
     // start, step0_cache.py). Reverted if the server refuses.
     const before = this.activePolicy();
+    const revision = this.sessionCreationRevision;
     this.setActivePolicy(policy);
     this.api.setPolicy(sess.id, policy).subscribe({
+      next: () => {
+        if (this.sessionCreationRevision !== revision || this.session()?.id !== sess.id) return;
+        onAccepted?.();
+      },
       error: (e) => {
-        this.setActivePolicy(before);
-        this.error.set(`Set policy failed: ${e?.message ?? e}`);
+        if (this.sessionCreationRevision !== revision || this.session()?.id !== sess.id) return;
+        if (onAccepted) {
+          // A rejected tour policy must not open under the previous driver.
+          this._autoplaySessionId = null;
+          this._openAtStep = 0;
+          this.finishSessionOpening(sess.id);
+          this.loading.set(false);
+        } else {
+          this.setActivePolicy(before);
+        }
+        this.error.set(this.i18n.t('status.failed.setPolicy', { reason: e?.message ?? e }));
       },
     });
   }
@@ -1220,6 +1594,17 @@ export class SessionStore {
     };
   }
 
+  /**
+   * What was decided, in words, in the operator's language. A choice in
+   * «Handlungsoptionen» stores a placeholder action, so the logged choice
+   * names it (docs/plans/reflection-inline.md D8). One lookup for every prompt
+   * and for the record, so they cannot name different courses.
+   */
+  rationaleLabel(pending: PendingRationale): string {
+    const logged = this.decisionLog().find((e) => e.seq === pending.decisionSeq)?.action;
+    return strategyLabelForAction(pending.action, (key, params, fallback) => this.i18n.t(key, params, fallback), logged);
+  }
+
   /** Submit the rationale for the pending override: patch the matching
    *  CoLearningEntry (Co-Learning only) and DecisionLogEntry with the why +
    *  hypothesis + response, add a LearningRecord (confirmed → persisted; one-off
@@ -1239,9 +1624,8 @@ export class SessionStore {
     // In the operator's language: shown on the prompt, then kept on the record.
     const t = (key: string, params?: Record<string, string>, fallback?: string) =>
       this.i18n.t(key, params, fallback);
-    // What was decided, in words: a Plan / KI / Mensch choice is only in the log.
     const logged = this.decisionLog().find((e) => e.seq === pending.decisionSeq)?.action;
-    const strategyLabel = strategyLabelForAction(pending.action, t, logged);
+    const strategyLabel = this.rationaleLabel(pending);
     const hypothesis = buildPreferenceHypothesis(pending.context, strategyLabel, t);
 
     // Patch the CoLearningEntry this override produced (Co-Learning mode only).
@@ -1274,6 +1658,9 @@ export class SessionStore {
               ...(payload.reflection && Object.keys(payload.reflection).length > 0
                 ? { reflection: payload.reflection }
                 : {}),
+              // Without the pause a reflection may come much later (§4.1, D7).
+              reflectedAt: Date.now(),
+              reflectedAtStep: this.elapsedSteps(),
             }
           : e,
       ),
@@ -1298,32 +1685,143 @@ export class SessionStore {
       this.learning.addRecord(record);
     }
 
-    // Answered: there is nothing left to ask again.
-    this._dismissedRationale.set(null);
-    this.pendingRationale.set(null);
+    // Answered: off the list; a decision that waited meanwhile is next.
+    this._closed.delete(pending.decisionSeq);
+    this.openReflections.update((list) => list.filter((r) => r.decisionSeq !== pending.decisionSeq));
+    this._reflectionDrafts.delete(pending.decisionSeq);
+    this._shownSeq.set(this._nextWaiting());
+  }
+
+  /** What was typed in an open reflection and not sent yet, per decision, so
+   *  showing it again starts from there (docs/plans/reflection-inline.md
+   *  §4.8, D30). In memory only, not exported. */
+  private readonly _reflectionDrafts = new Map<number, ReflectionDraft>();
+
+  keepReflectionDraft(seq: number, draft: ReflectionDraft): void {
+    this._reflectionDrafts.set(seq, draft);
+  }
+
+  reflectionDraft(seq: number): ReflectionDraft | null {
+    return this._reflectionDrafts.get(seq) ?? null;
   }
 
   /** Dismiss the "why?" prompt without recording (e.g. user closes it). The
-   *  override itself stays logged; only the rationale is forgone. */
+   *  override itself stays logged and its reflection stays open. */
   dismissRationale(): void {
-    this._dismissedRationale.set(this.pendingRationale());
-    this.pendingRationale.set(null);
+    const shown = this._shownSeq();
+    if (shown != null && !this.queueReflections()) {
+      // No tour asks for it again: the decision goes, as before the reflection
+      // moved into the decision panel, and is settled as a passive accept.
+      this.openReflections.update((list) => list.filter((r) => r.decisionSeq !== shown));
+      this._reflectionDrafts.delete(shown);
+      this._shownSeq.set(null);
+      return;
+    }
+    if (shown != null) this._closed.add(shown);
+    this._shownSeq.set(this._nextWaiting());
   }
 
-  /** The prompt the user closed without answering, so it can be asked again.
-   *  Closing it used to end the question for good — with the reflection panel
-   *  gone (the tour asks in a dialog), that left no way back. */
-  private readonly _dismissedRationale = signal<PendingRationale | null>(null);
+  /** Close the shown reflection for another item below the decision log (a
+   *  past decision, D29), without showing the next one. It stays open, with
+   *  what was typed (D30), and comes back on request, as after ×. */
+  setAsideRationale(): void {
+    const shown = this._shownSeq();
+    if (shown == null) return;
+    this._closed.add(shown);
+    this._shownSeq.set(null);
+  }
+
+  /**
+   * Every decision still waiting for its reflection, in decision order
+   * (docs/plans/reflection-inline.md §4.1, D3). `pendingRationale` is the one
+   * shown. A decision taken while another is shown waits here, so a new
+   * decision never replaces what the operator is typing; it is shown once that
+   * one is answered or closed. Reopening another one does replace it
+   * (`reopenRationale`). Without the pause for a reflection, decisions
+   * overlap.
+   */
+  readonly openReflections = signal<PendingRationale[]>([]);
+  /**
+   * Keep every open reflection and ask for each (a tour with `reasonDialog`;
+   * set by the app from the tour, the store does not read it). Off, the prompt
+   * asks about the latest decision only: a new one replaces it and × drops it,
+   * as before the reflection moved into the decision panel
+   * (docs/plans/reflection-inline.md §4.1).
+   */
+  readonly queueReflections = signal(false);
+  /**
+   * The layout has a panel that can show a "why?", expanded or collapsed. Set
+   * by the app from the layout; the store does not read layouts. Without one a
+   * decision asks nothing and is logged without a reason, like an AI decision
+   * (docs/plans/reflection-inline.md D16). On by default, so a session without
+   * an app (tests, replay) asks as before.
+   */
+  readonly reflectionPlaceInLayout = signal(true);
+  /** Which open reflection the prompt shows; `pendingRationale` is derived from
+   *  it and the list, so an answered or cleared one cannot stay shown. */
+  private readonly _shownSeq = signal<number | null>(null);
+  /** Decisions whose reflection was closed unanswered: not shown again on
+   *  their own, only on request (the log, the guide). */
+  private readonly _closed = new Set<number>();
+  readonly openReflectionSeqs = computed(() => new Set(this.openReflections().map((r) => r.decisionSeq)));
   readonly canReopenRationale = computed(
-    () => this._dismissedRationale() !== null && this.pendingRationale() === null,
+    () => this.openReflections().length > 0 && this.pendingRationale() === null,
   );
 
-  /** Ask again for the rationale that was closed unanswered. */
-  reopenRationale(): void {
-    const dismissed = this._dismissedRationale();
-    if (!dismissed || this.pendingRationale() !== null) return;
-    this._dismissedRationale.set(null);
-    this.pendingRationale.set(dismissed);
+  /**
+   * Show an open reflection again: the given decision's, else the newest. The
+   * one shown before is replaced; what was typed in either is kept as a draft
+   * (`keepReflectionDraft`, D30).
+   */
+  reopenRationale(seq?: number): void {
+    const open = this.openReflections();
+    const target = seq == null ? open[open.length - 1] : open.find((r) => r.decisionSeq === seq);
+    if (!target) return;
+    this._closed.delete(target.decisionSeq);
+    this._shownSeq.set(target.decisionSeq);
+  }
+
+  /** The decisions still open at the last refused finish. */
+  private readonly _refusedSeqs = signal<ReadonlySet<number>>(new Set());
+  /** How many of them are still open: counts down as they are answered and
+   *  is 0 when none was refused or all are answered since; a decision taken
+   *  after the refusal does not count. Shows the toolbar's message (§4.4, D6). */
+  readonly reflectionsMissing = computed(() => {
+    const refused = this._refusedSeqs();
+    return refused.size === 0 ? 0 : this.openReflections().filter((r) => refused.has(r.decisionSeq)).length;
+  });
+
+  /**
+   * Refuse to finish while reflections are open. The caller decides whether
+   * the tour requires them (`TourBriefing.reasonDialog`); the store does not
+   * read the tour. Returns true when finishing has to wait.
+   */
+  refuseFinishForOpenReflections(): boolean {
+    const open = this.openReflections();
+    if (open.length === 0) return false;
+    this._refusedSeqs.set(new Set(open.map((r) => r.decisionSeq)));
+    return true;
+  }
+
+  /** The oldest open reflection not closed by the operator, if any. */
+  private _nextWaiting(): number | null {
+    return this.openReflections().find((r) => !this._closed.has(r.decisionSeq))?.decisionSeq ?? null;
+  }
+
+  /** A decision asks for its reflection: it joins the open ones and is shown
+   *  unless another is shown already. */
+  private _askReflection(r: PendingRationale): void {
+    if (!this.reflectionPlaceInLayout()) return;
+    if (!this.queueReflections()) {
+      this._closed.clear();
+      // The one shown before is dropped, and with it what was typed (D30).
+      this._reflectionDrafts.clear();
+      this.openReflections.set([r]);
+      this._shownSeq.set(r.decisionSeq);
+      return;
+    }
+    this.openReflections.update((list) => [...list, r]);
+    if (this.pendingRationale() === null) this._shownSeq.set(r.decisionSeq);
   }
 
   readonly notifications = signal<AppNotification[]>([]);
@@ -1342,6 +1840,30 @@ export class SessionStore {
    *  runs to plan — the panel keeps its empty state rather than synthesising a
    *  package. Refreshed alongside the other HMI forecasts. */
   readonly contentions = signal<ContentionGroup[]>([]);
+  readonly selectedContention = signal<ContentionGroup | null>(null);
+  readonly contentionSnapshotStep = signal<number | null>(null);
+  readonly contentionRefreshFailed = signal(false);
+  private contentionRequest = 0;
+
+  private contentionIdentity(group: ContentionGroup): string {
+    return JSON.stringify([group.kind, [...group.handles].sort((a, b) => a - b), group.position]);
+  }
+
+  private reconcileSelectedContention(groups: ContentionGroup[]): void {
+    const selected = this.selectedContention();
+    if (!selected) return;
+    const matches = groups.filter((group) => this.contentionIdentity(group) === this.contentionIdentity(selected));
+    this.selectedContention.set(matches.length === 1 ? matches[0] : null);
+  }
+
+  private lastZwlContentionRefresh: { sessionId: string; step: number } | null = null;
+
+  refreshContentionsForZwl(sessionId: string, step: number): void {
+    const last = this.lastZwlContentionRefresh;
+    if (last?.sessionId === sessionId && step >= last.step && step - last.step < 3) return;
+    this.lastZwlContentionRefresh = { sessionId, step };
+    this.refreshContentions(true);
+  }
 
   /** The forecast budget the contentions endpoint ran with, in simulation steps
    *  — how far it looked ahead. A **compute budget**, not a reliability statement
@@ -1363,19 +1885,19 @@ export class SessionStore {
       untracked(() => this._lastImpact.clear());
     });
     effect(() => {
-      const r = this.zugWegRouteComplete();
+      const r = this.zwlRouteComplete();
       const key = r ? `${r.sessionId}|${r.from}|${r.to}` : null;
       untracked(() => {
-        if (key === this._zugWegRouteKey) return;
-        this._zugWegRouteKey = key;
-        this.zugWegRouteAxis.set(null);
+        if (key === this._zwlRouteKey) return;
+        this._zwlRouteKey = key;
+        this.zwlRouteAxis.set(null);
         if (!r) return;
         this.api.getRouteAxis(r.sessionId, r.from, r.to).subscribe({
           next: (resp) => {
-            if (this._zugWegRouteKey === key) this.zugWegRouteAxis.set(resp.length == null ? 'none' : resp);
+            if (this._zwlRouteKey === key) this.zwlRouteAxis.set(resp.length == null ? 'none' : resp);
           },
           error: () => {
-            if (this._zugWegRouteKey === key) this.zugWegRouteAxis.set('none');
+            if (this._zwlRouteKey === key) this.zwlRouteAxis.set('none');
           },
         });
       });
@@ -1398,23 +1920,30 @@ export class SessionStore {
       });
     });
 
-    effect(() => {
-      const msg = this.ws.lastMessage();
-      if (!msg) return;
-
-      // untracked() verhindert dass Set-Calls hier eine Loop triggern
+    // State and control notices can arrive together before Angular renders.
+    // Consume every ordered frame; a latest-value signal can lose the final
+    // state when it is immediately followed by play_status / episode_done.
+    this.ws.messages.pipe(takeUntilDestroyed()).subscribe(msg => {
       untracked(() => {
+        if (msg.session_id && msg.session_id !== this.session()?.id) return;
+        if (this.sessionCreating()) return;
         if (msg.type === 'state' && msg.state) {
+          if (this.isOlderDispatcher(msg.state.dispatcher)) return;
+          this.applyPlaybackStatus(msg.state);
           this.state.set(msg.state);
+          if (msg.state.dispatcher && msg.state.active_policy) this._activePolicy.set(msg.state.active_policy as PolicyName);
           this._recordTrajectory(msg.state);
           // The opening auto-advance owns "Loading…" until it reaches its state.
-          if (!this._autoAdvancing) this.loading.set(false);
+          if (!this._autoAdvancing && !this.sessionOpening()) this.loading.set(false);
+        } else if (msg.type === 'play_status') {
+          this.applyPlaybackStatus(msg);
         } else if (msg.type === 'episode_done') {
           this.playing.set(false);
-          this.message.set('Episode finished. Use Reset to start again.');
+          this.message.set(this.i18n.t('status.episodeFinished'));
         } else if (msg.type === 'error') {
-          this.error.set(msg.message ?? 'Unknown WebSocket error');
+          this.error.set(msg.message ?? this.i18n.t('status.wsUnknown'));
           this.playing.set(false);
+          this.runError.set({ message: msg.message ?? '', simStep: this.elapsedSteps(), at: Date.now() });
         }
       });
     });
@@ -1602,27 +2131,50 @@ export class SessionStore {
   private _autoAdvanceToOpeningState(maxSteps: number = 300): void {
     const s = this.session();
     if (!s) return;
+    const revision = this.sessionCreationRevision;
     const openAt = this._openAtStep;
+    const preparedAutoplay = this._autoplaySessionId === s.id;
     this._openAtStep = 0;
     let stepped = 0;
     this._autoAdvancing = true;
 
-    const finish = () => {
+    const finish = (allowAutoplay = false) => {
+      if (this.sessionCreationRevision !== revision || this.session()?.id !== s.id) return;
       this._autoAdvancing = false;
-      this.loading.set(false);
+      this.finishSessionOpening(s.id);
+      if (!this.sessionCreating() && this.session()?.id === s.id) this.loading.set(false);
+      if (this._autoplaySessionId !== s.id) return;
+      this._autoplaySessionId = null;
+      const operator = this.dispatcher();
+      if (allowAutoplay && this.session()?.id === s.id && operator?.owner === 'synthetic'
+          && !['error', 'aborted', 'finished'].includes(operator.run_status)) {
+        this.play(this.activePolicy(), this.playSpeed(), 'automatic');
+      }
     };
 
     const run = () => {
+      if (this.sessionCreationRevision !== revision || this.sessionCreating()) return;
       const st = this.state();
       // Another session took over, or play started: the play loop drives now.
-      if (!st || this.session()?.id !== s.id || this.playing()) {
+      if (!st || this.session()?.id !== s.id || this.playing()
+          || (preparedAutoplay && this._autoplaySessionId !== s.id)) {
+        finish();
+        return;
+      }
+      // A Team proposal ends automatic startup; only a human can grant the
+      // next command. Do not keep requesting empty pulses while consent waits.
+      if (st.dispatcher?.requires_approval && st.dispatcher.awaiting_approval) {
         finish();
         return;
       }
       const started = this._isAnyAgentMoving(st);
       const atOpening = st.elapsed_steps >= openAt;
-      if ((started && atOpening) || st.episode_done || stepped >= maxSteps) {
-        finish();
+      // This prepared comparison deliberately opens before train insertion.
+      // Stop at its real checkpoint so the normal Play request owns the hold;
+      // another startup step would wait forever for movement behind that hold.
+      const comparisonOpening = !!st.dispatcher?.config.comparison && openAt > 0 && atOpening;
+      if ((started && atOpening) || comparisonOpening || st.episode_done || stepped >= maxSteps) {
+        finish(((started && atOpening) || comparisonOpening) && !st.episode_done);
         this.refreshForecasts();
         return;
       }
@@ -1632,21 +2184,29 @@ export class SessionStore {
       this.loading.set(true);
       this.api.step(s.id, policy, 1).subscribe({
         next: () => {
+          if (this.sessionCreationRevision !== revision || this.session()?.id !== s.id) return;
           stepped += 1;
           this.api.getState(s.id).subscribe({
             next: (nextState) => {
+              if (this.sessionCreationRevision !== revision || this.sessionCreating() || this.session()?.id !== s.id || this.isOlderDispatcher(nextState.dispatcher)) {
+                finish();
+                return;
+              }
+              this.applyPlaybackStatus(nextState);
               this.state.set(nextState);
               this._recordTrajectory(nextState);
               run();
             },
             error: (e) => {
-              this.error.set(`State failed: ${e.message}`);
+              if (this.sessionCreationRevision !== revision || this.session()?.id !== s.id) return;
+              this.error.set(this.i18n.t('status.failed.state', { reason: e.message }));
               finish();
             },
           });
         },
         error: (e) => {
-          this.error.set(`Auto-step failed: ${e.message}`);
+          if (this.sessionCreationRevision !== revision || this.session()?.id !== s.id) return;
+          this.error.set(this.i18n.t('status.failed.autoStep', { reason: e.message }));
           finish();
         },
       });
@@ -1655,7 +2215,50 @@ export class SessionStore {
     run();
   }
 
-  newSession(opts: { width?: number; height?: number; agents?: number; maxSteps?: number; seed?: number; maxNumCities?: number; maxRailsBetweenCities?: number; maxRailPairsInCity?: number; latestDepartureMax?: number; speedProfile?: string; lineLength?: number; malfunctionRate?: number; malfunctionMinDuration?: number; malfunctionMaxDuration?: number; scenarioPolicyIds?: string[]; policyControlIds?: string[]; infrastructureScene?: unknown; scenarioPresetId?: string; disturbanceIds?: string[]; openAtStep?: number; playSpeedLevel?: number; policy?: string } = {}) {
+  newSession(opts: { width?: number; height?: number; agents?: number; maxSteps?: number; seed?: number; maxNumCities?: number; maxRailsBetweenCities?: number; maxRailPairsInCity?: number; latestDepartureMax?: number; speedProfile?: string; lineLength?: number; malfunctionRate?: number; malfunctionMinDuration?: number; malfunctionMaxDuration?: number; scenarioPolicyIds?: string[]; policyControlIds?: string[]; infrastructureScene?: unknown; scenarioPresetId?: string; disturbanceIds?: string[]; openAtStep?: number; playSpeedLevel?: number; secondsPerStep?: number | null; pinnedPolicy?: PolicyName; policy?: string; proposalAgent?: string; run?: SessionRunRef; dispatcher?: DispatcherConfig; operatorType?: DispatcherOperatorType; interactionMode?: InteractionMode; autoPlay?: boolean } = {}) {
+    const previous = this.session();
+    if (previous && this.dispatcher() && this.dispatcherControlPending()) return;
+    this.cancelDirectorComparison();
+    if (opts.policy && !this._policiesKnown()) {
+      // A tour's policy may be a specialist: wait for the catalog to say so.
+      const waiting = ++this.sessionCreationRevision;
+      this.loading.set(true);
+      this._whenPoliciesKnown(() => {
+        if (this.sessionCreationRevision === waiting) this.newSession(opts);
+      });
+      return;
+    }
+    const revision = ++this.sessionCreationRevision;
+    this._pinnedPolicy = (opts.policy as PolicyName | undefined) ?? opts.pinnedPolicy ?? null;
+    const specialist = this.isSpecialistPolicy(opts.policy) ? opts.policy! : null;
+    if (this._specialistDemoSessionId || specialist) this.ws.disconnect();
+    // The replaced demo session is deleted only once its successor is open:
+    // pollers still address it until then and would otherwise 404.
+    const replacedDemo = this._specialistDemoSessionId;
+    this._specialistDemoSessionId = null;
+    this._autoplaySessionId = null;
+    this._autoAdvancing = false;
+    if (this.sessionOpening()) this.loading.set(false);
+    this.openingSessionId = null;
+    this.sessionOpening.set(false);
+    if (previous && this.dispatcher()) {
+      this._deleteSpecialistDemo(replacedDemo);
+      const control = this.beginControl('stop');
+      if (control === null) return;
+      this.api.dispatcherStop(previous.id, 'restart').subscribe({ next: () => {
+        if (this.sessionCreationRevision !== revision) return;
+        this.finishControl(control);
+        if (this.session()?.id !== previous.id) return;
+        this.applyPlaybackStatus({ playing: false, busy: false });
+        this.session.set(null); this.state.set(null); this.newSession(opts);
+      }, error: e => {
+        if (this.sessionCreationRevision !== revision) return;
+        this.finishControl(control);
+        if (this.session()?.id === previous.id) this.error.set(e.message);
+      } });
+      return;
+    }
+    this.sessionCreating.set(true);
     this.loading.set(true);
     this._openAtStep = Math.max(0, Math.floor(opts.openAtStep ?? 0));
     // Set here, not via setPlaySpeedLevel after createSession resolves: that call
@@ -1663,15 +2266,23 @@ export class SessionStore {
     // session start, and the policy this early is still the previous session's —
     // the Director's switch to `goal_directed` below hasn't happened yet either.
     if (opts.playSpeedLevel != null) this.playSpeedLevel.set(clampPlaySpeedLevel(opts.playSpeedLevel));
+    // Every session sets it: one without a scenario pace goes back to the default.
+    this.playSpeedBase.set(playSpeedBaseFor(opts.secondsPerStep));
     this.error.set(null);
+    this.runError.set(null);
     this.message.set(null);
+    this._stopPlayingOnServer();
     this.playing.set(false);
     this._resetTrajectories();
     this.coLearningFeedback.set([]);
-    this.pendingRationale.set(null);
     this.pendingStrategyReflection.set(null);
     this.impact.set([]);
     this.contentions.set([]);
+    this.selectedContention.set(null);
+    this.lastZwlContentionRefresh = null;
+    this.contentionSnapshotStep.set(null);
+    this.contentionRefreshFailed.set(false);
+    this.contentionRequest++;
     this.contentionForecast.set(null);
     this.contentionHorizonSteps.set(0);
     this.clearDecisionLog();
@@ -1683,6 +2294,11 @@ export class SessionStore {
     // the panels at a train of another episode.
     this.selectedHandle.set(null);
     const payload: any = {};
+    if (opts.dispatcher) {
+      payload.operator_type = opts.operatorType === 'human_dispatcher_team' ? 'human_dispatcher_team' : 'synthetic_dispatcher';
+      payload.interaction_mode = opts.interactionMode ?? this.interactionMode();
+      payload.dispatcher = opts.dispatcher;
+    }
     if (opts.width != null) payload.width = opts.width;
     if (opts.height != null) payload.height = opts.height;
     if (opts.agents != null) payload.number_of_agents = opts.agents;
@@ -1713,24 +2329,48 @@ export class SessionStore {
     if (opts.infrastructureScene != null) payload.infrastructure_scene = opts.infrastructureScene;
     if (opts.scenarioPresetId != null) payload.scenario_preset_id = opts.scenarioPresetId;
     if (opts.disturbanceIds?.length) payload.disturbance_ids = opts.disturbanceIds;
+    if (opts.proposalAgent) payload.proposal_agent = opts.proposalAgent;
+    if (opts.run) {
+      payload.run = { kind: opts.run.kind, id: opts.run.id, run_id: opts.run.runId, run_started_at: opts.run.runStartedAt };
+    }
     const requestedScene = payload.infrastructure_scene as { id?: string; name?: string; cells?: unknown[]; agents?: unknown[] } | undefined;
-    this.message.set(opts.scenarioPresetId
-      ? `Loading prebuilt scenario: ${opts.scenarioPresetId}`
+    this.message.set(this.sessionInfo(opts.scenarioPresetId
+      ? this.i18n.t('status.loading.preset', { id: opts.scenarioPresetId })
       : requestedScene
-      ? `Creating session from infrastructure: ${requestedScene.name || requestedScene.id || 'selected scene'} · sending ${requestedScene.cells?.length ?? 0} cells · ${requestedScene.agents?.length ?? 0} trains`
-      : 'Creating session from random infrastructure');
+      ? this.i18n.t('status.loading.scene', {
+        name: requestedScene.name || requestedScene.id || this.i18n.t('status.loading.selectedScene'),
+        cells: requestedScene.cells?.length ?? 0,
+        trains: requestedScene.agents?.length ?? 0,
+      })
+      : this.i18n.t('status.loading.random')));
     this.api.createSession(payload).subscribe({
       next: (s) => {
+        if (this.sessionCreationRevision !== revision) {
+          // A superseded specialist demo session would otherwise stay in server memory.
+          if (specialist) this.api.deleteSession(s.id).subscribe({ error: () => undefined });
+          this._deleteSpecialistDemo(replacedDemo);
+          return;
+        }
+        if (specialist) this._specialistDemoSessionId = s.id;
+        if (s.dispatcher) this.interactionMode.set(s.dispatcher.mode);
+        this.applyPlaybackStatus(s);
+        this._autoplaySessionId = opts.autoPlay ? s.id : null;
+        this.directorComparisonLauncher.set(opts.autoPlay && opts.dispatcher?.comparison ? s.id : null);
         this.session.set(s);
-        const disturbed = s.disturbance_ids?.length
-          ? ` · ${s.disturbance_ids.length} disturbance${s.disturbance_ids.length > 1 ? 's' : ''}`
+        this._deleteSpecialistDemo(replacedDemo);
+        this.openingSessionId = s.id;
+        this.sessionOpening.set(true);
+        this.sessionCreating.set(false);
+        const disturbances = s.disturbance_ids?.length ?? 0;
+        const disturbed = disturbances
+          ? ' · ' + this.i18n.t(disturbances > 1 ? 'status.loaded.disturbanceOther' : 'status.loaded.disturbanceOne', { count: disturbances })
           : '';
-        this.message.set(s.scenario_preset_id
-          ? `Loaded scenario preset: ${s.scenario_preset_id} · ${s.width} × ${s.height} · ${s.num_agents} trains`
-            + (s.has_plan ? ' · running the premade plan' : '') + disturbed
+        this.message.set(this.sessionInfo(s.scenario_preset_id
+          ? this.i18n.t('status.loaded.preset', { id: s.scenario_preset_id, width: s.width, height: s.height, trains: s.num_agents })
+            + (s.has_plan && !opts.policy ? ' · ' + this.i18n.t('status.loaded.plan') : '') + disturbed
           : s.infrastructure_scene_id
-          ? `Loaded infrastructure scene: ${s.infrastructure_scene_id}`
-          : 'Loaded random infrastructure');
+          ? this.i18n.t('status.loaded.scene', { id: s.infrastructure_scene_id })
+          : this.i18n.t('status.loaded.random')));
         if (opts.scenarioPolicyIds != null) {
           this.setEnabledScenarioPolicyIds(opts.scenarioPolicyIds);
         }
@@ -1753,50 +2393,113 @@ export class SessionStore {
         // 'goal_directed' first" for the whole run, so the strategy tiles had
         // nothing to show. The plan policy is registered in the dropdown
         // either way, so handing the trains back to the plan stays one click.
-        if (opts.policy) {
+        const openSession = () => {
+          if (this.sessionCreationRevision !== revision || this.session()?.id !== s.id || !this.sessionOpening()) return;
+          this.ws.connect(s.id);
+          this.refreshState(true);
+        };
+        if (s.dispatcher && s.active_policy) {
+          this.setActivePolicy(s.active_policy as PolicyName);
+        } else if (opts.policy) {
           // The tour's policy wins over the scenario's plan and over the mode's
           // own choice — in Director too: the MARL lab tour supervises a
           // learned policy, not the Director's planner. Nothing to hand back
           // on leaving Director, since the tour picked it.
           this._policyBeforeDirector = null;
-          this._applySessionPolicy(opts.policy as PolicyName);
+          this._applySessionPolicy(opts.policy as PolicyName, openSession);
+          return;
         } else if (s.has_plan && s.active_policy) {
           const policy = s.active_policy as PolicyName;
           if (!this.enabledControlPolicyIds().includes(policy)) {
             this.setEnabledControlPolicyIds([policy, ...this.enabledControlPolicyIds()]);
           }
-          if (this.interactionMode() === 'director') {
+          if (this.interactionMode() === 'director' && !opts.pinnedPolicy) {
             this._policyBeforeDirector = policy;
             this._applySessionPolicy('goal_directed');
-          } else {
+          } else if (!opts.pinnedPolicy) {
+            // A study condition that pins a policy runs it on every leg, a
+            // planned one included; the plan stays one click away.
             this.setActivePolicy(policy);
           }
         } else if (this.interactionMode() === 'director'
-            && this.activePolicy() !== 'goal_directed') {
+            && this.activePolicy() !== 'goal_directed' && !opts.pinnedPolicy) {
           // A session born while Director mode is active runs under the
           // Director's planner from its first step — same coupling as
           // switching into the mode with a session already open.
           this._policyBeforeDirector = this.activePolicy();
           this._applySessionPolicy('goal_directed');
         }
-        this.ws.connect(s.id);
-        this.refreshState(true);
+        openSession();
       },
       error: (e) => {
-        this.error.set(`Create failed: ${e.message}`);
+        this._deleteSpecialistDemo(replacedDemo);
+        if (this.sessionCreationRevision !== revision) return;
+        this.error.set(typeof e.error?.detail === 'string' ? e.error.detail
+          : Array.isArray(e.error?.detail) ? e.error.detail.map((detail: { msg: string }) => detail.msg).join('; ')
+          : this.i18n.t('status.failed.create', { reason: e.message }));
+        this.sessionCreating.set(false);
         this.loading.set(false);
       },
     });
   }
 
+  private _specialistDemoSessionId: string | null = null;
+
+  /** The policy this session was opened with pinned, if any: a tour's
+   *  (`Tour.policy`) or a study condition's (`pinnedPolicy`). */
+  private _pinnedPolicy: PolicyName | null = null;
+
+  private _pinsActivePolicy(): boolean {
+    return this._pinnedPolicy !== null && this.activePolicy() === this._pinnedPolicy;
+  }
+
+  /** Demo sessions do not participate in study/sandbox retention. Releasing
+   *  them on restart/exit prevents retaining every environment and forecast. */
+  private _releaseSpecialistDemo(): void {
+    const sid = this._specialistDemoSessionId;
+    this._specialistDemoSessionId = null;
+    this._deleteSpecialistDemo(sid);
+  }
+
+  private _deleteSpecialistDemo(sid: string | null): void {
+    if (sid) this.api.deleteSession(sid).subscribe({ error: (e) => {
+      console.warn('Specialist session cleanup failed', e);
+    } });
+  }
+
+  /** One replayed state, handled as a live one: the map, and the Marey trajectories. */
+  applyReplayState(state: SessionState): void {
+    this.state.set(state);
+    this._recordTrajectory(state);
+    this.loading.set(false);
+  }
+
+  private finishSessionOpening(sessionId: string): void {
+    if (this.openingSessionId !== sessionId) return;
+    this.openingSessionId = null;
+    this.sessionOpening.set(false);
+  }
+
   refreshState(autoAdvanceFirstAgent: boolean = false) {
     const s = this.session();
     if (!s) return;
+    const revision = this.sessionCreationRevision;
+    if (autoAdvanceFirstAgent) {
+      this.openingSessionId = s.id;
+      this.sessionOpening.set(true);
+    }
     this.api.getState(s.id).subscribe({
       next: (st) => {
+        if (this.sessionCreationRevision !== revision || this.sessionCreating() || this.session()?.id !== s.id) return;
+        if (this.isOlderDispatcher(st.dispatcher)) {
+          if (autoAdvanceFirstAgent) this.finishSessionOpening(s.id);
+          if (!this._autoAdvancing) this.loading.set(false);
+          return;
+        }
+        this.applyPlaybackStatus(st);
         this.state.set(st);
         if (autoAdvanceFirstAgent && st.infrastructure_scene_id && st.infrastructure_scene_diagnostics) {
-          this.message.set(this.formatInfrastructureLoadMessage(st));
+          this.message.set(this.sessionInfo(this.formatInfrastructureLoadMessage(st)));
         }
         this._recordTrajectory(st);
         if (autoAdvanceFirstAgent) {
@@ -1806,7 +2509,9 @@ export class SessionStore {
         }
       },
       error: (e) => {
-        this.error.set(`State failed: ${e.message}`);
+        if (this.sessionCreationRevision !== revision || this.sessionCreating() || this.session()?.id !== s.id) return;
+        this.error.set(this.i18n.t('status.failed.state', { reason: e.message }));
+        if (autoAdvanceFirstAgent) this.finishSessionOpening(s.id);
         this.loading.set(false);
       },
     });
@@ -1814,24 +2519,31 @@ export class SessionStore {
 
   private formatInfrastructureLoadMessage(st: SessionState): string {
     const diagnostics = st.infrastructure_scene_diagnostics;
-    if (!diagnostics) {
-      return `Loaded infrastructure scene: ${st.infrastructure_scene_id}`;
-    }
+    const loaded = this.i18n.t('status.loaded.scene', { id: st.infrastructure_scene_id });
+    if (!diagnostics) return loaded;
 
-    const mismatches = diagnostics.mismatched_cell_count ? ` · mismatches ${diagnostics.mismatched_cell_count}` : '';
-    const unknown = diagnostics.unknown_tile_count ? ` · unknown tiles ${diagnostics.unknown_tile_count}` : '';
-    return `Loaded infrastructure scene: ${st.infrastructure_scene_id} · cells ${diagnostics.rail_cell_count}/${diagnostics.scene_cell_count} · switches ${diagnostics.rail_switch_tile_count}/${diagnostics.scene_switch_count} · trains ${diagnostics.routable_agent_count}/${diagnostics.scene_agent_count}${mismatches}${unknown}`;
+    const mismatches = diagnostics.mismatched_cell_count
+      ? ' · ' + this.i18n.t('status.loaded.mismatches', { count: diagnostics.mismatched_cell_count }) : '';
+    const unknown = diagnostics.unknown_tile_count
+      ? ' · ' + this.i18n.t('status.loaded.unknownTiles', { count: diagnostics.unknown_tile_count }) : '';
+    return `${loaded} · ${this.i18n.t('status.loaded.sceneDiagnostics', {
+      cells: `${diagnostics.rail_cell_count}/${diagnostics.scene_cell_count}`,
+      switches: `${diagnostics.rail_switch_tile_count}/${diagnostics.scene_switch_count}`,
+      trains: `${diagnostics.routable_agent_count}/${diagnostics.scene_agent_count}`,
+    })}${mismatches}${unknown}`;
   }
 
   step(policy: PolicyName, n_steps: number = 1) {
-    this._stepWithPolicy(policy, n_steps, true);
+    this._stepWithPolicy(policy, n_steps, !this.isSpecialistPolicy(policy));
   }
 
   private _stepWithPolicy(policy: PolicyName, n_steps: number, canRecover: boolean) {
     const s = this.session();
     if (!s) return;
+    // Nothing runs before a specialist (PF-CH, UC2 RL) has been accepted.
+    if (this.sessionOpening() && (this.isSpecialistPolicy(policy) || this.isSpecialistPolicy(this.activePolicy()))) return;
     if (this.episodeDone()) {
-      this.message.set('Episode finished. Use Reset to start again.');
+      this.message.set(this.i18n.t('status.episodeFinished'));
       return;
     }
     this.loading.set(true);
@@ -1848,6 +2560,13 @@ export class SessionStore {
       next: (res) => {
         if (res.message) this.message.set(res.message);
         const acceptState = (st: SessionState) => {
+          if (this.sessionCreating() || this.session()?.id !== sessionId) return;
+          if (this.isOlderDispatcher(st.dispatcher)) {
+            this.targetStep.set(null);
+            this.loading.set(false);
+            return;
+          }
+          this.applyPlaybackStatus(st);
           this.state.set(st);
           this._recordTrajectory(st);
           this.targetStep.set(null);
@@ -1861,18 +2580,18 @@ export class SessionStore {
         this.api.getState(sessionId).subscribe({
           next: acceptState,
           error: (e) => {
-            this.error.set(`State failed: ${e.message}`);
+            this.error.set(this.i18n.t('status.failed.state', { reason: e.message }));
             this.targetStep.set(null);
             this.loading.set(false);
           },
         });
       },
       error: (e) => {
-        if (canRecover && this._isPolicyNotEnabledError(e)) {
+        if (canRecover && !this.isSpecialistPolicy(policy) && this._isPolicyNotEnabledError(e)) {
           this._recoverPolicyAndRetryStep(sessionId, n_steps);
           return;
         }
-        this.error.set(`Step failed: ${e.message}`);
+        this.error.set(this.i18n.t('status.failed.step', { reason: e.message }));
         this.targetStep.set(null);
         this.loading.set(false);
       },
@@ -1886,15 +2605,45 @@ export class SessionStore {
     }
   }
 
+  /** The session being left stops on the server too: otherwise its play loop
+   *  runs on unseen (e.g. every earlier leg of a guided condition, plan
+   *  experiment-scenario-import.md §8), and the pause writes its trajectory
+   *  to disk. Fire and forget, so a late answer cannot touch the next
+   *  session's `playing`. */
+  /** The session whose pause request has not answered yet: leaving it sends
+   *  no second pause (a leg end pauses, then starts the next leg). */
+  private _pauseInFlight: string | null = null;
+
+  private _stopPlayingOnServer(): void {
+    const s = this.session();
+    if (s && this.playing() && this._pauseInFlight !== s.id) this.api.pause(s.id).subscribe({ error: () => undefined });
+  }
+
   /** End the current session and return to the welcome screen — without a full
    *  page reload. Tears down polling + WebSocket and clears session-derived
    *  state so `session()` becomes null (which shows the welcome view). */
   endSession(): void {
+    this.cancelDirectorComparison();
+    this._releaseSpecialistDemo();
+    this._pinnedPolicy = null;
+    this.sessionCreationRevision++;
+    this._autoAdvancing = false;
+    this._autoplaySessionId = null;
+    if (this.dispatcher()) this.stopDispatcher();
     this._stopPolling();
     this.ws.disconnect();
+    this._stopPlayingOnServer();
+    this.sessionCreating.set(false);
+    this.openingSessionId = null;
+    this.sessionOpening.set(false);
+    this.controlRevision++;
+    this.pendingPlaybackStatus = null;
+    this.dispatcherControlPending.set(null);
+    this.backendBusy.set(false);
     this.playing.set(false);
     this.loading.set(false);
     this.error.set(null);
+    this.runError.set(null);
     this.message.set(null);
     this.targetStep.set(null);
     this.session.set(null);
@@ -1903,6 +2652,11 @@ export class SessionStore {
     this._resetTrajectories();
     this.impact.set([]);
     this.contentions.set([]);
+    this.selectedContention.set(null);
+    this.lastZwlContentionRefresh = null;
+    this.contentionSnapshotStep.set(null);
+    this.contentionRefreshFailed.set(false);
+    this.contentionRequest++;
     this.contentionForecast.set(null);
     this.contentionHorizonSteps.set(0);
     this.clearDecisionLog();
@@ -1911,7 +2665,6 @@ export class SessionStore {
     this.notifications.set([]);
     this.coLearningFeedback.set([]);
     this.reflectionRequested.set(false);
-    this.pendingRationale.set(null);
     this.pendingStrategyReflection.set(null);
     this.previewScenarioId.set(null);
     this.whatIfPreview.set(null);
@@ -1930,6 +2683,7 @@ export class SessionStore {
   }
 
   reset() {
+    this.cancelDirectorComparison();
     const s = this.session();
     if (!s) return;
     this.panResetTrigger.update((v) => v + 1);
@@ -1937,13 +2691,16 @@ export class SessionStore {
     this.loading.set(true);
     this.error.set(null);
     this.message.set(null);
-    this.playing.set(false);
     this._resetTrajectories();
     this.coLearningFeedback.set([]);
-    this.pendingRationale.set(null);
     this.pendingStrategyReflection.set(null);
     this.impact.set([]);
     this.contentions.set([]);
+    this.selectedContention.set(null);
+    this.lastZwlContentionRefresh = null;
+    this.contentionSnapshotStep.set(null);
+    this.contentionRefreshFailed.set(false);
+    this.contentionRequest++;
     this.contentionForecast.set(null);
     this.contentionHorizonSteps.set(0);
     this.clearDecisionLog();
@@ -1951,14 +2708,15 @@ export class SessionStore {
     this.api.reset(s.id).subscribe({
       next: () => this.refreshState(true),
       error: (e) => {
-        this.error.set(`Reset failed: ${e.message}`);
+        this.error.set(this.i18n.t('status.failed.reset', { reason: e.message }));
         this.loading.set(false);
       },
     });
   }
 
-  play(policy: PolicyName, speed: number = this.playSpeed()) {
-    this._playWithPolicy(policy, speed, true);
+  play(policy: PolicyName, speed: number = this.playSpeed(), origin: 'human' | 'automatic' = 'human', comparisonToken?: string) {
+    if (origin === 'human') this.cancelDirectorComparison();
+    this._playWithPolicy(policy, speed, true, comparisonToken);
   }
 
   /** Set the tempo level; while playing, the running loop picks it up. */
@@ -1967,34 +2725,55 @@ export class SessionStore {
     if (this.playing()) this.play(policy);
   }
 
-  private _playWithPolicy(policy: PolicyName, speed: number, canRecover: boolean) {
+  private _playWithPolicy(policy: PolicyName, speed: number, canRecover: boolean, comparisonToken?: string) {
     const s = this.session();
     if (!s) return;
+    // Nothing runs before a specialist (PF-CH, UC2 RL) has been accepted.
+    if (this.sessionOpening() && (this.isSpecialistPolicy(policy) || this.isSpecialistPolicy(this.activePolicy()))) return;
     if (this.episodeDone()) {
-      this.message.set('Episode finished. Use Reset before Play.');
+      this.message.set(this.i18n.t('status.episodeFinishedPlay'));
       return;
     }
-    this.api.play(s.id, { speed, policy }).subscribe({
-      next: () => {
-        this.playing.set(true);
+    const revision = this.beginControl('play');
+    if (revision === null) return;
+    this.api.play(s.id, { speed, policy, ...(comparisonToken ? { comparison_token: comparisonToken } : {}) }).subscribe({
+      next: status => {
+        this.finishControl(revision);
+        if (this.session()?.id !== s.id) return;
+        this.applyPlaybackStatus(status);
         this.error.set(null);
       },
       error: (e) => {
-        if (canRecover && this._isPolicyNotEnabledError(e)) {
+        this.finishControl(revision);
+        if (this.session()?.id !== s.id) return;
+        if (canRecover && !this.isSpecialistPolicy(policy) && !comparisonToken && this._isPolicyNotEnabledError(e)) {
           this._recoverPolicyAndRetryPlay(s.id, speed);
           return;
         }
-        this.error.set(`Play failed: ${e.message}`);
+        this.error.set(this.i18n.t('status.failed.play', { reason: e.message }));
       },
     });
   }
 
   pause() {
+    this.cancelDirectorComparison();
+    this._autoplaySessionId = null;
     const s = this.session();
     if (!s) return;
-    this.api.pause(s.id).subscribe({
-      next: () => this.playing.set(false),
-      error: (e) => this.error.set(`Pause failed: ${e.message}`),
+    const revision = this.beginControl('pause');
+    if (revision === null) return;
+    this._pauseInFlight = s.id;
+    this.api.pause(s.id).pipe(finalize(() => {
+      if (this._pauseInFlight === s.id) this._pauseInFlight = null;
+    })).subscribe({
+      next: status => {
+        this.finishControl(revision);
+        if (this.session()?.id === s.id) this.applyPlaybackStatus(status);
+      },
+      error: (e) => {
+        this.finishControl(revision);
+        if (this.session()?.id === s.id) this.error.set(this.i18n.t('status.failed.pause', { reason: e.message }));
+      },
     });
   }
 
@@ -2064,6 +2843,7 @@ export class SessionStore {
     action: number,
     owner: DecisionOwner = 'human',
     origin?: ActionOrigin,
+    route?: DrawnRoute,
   ) {
     const s = this.session();
     if (!s) return;
@@ -2106,6 +2886,7 @@ export class SessionStore {
       aiSuggestion,
       decisionTimeMs: owner === 'human' ? this._closeDecisionWindow(handle) : null,
       origin,
+      ...(route ? { drawnRoute: { start: [...route.start] as [number, number, number], via: route.via.map(([r, c]) => [r, c] as [number, number]) } } : {}),
     });
 
     // Workstream B Tier 1 (deck slide 7): after a human override that deviated
@@ -2115,7 +2896,7 @@ export class SessionStore {
     // bare human clicks with no AI context to deviate from. The capture UI is
     // mode-specific; the pending state here is mode-agnostic.
     if (owner === 'human' && mode !== 'director' && (aiSuggestion != null || this.isCoLearning())) {
-      this.pendingRationale.set({
+      this._askReflection({
         handle,
         action,
         mode,
@@ -2128,7 +2909,7 @@ export class SessionStore {
       });
     }
 
-    this.api.setOverride(s.id, handle, action as any, { mode, owner }).subscribe({
+    this.api.setOverride(s.id, handle, action as any, { mode, owner }, route).subscribe({
       next: () => {
         // Backend remains source of truth, but do not wait for it to make
         // the button look active.
@@ -2136,7 +2917,11 @@ export class SessionStore {
         this.refreshForecasts();
       },
       error: (e) => {
-        this.error.set(`Set override failed: ${e.message}`);
+        // A drawn route the train moved off while it was drawn and compared
+        // (the clock runs): say so in the operator's language.
+        this.error.set(route && e?.status === 409
+          ? this.i18n.t('proposals.drawnRouteLeft')
+          : this.i18n.t('status.failed.setOverride', { reason: e.message }));
         // Re-sync from backend if request failed.
         this.refreshState();
       },
@@ -2197,7 +2982,7 @@ export class SessionStore {
       aiSuggestion: null,
       decisionTimeMs: null,
     });
-    this.api.setOverride(s.id, handle, 4 as any, { mode: this.interactionMode(), owner: 'system' }).subscribe({
+    this.api.setOverride(s.id, handle, 4 as any, { mode: this.interactionMode(), owner: 'system' }, undefined, 'system').subscribe({
       next: () => this.refreshState(),
       error: () => {},
     });
@@ -2232,7 +3017,7 @@ export class SessionStore {
         this.refreshForecasts();
       },
       error: (e) => {
-        this.error.set(`Clear override failed: ${e.message}`);
+        this.error.set(this.i18n.t('status.failed.clearOverride', { reason: e.message }));
         this.refreshState();
       },
     });
@@ -2240,26 +3025,33 @@ export class SessionStore {
 
   /** Only the contentions forecast — cheap (memoised per step on the backend)
    *  and independent of the scenario rollouts, so a view that must keep its
-   *  conflict picture current while the simulation plays (Zug-Weg-Diagramm)
+   *  conflict picture current while the simulation plays (ZWL)
    *  can refresh it without triggering the heavier `refreshForecasts`. */
   refreshContentions(withTrajectories = false): void {
     const s = this.session();
     if (!s) return;
+    const request = ++this.contentionRequest;
+    const step = this.state()?.elapsed_steps ?? 0;
     this.api.getContentions(s.id, withTrajectories).subscribe({
       next: (resp) => {
-        if (this.session()?.id !== s.id) return;
+        if (this.session()?.id !== s.id || request !== this.contentionRequest) return;
+        this.reconcileSelectedContention(resp.groups);
         this.contentions.set(resp.groups);
+        this.contentionSnapshotStep.set(step);
+        this.contentionRefreshFailed.set(false);
         this.contentionHorizonSteps.set(resp.horizonSteps);
         if (resp.trajectories) {
-          this.contentionForecast.set({ step: this.state()?.elapsed_steps ?? 0, trajectories: resp.trajectories });
+          this.contentionForecast.set({ step, trajectories: resp.trajectories });
         }
       },
-      error: () => {},
+      error: () => {
+        if (this.session()?.id === s.id && request === this.contentionRequest) this.contentionRefreshFailed.set(true);
+      },
     });
   }
 
   /** The contentions branch's forecast course (asked for by the
-   *  Zug-Weg-Diagramm): cheap enough to refresh during play, unlike the
+   *  ZWL): cheap enough to refresh during play, unlike the
    *  scenario rollouts, and the same run the contentions come from. */
   readonly contentionForecast = signal<{ step: number; trajectories: NonNullable<ContentionsResponse['trajectories']> } | null>(null);
 
@@ -2267,15 +3059,19 @@ export class SessionStore {
     const s = this.session();
     if (!s) return;
     const kpi = this.kpiPriorities();
+    // Scenario rollouts take seconds; a session replaced meanwhile (a tour
+    // restart deletes its demo session) must not be asked again.
+    const current = () => this.session()?.id === s.id;
     const refreshRecommendations = () => {
+      if (!current()) return;
       this.api.getRecommendations(s.id, kpi).subscribe({
-        next: (recs) => this.recommendations.set(recs),
+        next: (recs) => { if (current()) this.recommendations.set(recs); },
         error: () => {},
       });
     };
     this.api.getScenarios(s.id, kpi).subscribe({
       next: (scenarios) => {
-        this.scenarios.set(scenarios);
+        if (current()) this.scenarios.set(scenarios);
         refreshRecommendations();
       },
       error: () => refreshRecommendations(),

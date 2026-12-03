@@ -886,6 +886,31 @@
   vector-effect: non-scaling-stroke;
 }
 
+// The route drawn after «Umleiten» (set-route-on-map): solid once released.
+.flatland-svg.route-mode {
+  cursor: crosshair;
+}
+
+.route-draw-casing {
+  stroke: light-dark(var(--sbb-color-white), var(--sbb-color-black));
+  stroke-width: 10px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.9;
+  vector-effect: non-scaling-stroke;
+}
+
+.route-draw-line {
+  stroke-width: 6px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+
+  &.is-drawing {
+    stroke-dasharray: 10 6;
+  }
+}
+
 .director-plan-line {
   stroke-width: 4px;
   stroke-linecap: round;
@@ -1287,6 +1312,14 @@
   stroke: none;
 }
 
+.selected-contention__cell {
+  fill: none;
+  stroke: var(--app-zwd-conflict);
+  stroke-width: 3px;
+  stroke-dasharray: 4 2;
+  vector-effect: non-scaling-stroke;
+}
+
 /* The bracket over the contended stretch. Grid units for the span so it keeps its
    relation to the cells, screen pixels for the stroke so it does not thin out to
    nothing at the corridor's full extent — the same reason the disruption ring is
@@ -1572,7 +1605,7 @@
   }
 }
 
-// ── Zug-Weg route (chosen section of the Zug-Weg-Diagramm) ──────────────
+// ── ZWL section (the section the ZWL draws) ───────────────
 
 .zwd-route-cell {
   fill: var(--app-zwd-route);
@@ -1634,6 +1667,30 @@
   }
 }
 
+/* The train's option strip closes like the station pop-up, from its top right
+   corner (docs/plans/plan-b-small-changes.md, item 6). */
+.map-train-options {
+  padding-right: 22px;
+}
+
+.map-train-options__close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--app-text-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.map-train-options__close:hover {
+  color: var(--app-text);
+}
+
 .map-route-popover__close {
   padding: 0 4px;
   font: inherit;
@@ -1644,3 +1701,11 @@
   border: none;
   cursor: pointer;
 }
+
+// Semantic train-handle mapping; no animation or focus/scroll changes.
+.dispatcher-action-ring { stroke-width: 2; pointer-events: none; }
+.agent[data-dispatcher-action="planned"] .dispatcher-action-ring { stroke: var(--app-select-color); stroke-dasharray: 3 2; }
+.agent[data-dispatcher-action="executed"] .dispatcher-action-ring { stroke: var(--sbb-color-green); }
+.agent[data-dispatcher-action="stale"] .dispatcher-action-ring,
+.agent[data-dispatcher-action="rejected"] .dispatcher-action-ring,
+.agent[data-dispatcher-action="cancelled"] .dispatcher-action-ring { stroke: var(--sbb-color-red); stroke-dasharray: 1 3; }

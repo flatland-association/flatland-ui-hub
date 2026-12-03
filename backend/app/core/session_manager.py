@@ -1,6 +1,10 @@
+import asyncio
 import uuid
+from datetime import datetime, timezone
 from typing import Dict, Optional
+
 from flatland.envs.rail_env import RailEnv
+
 from app.core.disturbances import DisturbanceScheduler
 from app.core.env_factory import create_env
 from app.policies.plan_policy import trainruns_from_env
@@ -16,7 +20,21 @@ class Session:
         enabled_policy_ids: set[str] | None = None,
     ):
         self.id = session_id
+        self.dispatcher = None
+        self.control_revision = 0
+        self.command_lock = asyncio.Lock()
         self.env = env
+        # When the session was created (UTC) and the run it belongs to
+        # (`RunRef` as a dict, or None for a free session): together they name
+        # its study folder (app.core.study_paths.session_dir).
+        self.started_at: datetime = datetime.now(timezone.utc)
+        self.run: dict | None = None
+        # The agent behind the KI column of Plan / KI / Mensch (app.core.proposal_agents),
+        # chosen at creation (e.g. by a study condition); None = the default agent.
+        self.proposal_agent_id: str | None = None
+        # flatland-rl Trajectory of this session (app.core.trajectory_recorder),
+        # started on the first step when STUDY_TRAJECTORIES_ENABLED is on.
+        self.trajectory = None
         self.last_observations = None
         self.last_info = None
         # Creation seed + episode length, so reset() can replay the IDENTICAL
@@ -74,6 +92,9 @@ class SessionManager:
 
     def create(self, **env_kwargs) -> Session:
         sid = str(uuid.uuid4())[:8]
+        operator_type = env_kwargs.pop("operator_type", "human")
+        dispatcher_config = env_kwargs.pop("dispatcher", None)
+        interaction_mode = env_kwargs.pop("interaction_mode", "recommendation")
         # Pull out max_episode_steps BEFORE create_env (Flatland's reset()
         # would overwrite it otherwise). We re-apply it after reset().
         max_ep_override = env_kwargs.pop("max_episode_steps", None)
@@ -82,6 +103,7 @@ class SessionManager:
         infrastructure_scene = env_kwargs.pop("infrastructure_scene", None)
         scenario_preset_id = env_kwargs.pop("scenario_preset_id", None)
         disturbances = env_kwargs.pop("disturbances", None) or []
+        run = env_kwargs.pop("run", None)
         enabled_scenario_policy_set = set(enabled_scenario_policy_ids or []) if enabled_scenario_policy_ids is not None else None
         enabled_policy_set = set(enabled_policy_ids or []) if enabled_policy_ids is not None else None
         env = create_env(
@@ -90,6 +112,7 @@ class SessionManager:
             scenario_preset_id=scenario_preset_id,
         )
         session = Session(sid, env, enabled_scenario_policy_set, enabled_policy_set)
+        session.run = run
         # A scene preset is a scene that ships with the repo, so it must keep the
         # same scene dict a hand-picked scene would — `stations_from_scene` reads
         # it from here for the named stations.
@@ -120,6 +143,28 @@ class SessionManager:
             env._max_episode_steps = int(max_ep_override)
         session.last_observations = obs
         session.last_info = info
+        if operator_type in ("synthetic_dispatcher", "human_dispatcher_team"):
+            from fastapi import HTTPException
+
+            from app.core.dispatcher import DispatcherConfig, DispatcherRuntime
+            try:
+                session.dispatcher = DispatcherRuntime(session, DispatcherConfig.model_validate(dispatcher_config or {}), interaction_mode,
+                                                       operator_type=operator_type)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            if interaction_mode == "director":
+                from app.policies.goal_directed_policy import loaded_models, set_env_weights
+                if loaded_models() is None:
+                    raise HTTPException(422, "Director profiles require the installed objective-aware controller models")
+                if "goal_directed" not in session.enabled_policy_ids:
+                    raise HTTPException(422, "Director dispatcher requires the enabled goal_directed controller")
+                set_env_weights(session.env, 1, 1, 1)
+                session.policy = "goal_directed"
+                # Reuse the existing replanner at deterministic logical boundaries
+                # in both synthetic UI and batch runs; human sessions stay async.
+                session.env._director_synchronous_replanning = True
+        if session.dispatcher:
+            session.dispatcher.initial_policy = session.policy
         self._sessions[sid] = session
         return session
 
@@ -127,7 +172,29 @@ class SessionManager:
         return self._sessions.get(session_id)
 
     def delete(self, session_id: str) -> bool:
-        return self._sessions.pop(session_id, None) is not None
+        from app.core.call_log import close_session_logger
+        from app.core.trajectory_recorder import close_trajectory
+
+        close_session_logger(session_id)
+        session = self._sessions.pop(session_id, None)
+        if session is not None:
+            if getattr(session, "dispatcher", None):
+                from app.core.dispatcher import export_run
+                session.dispatcher.invalidate(session, "session_end")
+                if session.dispatcher.run_status not in ("finished", "error", "aborted"):
+                    session.dispatcher.run_status = "aborted"
+                    session.dispatcher.abort_reason = "session_end"
+                try:
+                    export_run(session)
+                except OSError as exc:
+                    import logging
+                    logging.getLogger(__name__).warning("Synthetic run persistence failed: %s", exc)
+            close_trajectory(session)
+            from app.policies.goal_directed_policy import forget_env
+            forget_env(session.env)
+            from app.core.native_env_cache import clear_native_environment_caches
+            clear_native_environment_caches()
+        return session is not None
 
     def list_ids(self):
         return list(self._sessions.keys())

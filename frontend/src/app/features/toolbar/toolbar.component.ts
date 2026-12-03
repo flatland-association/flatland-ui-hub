@@ -1,21 +1,27 @@
+import { DispatcherTargetDirective } from '../../core/dispatcher-target.directive';
+import { DispatcherActivityService } from '../../core/dispatcher-activity.service';
 import '@sbb-esta/lyne-elements/toggle-check.js';
 import { Component, CUSTOM_ELEMENTS_SCHEMA, EventEmitter, Input, Output, computed, effect, inject, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { LanguageService } from '../../core/i18n/language.service';
 import { SessionStore } from '../../core/session.store';
+import { UiConfigService } from '../../core/config/ui-config.service';
 import { PolicyName } from '../../core/models';
 import { ApiService } from '../../core/api.service';
 import { PLAY_SPEED_MAX_LEVEL, PLAY_SPEED_MIN_LEVEL } from '../../core/play-speed';
+import { ExperimentRunService } from '../../core/demo/experiment-run.service';
+import { TimeKeyPipe } from '../../core/time-unit/time-unit.service';
 
 @Component({
   selector: 'app-toolbar',
   standalone: true,
-  imports: [TranslocoPipe],
+  imports: [DispatcherTargetDirective, TranslocoPipe, TimeKeyPipe],
   templateUrl: './toolbar.component.html',
   styleUrl: './toolbar.component.scss',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class ToolbarComponent {
+  readonly dispatcherActivity = inject(DispatcherActivityService);
   /** Policy names and descriptions, and the toolbar copy, in the viewer's language. */
   readonly i18n = inject(LanguageService);
 
@@ -26,17 +32,24 @@ export class ToolbarComponent {
   /** A tour may run without the survey (core/demo/tours.ts), and then the
    *  button must not promise one. */
   @Input() demoSurvey = true;
+  /** A guided condition names where its finish button leads (docs/plans/experiment-workflow.md §5.4). */
+  @Input() finishLabel: string | null = null;
   @Output() openSettings = new EventEmitter<void>();
   @Output() openScenarioPolicy = new EventEmitter<void>();
   @Output() resetRequested = new EventEmitter<void>();
   @Output() finishDemoMode = new EventEmitter<void>();
   store = inject(SessionStore);
+  readonly uiConfig = inject(UiConfigService);
+  readonly experimentRun = inject(ExperimentRunService);
   private api = inject(ApiService);
   newWidth = signal(50);
   newHeight = signal(20);
   newAgents = signal(3);
 
-  policy = signal<PolicyName>('deadlock_avoidance');
+  /** Starts from the session's policy, not a fixed one: the toolbar is created
+   *  anew whenever its slot reappears, and Play sends this value
+   *  (docs/plans/toolbar-under-guide.md D9). */
+  policy = signal<PolicyName>(this.store.activePolicy());
   enabledPolicyIds = signal<string[]>([]);
   readonly speedMin = PLAY_SPEED_MIN_LEVEL;
   readonly speedMax = PLAY_SPEED_MAX_LEVEL;
@@ -47,8 +60,26 @@ export class ToolbarComponent {
 
   readonly selectablePolicies = computed(() => {
     const enabled = new Set(this.enabledPolicyIds());
-    return this.store.availablePolicies().filter((p) => enabled.has(p.id));
+    const allowlist = this.uiConfig.policyAllowlist();
+    return this.store
+      .availablePolicies()
+      .filter((p) => enabled.has(p.id))
+      .filter((p) => allowlist === null || allowlist.includes(p.id));
   });
+
+  readonly missingRlSelection = computed(() => this.store.isSpecialistPolicy(this.policy())
+    && !this.selectablePolicies().some(p => p.id === this.policy()));
+
+  /** The divider before the finish button separates it from what stands left
+   *  of it; under Plan B that can be nothing (docs/plans/toolbar-under-guide.md F11). */
+  readonly finishDividerShown = computed(
+    () =>
+      !this.uiConfig.isHidden('control.playback') ||
+      this.selectablePolicies().length > 1 ||
+      this.store.episodeDone() ||
+      this.store.loading() ||
+      !!this.store.message(),
+  );
 
   constructor() {
     // Mirror backend/session active policy into the toolbar, but never
@@ -57,7 +88,7 @@ export class ToolbarComponent {
       const active = this.store.activePolicy();
       const enabled = this.enabledPolicyIds();
       if (!active) return;
-      if (enabled.length > 0 && !enabled.includes(active)) return;
+      if (!this.store.isSpecialistPolicy(active) && enabled.length > 0 && !enabled.includes(active)) return;
       if (active !== this.policy()) {
         this.policy.set(active);
       }
@@ -67,7 +98,7 @@ export class ToolbarComponent {
       const ids = this.store.enabledControlPolicyIds();
       if (ids.length > 0) {
         this.enabledPolicyIds.set(ids);
-        if (!ids.includes(this.policy()) && ids.length > 0) {
+        if (!this.store.isSpecialistPolicy(this.store.activePolicy()) && !ids.includes(this.policy()) && ids.length > 0) {
           this.policy.set(ids[0] as PolicyName);
         }
       }
@@ -75,21 +106,29 @@ export class ToolbarComponent {
 
     effect(() => {
       const sid = this.store.session()?.id;
+      // Installing PP can enable a plan after creation. Ask the server for
+      // availability again when its active driver changes; never infer writes
+      // from the active policy or widen the deployment allowlist locally.
+      const active = this.store.activePolicy();
+      if (this.store.sessionCreating()) return;
       if (!sid) {
         this.enabledPolicyIds.set([]);
         return;
       }
       this.api.getScenarioPolicies(sid).subscribe({
         next: (cfg) => {
+          if (this.store.sessionCreating() || this.store.session()?.id !== sid || this.store.activePolicy() !== active) return;
           const controlIds = cfg.enabled_policy_ids ?? cfg.enabled_ids;
           this.enabledPolicyIds.set(controlIds);
           this.store.setEnabledScenarioPolicyIds(cfg.enabled_ids);
           this.store.setEnabledControlPolicyIds(controlIds);
-          if (!controlIds.includes(this.policy()) && controlIds.length > 0) {
+          if (!this.store.isSpecialistPolicy(this.store.activePolicy()) && !controlIds.includes(this.policy()) && controlIds.length > 0) {
             this.policy.set(controlIds[0] as PolicyName);
           }
         },
-        error: () => this.enabledPolicyIds.set([]),
+        error: () => {
+          if (!this.store.sessionCreating() && this.store.session()?.id === sid && this.store.activePolicy() === active) this.enabledPolicyIds.set([]);
+        },
       });
     });
   }
@@ -119,10 +158,6 @@ export class ToolbarComponent {
     this.finishDemoMode.emit();
   }
 
-  step(n: number) {
-    this.store.step(this.currentPolicy(), n);
-  }
-
   onPolicyChange(event: Event) {
     const target = event.target as HTMLInputElement;
     if (!target?.value) return;
@@ -137,7 +172,7 @@ export class ToolbarComponent {
         this.store.previewScenarioId.set(null);
         this.store.refreshForecasts();
       },
-      error: (e) => this.store.error.set(`Set policy failed: ${e.message}`),
+      error: (e) => this.store.error.set(this.i18n.t('status.failed.setPolicy', { reason: e.message })),
     });
   }
 

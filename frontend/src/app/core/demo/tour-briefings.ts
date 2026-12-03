@@ -14,10 +14,20 @@ import { ModeIntro } from './mode-intro-configs';
 import { MARL_LAB_BRIEFINGS } from './marl-lab-briefings';
 
 export interface BriefingSection {
-  heading: string;
+  /** Absent: the section runs on without a heading. */
+  heading?: string;
+  /** In the opening page, `body`, `items` and the `lead` may mark
+   *  `**bold**` and `__emphasis__` in italics (`InlineMarksPipe`). */
   body?: string;
   items?: string[];
+  /** Highlighted as the goal. Absent: the second section is (the briefings'
+   *  convention so far). */
+  goal?: boolean;
   ordered?: boolean;
+  /** A screenshot or a short video, e.g. of the working screen in an
+   *  experiment's global briefing. `src` is under `frontend/public/`; the alt
+   *  text is an i18n key. */
+  media?: { kind: 'image' | 'video'; src: string; altKey: string };
 }
 
 export type ModuleStatus = 'live' | 'partial' | 'concept';
@@ -142,8 +152,22 @@ export interface TourBriefing {
   ruleTestCases?: string[];
   /** Run the tour under a fresh operator id, so interviewees never inherit each other's preferences. */
   freshOperatorProfile?: boolean;
-  /** Pause after a decision and ask "why?" in a dialog instead of only in the reflection panel. */
+  /**
+   * Ask for a reflection after each decision, below the entries of the decision
+   * log, while the run goes on; a reflection can be filled in later from the
+   * same log, and finishing waits until every decision has one. The name is from when this was a pausing dialog
+   * (docs/plans/reflection-inline.md D1).
+   */
   reasonDialog?: boolean;
+  /**
+   * Pause the run while a reflection is shown, and play on once none is — only
+   * if it was this pause that stopped it. Off by default (docs/plans/reflection-inline.md
+   * D14); only together
+   * with `reasonDialog`. A tour that sets it needs its own `reflect` guide
+   * hint: the shared one says the run keeps going
+   * (docs/plans/reflection-inline.md §4.7, D14).
+   */
+  pauseOnReflection?: boolean;
   /**
    * Keep the impact panel to the assessment and leave the options to the
    * proposals panel — the split of thesis Table 1, where "Risk & Impact
@@ -151,6 +175,19 @@ export interface TourBriefing {
    * the study conditions keep the panel that decides and assesses in one place.
    */
   assessmentOnly?: boolean;
+  /**
+   * How a new conflict engages the human, where it differs from the mode's
+   * default (`ImpactPanelComponent.modeBehavior`). `'hold'` holds the affected
+   * trains while the rest runs on, in Recommendation too: no global pause and
+   * no countdown that applies the AI's option. Plan B round 2's control group,
+   * so both groups decide under the same conditions (#201 D-7,
+   * docs/plans/plan-b-round2-recommendation.md, item 4).
+   *
+   * Acts in Recommendation only: Co-Learning holds already, Director has no
+   * decision moment. A recorded exception to "mode semantics stay in the
+   * mode" (docs/reference/interaction-modes-brief.md §6).
+   */
+  decisionMoment?: 'hold';
   /**
    * The app language while this tour runs. Tour-owned text keeps its own
    * language, but the panels follow the app setting — without this a German
@@ -173,19 +210,19 @@ export interface TourBriefing {
   legIntros?: (ModeIntro | undefined)[];
   /** Panel type → module name: these panels carry a "Co-Learning" badge. */
   moduleBadges?: Record<string, string>;
-  /** Start the map on this column range (first, last), for long corridors. */
-  mapFocusCols?: [number, number];
-  /** Section the Zug-Weg-Diagramm opens on, as two station codes of the
+  /** Section the ZWL opens on, as two station codes of the
    *  scenario's geography (e.g. Olten: towards Bern → towards Basel). Set for
    *  every session the tour starts; the person can change it. */
-  zugWegRoute?: { from: string; to: string };
+  zwlRoute?: { from: string; to: string };
   /** Page before the first mode intro. Optional: a short tour can go straight
    *  to its mode intro. */
   opening?: {
-    eyebrow: string;
-    title: string;
+    eyebrow?: string;
+    title?: string;
     lead: string;
-    byline: string;
+    byline?: string;
+    /** `stack`: one section under the other, in reading order; default: columns. */
+    layout?: 'columns' | 'stack';
     sections: BriefingSection[];
     proceedLabel: string;
   };
@@ -215,13 +252,11 @@ const PROTOTYPE_DISCLAIMER =
 
 const CO_LEARNING_COST_BENEFIT_DE: TourBriefing = {
     id: 'co-learning-cost-benefit',
-    // Ziegelbrücke (col 71) to Walenstadt (col 124): both starts, the shared
-    // track after Weesen and the single-track section in between.
-    mapFocusCols: [69, 126],
     debrief: true,
     freshOperatorProfile: true,
-    // For the demo: makes step 6 hard to miss. The interview layout has no
-    // reflection panel, so switching this off needs that panel back in the preset.
+    // Step 6 is asked in the decision log after each decision. The interview
+    // layout has no reflection panel, so switching this off needs that panel
+    // back in the preset.
     reasonDialog: true,
     assessmentOnly: true,
     // The learning card's condition comes from the impact analysis the person
@@ -255,14 +290,14 @@ const CO_LEARNING_COST_BENEFIT_DE: TourBriefing = {
         module: true,
         panelType: 'proposal-compare',
         title: 'Alternativen',
-        hint: 'Neu: Die KI bietet Optionen an, ohne eine zu empfehlen. Unter «Plan / KI / Mensch» siehst du vorab, was der Plan, der KI-Vorschlag und deine eigene Wahl für den Zug bedeuten.',
+        hint: 'Neu: Die KI bietet Optionen an, ohne eine zu empfehlen. Unter «Handlungsoptionen» siehst du vorab, was kein Eingriff, der KI-Vorschlag und deine eigene Wahl für den Zug bedeuten.',
       },
       {
         id: 'decide',
         loop: 'operational',
         panelType: 'proposal-compare',
         title: 'Entscheiden',
-        hint: 'Wähle unter «Plan / KI / Mensch» eine Option für den betroffenen Zug und übernimm sie.',
+        hint: 'Wähle unter «Handlungsoptionen» eine Option für den betroffenen Zug und übernimm sie.',
       },
       {
         id: 'execute',
@@ -275,7 +310,7 @@ const CO_LEARNING_COST_BENEFIT_DE: TourBriefing = {
         loop: 'learning',
         module: true,
         title: 'Reflexion',
-        hint: 'Neu: Nach deiner Entscheidung hält die Simulation an und fragt nach deinem Grund. Wähle einen Grund, danach «Ja, als Regel» oder «Nur diesmal».',
+        hint: 'Neu: Nach deiner Entscheidung fragt das «Entscheidungsprotokoll» rechts nach deinem Grund, während die Simulation weiterläuft. Wähle einen Grund, danach «Ja, als Regel» oder «Nur diesmal». Offene Reflexionen sind dort markiert; vor dem Abschluss müssen alle beantwortet sein.',
       },
       {
         id: 'shift-summary',
@@ -306,7 +341,7 @@ const CO_LEARNING_COST_BENEFIT_DE: TourBriefing = {
     // overview — the panels themselves are no longer labelled.
     moduleBadges: {
       impact: 'Risiko- und Auswirkungsanalyse',
-      'proposal-compare': 'Auswirkungsanalyse: Plan, KI-Vorschlag und deine Wahl',
+      'proposal-compare': 'Auswirkungsanalyse: kein Eingriff, KI-Vorschlag und deine Wahl',
       'decision-log': 'Grundlage für Reflexion und Lernen',
     },
     modeIntros: {
@@ -324,7 +359,7 @@ const CO_LEARNING_COST_BENEFIT_DE: TourBriefing = {
         whatYouCanControl: [
           'Die Simulation starten, pausieren oder schrittweise laufen lassen',
           'Für einen betroffenen Zug eine Option wählen',
-          'Unter «Plan / KI / Mensch» vorab vergleichen: Plan, KI-Vorschlag und deine eigene Wahl',
+          'Unter «Handlungsoptionen» vorab vergleichen: kein Eingriff, KI-Vorschlag und deine eigene Wahl',
           'Nach einer Entscheidung den Grund angeben, als Regel oder nur für diesmal',
         ],
         watchFor: [
@@ -445,7 +480,7 @@ const CO_LEARNING_COST_BENEFIT_DE: TourBriefing = {
           area: 'Alternative Actions',
           kolbPhase: 'Konkrete Erfahrung',
           does: 'Von der KI berechnete Handlungsalternativen',
-          inTour: 'Panel «Plan / KI / Mensch»: Plan, KI-Neuplanung und deine Wahl im Vergleich, auch direkt am Zug auf der Karte',
+          inTour: 'Panel «Handlungsoptionen»: kein Eingriff, KI-Neuplanung und deine Wahl im Vergleich, auch direkt am Zug auf der Karte',
           status: 'live',
           statusNote: 'Erlebbar; die KI rechnet mit einem klassischen Planer statt mit gelernten Agenten',
         },
@@ -510,7 +545,6 @@ const CO_LEARNING_COST_BENEFIT_DE: TourBriefing = {
  */
 const CO_LEARNING_EXPERIMENT_DE: TourBriefing = {
   id: 'colearning-experiment',
-  mapFocusCols: CO_LEARNING_COST_BENEFIT_DE.mapFocusCols,
   debrief: true,
   debriefSections: ['shift-summary'],
   freshOperatorProfile: true,
@@ -532,6 +566,138 @@ const CO_LEARNING_EXPERIMENT_DE: TourBriefing = {
   },
   // No `opening` (no MCS explanation) and no `closing` — the tour goes
   // straight to the situation mode intro, and finishes into the survey.
+};
+
+/**
+ * The guided experiment with two scenarios (docs/plans/experiment-workflow.md):
+ * the same flags and steps as `colearning-experiment`, plus the global
+ * briefing before the first scenario, with a picture of the working screen.
+ * Used by `plan-b-uc2`.
+ */
+const CO_LEARNING_EXPERIMENT_2X_DE: TourBriefing = {
+  ...CO_LEARNING_EXPERIMENT_DE,
+  id: 'colearning-experiment-2x',
+  // Two legs: the strip is one leg's and shows six steps, the operational
+  // loop and the reflection; step 7, after the episode, it hides. Plan B has
+  // no Schichtbilanz (#174), so the guide leaves step 7 out altogether.
+  guide: CO_LEARNING_EXPERIMENT_DE.guide?.filter((s) => s.id !== 'shift-summary'),
+  modeIntros: {
+    'co-learning': {
+      ...CO_LEARNING_EXPERIMENT_DE.modeIntros!['co-learning']!,
+      watchFor: CO_LEARNING_EXPERIMENT_DE.modeIntros!['co-learning']!.watchFor!.map((line) =>
+        line.replace('sieben Schritte', 'sechs Schritte'),
+      ),
+    },
+  },
+  opening: {
+    eyebrow: 'Experiment · Co-Learning',
+    title: 'Zwei Szenarien am Walensee',
+    lead:
+      'Du disponierst nacheinander zwei Lagen auf derselben Strecke. Am Schluss folgt ein Fragebogen.',
+    byline: 'AI4REALNET · Flatland Dispatcher',
+    sections: [
+      {
+        heading: 'Die Arbeitsansicht',
+        body:
+          'Links die Lage, in der Mitte der Streckenspiegel, rechts die Co-Learning-Module: Lage-Analyse, Optionen und Begründung. Oben führt ein Leitfaden durch die Schritte.',
+        media: { kind: 'image', src: 'experiments/arbeitsansicht.png', altKey: 'experimentRun.media.workingScreenAlt' },
+      },
+      {
+        heading: 'Ablauf',
+        ordered: true,
+        items: [
+          'Pro Szenario: die Lage lesen, «Szenario starten», disponieren',
+          'Mit «Szenario abschliessen» beendest du ein Szenario, wann immer du fertig bist',
+          'Nach dem letzten Szenario: der Fragebogen',
+        ],
+      },
+    ],
+    proceedLabel: 'Weiter',
+  },
+};
+
+/** The guide strip's hints in Plan B, by step id. */
+const PLAN_B_GUIDE_HINTS: Record<string, string> = {
+  detect: 'Die Simulation läuft. Beobachte die Strecke und die Meldungen des TMS links. Sobald etwas den Fahrplan stört, meldet es das TMS.',
+  assess: '«Lage: Risiko & Auswirkung» zeigt, welcher Zug betroffen ist und was das für ihn bedeutet. Hier wird noch nichts entschieden.',
+  alternatives: 'Die KI bietet Optionen an, ohne eine zu empfehlen. Unter «Handlungsoptionen» siehst du, was jede Option für den Zug bedeutet.',
+  decide: 'Entscheide unter «Handlungsoptionen», wie es für den betroffenen Zug weitergeht.',
+  execute: 'Das TMS setzt deine Entscheidung um. Die Simulation läuft weiter.',
+  reflect: 'Nach deiner Entscheidung fragt das «Entscheidungsprotokoll» rechts nach deinem Grund, während die Simulation weiterläuft. Offene Reflexionen sind dort markiert; beantworte alle, bevor das Szenario endet.',
+};
+
+/**
+ * Plan B (`plan-b-p01` … `plan-b-p10`, docs/plans/experiment-scenario-import.md §4):
+ * the flags and the six steps of `colearning-experiment-2x` (no Schichtbilanz,
+ * #174), with the global briefing before the tutorial: the sector, the goal
+ * (delay only), what follows. German only, like the study.
+ */
+const PLAN_B_DE: TourBriefing = {
+  ...CO_LEARNING_EXPERIMENT_2X_DE,
+  id: 'plan-b',
+  // The same six steps, with hints that fit every scenario, the tutorial
+  // included: no Walensee breakdown, no "Neu:" (plan §4).
+  guide: CO_LEARNING_EXPERIMENT_2X_DE.guide?.map((step) => ({ ...step, hint: PLAN_B_GUIDE_HINTS[step.id] ?? step.hint })),
+  opening: {
+    title: 'Einführung',
+    layout: 'stack',
+    lead:
+      'Du bist für die Disposition im Sektor Walenstadt zuständig. Die Abbildung zeigt den Streckenverlauf in deinem Zuständigkeitsbereich.',
+    sections: [
+      {
+        media: { kind: 'image', src: 'experiments/Walensee.png', altKey: 'experimentRun.media.sectorWalenstadtAlt' },
+        goal: false,
+      },
+      {
+        body:
+          '**Dein Ziel**: Halte die __entstehenden Verspätungen möglichst gering__. Die Verspätung ist die einzige Zielgrösse in diesem Experiment. Kriterien wie Anschlüsse oder andere Kriterien existieren hier nicht.',
+        goal: true,
+      },
+      {
+        body:
+          'Wenn du nun auf «Weiter» klickst, beginnt die technische Einführung, bevor du anschliessend mit der Aufgabe startest.',
+      },
+      { body: 'Falls du Fragen hast, kannst du dich jederzeit bei der Versuchsleitung melden.' },
+    ],
+    proceedLabel: 'Weiter',
+  },
+};
+
+/**
+ * Plan B round 2, the Co-Learning group (`plan-b-r2-colearning-pNN` and its
+ * tutorial; docs/plans/plan-b-round2-experiments.md item 3): `plan-b` without
+ * the opening page, so the first scenario's card opens directly. The
+ * Schichtbilanz comes back (no `shiftSummary: false` on the conditions), with
+ * the reflection overview (#201).
+ */
+const { opening: _planBOpening, ...PLAN_B_WITHOUT_OPENING } = PLAN_B_DE;
+const PLAN_B_R2_COLEARNING_DE: TourBriefing = {
+  ...PLAN_B_WITHOUT_OPENING,
+  id: 'plan-b-r2-colearning',
+};
+
+/**
+ * Plan B round 2, the Recommendation group (the control group; #201 D-7,
+ * D-12, D-22; docs/plans/plan-b-round2-recommendation.md): the same, but no
+ * reflection after a decision, so no `reflect` step and no column
+ * "Reflexion" in the Schichtbilanz; the affected trains are held as in
+ * Co-Learning instead of the countdown; no Co-Learning module badges; and
+ * Plan B's card for the Recommendation mode too.
+ */
+const PLAN_B_R2_RECOMMENDATION_DE: TourBriefing = {
+  ...PLAN_B_R2_COLEARNING_DE,
+  id: 'plan-b-r2-recommendation',
+  reasonDialog: false,
+  decisionMoment: 'hold',
+  guide: PLAN_B_R2_COLEARNING_DE.guide?.filter((step) => step.id !== 'reflect'),
+  moduleBadges: undefined,
+  // Plan B's card; its step count follows the guide, which has no `reflect` step here.
+  modeIntros: {
+    recommendation: {
+      ...PLAN_B_DE.modeIntros!['co-learning']!,
+      watchFor: PLAN_B_DE.modeIntros!['co-learning']!.watchFor!.map((line) => line.replace('sechs Schritte', 'fünf Schritte')),
+    },
+  },
 };
 
 /** The goal line of the interview briefings points at the cost estimate;
@@ -575,14 +741,14 @@ const CO_LEARNING_COST_BENEFIT_EN: TourBriefing = {
       module: true,
       panelType: 'proposal-compare',
       title: 'Alternatives',
-      hint: 'New: the AI offers options without recommending one. Under «Plan / AI / Human» you see in advance what the plan, the AI proposal and your own choice mean for the train.',
+      hint: 'New: the AI offers options without recommending one. Under «Action options» you see in advance what no intervention, the AI proposal and your own choice mean for the train.',
     },
     {
       id: 'decide',
       loop: 'operational',
       panelType: 'proposal-compare',
       title: 'Decide',
-      hint: 'Pick an option for the affected train under «Plan / AI / Human» and apply it.',
+      hint: 'Pick an option for the affected train under «Action options» and apply it.',
     },
     {
       id: 'execute',
@@ -595,7 +761,7 @@ const CO_LEARNING_COST_BENEFIT_EN: TourBriefing = {
       loop: 'learning',
       module: true,
       title: 'Reflection',
-      hint: 'New: after your decision the simulation pauses and asks for your reason. Pick a reason, then «Yes, as a rule» or «Just this once».',
+      hint: 'New: after your decision the «Decision log» on the right asks for your reason while the simulation keeps running. Pick a reason, then «Yes, as a rule» or «Just this once». Open reflections are marked there; all of them must be answered before you finish.',
     },
     {
       id: 'shift-summary',
@@ -623,7 +789,7 @@ const CO_LEARNING_COST_BENEFIT_EN: TourBriefing = {
   ],
   moduleBadges: {
     impact: 'Risk and impact analysis',
-    'proposal-compare': 'Impact analysis: plan, AI proposal and your choice',
+    'proposal-compare': 'Impact analysis: no intervention, AI proposal and your choice',
     'decision-log': 'Basis for reflection and learning',
   },
   modeIntros: {
@@ -641,7 +807,7 @@ const CO_LEARNING_COST_BENEFIT_EN: TourBriefing = {
       whatYouCanControl: [
         'Start, pause or step the simulation',
         'Choose an option for an affected train',
-        'Compare in advance under «Plan / AI / Human»: plan, AI proposal and your own choice',
+        'Compare in advance under «Action options»: no intervention, AI proposal and your own choice',
         'After a decision, give your reason, as a rule or just for this time',
       ],
       watchFor: [
@@ -761,7 +927,7 @@ const CO_LEARNING_COST_BENEFIT_EN: TourBriefing = {
         area: 'Alternative Actions',
         kolbPhase: 'Concrete experience',
         does: 'Options for action computed by the AI',
-        inTour: 'Panel «Plan / AI / Human»: plan, AI replan and your choice side by side, also directly at the train on the map',
+        inTour: 'Panel «Action options»: no intervention, AI replan and your choice side by side, also directly at the train on the map',
         status: 'live',
         statusNote: 'Hands-on; the AI computes with a classic planner instead of learned agents',
       },
@@ -815,20 +981,20 @@ const CO_LEARNING_COST_BENEFIT_EN: TourBriefing = {
 };
 
 /**
- * Olten: explore the Zug-Weg-Diagramm — a short Recommendation-mode tour on a
+ * Olten: explore the time-distance diagram — a short Recommendation-mode tour on a
  * real Swiss node (flatland-scenarios), in its own layout
  * (`preset-olten-zug-weg`), on `olten-dense`: the hour's timetable compressed
  * threefold, so trains get in each other's way without a scripted breakdown
  * (the original ran ~3 trains at a time, too few for strategies to differ).
  * No opening or closing page: the mode intro frames it.
  */
-const OLTEN_ZUG_WEG_BASE = {
-  zugWegRoute: { from: 'P-BERN', to: 'P-BASEL' },
+const OLTEN_ZWL_BASE = {
+  zwlRoute: { from: 'P-BERN', to: 'P-BASEL' },
   autoStart: true,
 } as const;
 
-const OLTEN_ZUG_WEG_EN: TourBriefing = {
-  ...OLTEN_ZUG_WEG_BASE,
+const OLTEN_ZWL_EN: TourBriefing = {
+  ...OLTEN_ZWL_BASE,
   id: 'olten-zug-weg-en',
   language: 'en',
   modeIntros: {
@@ -850,7 +1016,7 @@ const OLTEN_ZUG_WEG_EN: TourBriefing = {
         'Choose, reorder or reject the AI’s package in Combined Actions',
       ],
       watchFor: [
-        'Solid line = what happened, dashed = the forecast; red ribbons = a forecast conflict on the section',
+        'Up to “now” the line shows what happened, after it the forecast; grey dotted ribbons = a forecast conflict on the section',
         'A train picked in one view is highlighted in all three',
         'Trains enter and leave the diagram where they join or leave the chosen section',
         'Olten has no timetable plan, so there is no target line and no delay marks here — the Walensee tours show those',
@@ -873,8 +1039,8 @@ const OLTEN_ZUG_WEG_EN: TourBriefing = {
   },
 };
 
-const OLTEN_ZUG_WEG_DE: TourBriefing = {
-  ...OLTEN_ZUG_WEG_BASE,
+const OLTEN_ZWL_DE: TourBriefing = {
+  ...OLTEN_ZWL_BASE,
   id: 'olten-zug-weg-de',
   language: 'de',
   modeIntros: {
@@ -896,7 +1062,7 @@ const OLTEN_ZUG_WEG_DE: TourBriefing = {
         'Das Paket der KI in Combined Actions wählen, umordnen oder ablehnen',
       ],
       watchFor: [
-        'Durchgezogen = was passiert ist, gestrichelt = die Prognose; rote Bänder = ein prognostizierter Konflikt auf dem Abschnitt',
+        'Bis «jetzt» zeigt die Linie, was passiert ist, danach die Prognose; graue, gepunktete Bänder = ein prognostizierter Konflikt auf dem Abschnitt',
         'Ein gewählter Zug ist in allen drei Ansichten hervorgehoben',
         'Züge erscheinen und verschwinden dort, wo sie in den gewählten Abschnitt ein- oder aus ihm herausfahren',
         'Olten hat keinen Soll-Fahrplan, darum fehlen hier Soll-Linie und Verspätungsmarken — die zeigen die Walensee-Touren',
@@ -920,22 +1086,21 @@ const OLTEN_ZUG_WEG_DE: TourBriefing = {
 };
 
 /**
- * Walensee: strategies on the Zug-Weg-Diagramm — the corridor twin of the Olten
+ * Walensee: strategies on the time-distance diagram — the corridor twin of the Olten
  * tour, where the simulated strategies actually differ. Its own breakdown
  * (`strategy-e1-breakdown-weesen`): the train due first through the
  * single-track section stops in Weesen; keeping the plan makes the others wait
  * (~50 min), a PP re-plan lets them go first (~24 min), Shortest Path
  * deadlocks the section.
  */
-const WALENSEE_ZUG_WEG_BASE = {
-  zugWegRoute: { from: 'ZB', to: 'WAL' },
-  mapFocusCols: [69, 126] as [number, number],
+const WALENSEE_ZWL_BASE = {
+  zwlRoute: { from: 'ZB', to: 'WAL' },
   mapTrainLabels: true,
   autoStart: true,
 } as const;
 
-const WALENSEE_ZUG_WEG_EN: TourBriefing = {
-  ...WALENSEE_ZUG_WEG_BASE,
+const WALENSEE_ZWL_EN: TourBriefing = {
+  ...WALENSEE_ZWL_BASE,
   id: 'walensee-zug-weg-en',
   language: 'en',
   modeIntros: {
@@ -962,7 +1127,7 @@ const WALENSEE_ZUG_WEG_EN: TourBriefing = {
         'Decide early: the longer you wait, the less the re-plan can still save',
         'A strategy can cost time: “↑ n min” — or deadlock the section entirely',
         'The confidence says how clearly the best strategy beats the runner-up',
-        'Solid = what happened, dashed = the forecast, thin = the timetable',
+        'Up to “now” = what happened, after it = the forecast, thin = the timetable',
       ],
       goal: 'See what re-planning is worth against the timetable, why deciding early matters — and why a strategy switch that sounds harmless can block a single-track section.',
       note: 'This is a prototype: the look and wording of the panels are not final.',
@@ -974,8 +1139,8 @@ const WALENSEE_ZUG_WEG_EN: TourBriefing = {
   },
 };
 
-const WALENSEE_ZUG_WEG_DE: TourBriefing = {
-  ...WALENSEE_ZUG_WEG_BASE,
+const WALENSEE_ZWL_DE: TourBriefing = {
+  ...WALENSEE_ZWL_BASE,
   id: 'walensee-zug-weg-de',
   language: 'de',
   modeIntros: {
@@ -1002,7 +1167,7 @@ const WALENSEE_ZUG_WEG_DE: TourBriefing = {
         'Früh entscheiden: Je länger du wartest, desto weniger kann die Neuplanung noch sparen',
         'Eine Strategie kann Zeit kosten: «↑ n min» — oder den Abschnitt ganz blockieren',
         'Die Sicherheit sagt, wie klar die beste Strategie die zweitbeste schlägt',
-        'Durchgezogen = was passiert ist, gestrichelt = die Prognose, dünn = der Fahrplan',
+        'Bis «jetzt» = was passiert ist, danach die Prognose, dünn = der Fahrplan',
       ],
       goal: 'Sehen, was eine Neuplanung gegenüber dem Fahrplan wert ist, warum frühes Entscheiden zählt — und warum ein Strategiewechsel, der harmlos klingt, einen Einspurabschnitt blockieren kann.',
       note: 'Das ist ein Prototyp: Aussehen und Texte der Panels sind nicht endgültig.',
@@ -1024,8 +1189,7 @@ const WALENSEE_ZUG_WEG_DE: TourBriefing = {
  * recommendation is the step this tour is about.
  */
 const WALENSEE_RECOMMENDATION_TRUST_BASE = {
-  zugWegRoute: { from: 'ZB', to: 'WAL' },
-  mapFocusCols: [69, 126] as [number, number],
+  zwlRoute: { from: 'ZB', to: 'WAL' },
   mapTrainLabels: true,
   autoStart: true,
 } as const;
@@ -1061,7 +1225,7 @@ const WALENSEE_RECOMMENDATION_TRUST_EN: TourBriefing = {
       loop: 'operational',
       panelType: 'impact',
       title: 'Decide for the affected train',
-      hint: 'In Impact, choose a measure for the train that is held up: hold, reroute or let it proceed. If you don’t, the AI decides after the countdown.',
+      hint: 'In Impact, choose a measure for the train that is held up: hold, change its route or let it proceed. If you don’t, the AI decides after the countdown.',
     },
     {
       id: 'execute',
@@ -1136,7 +1300,7 @@ const WALENSEE_RECOMMENDATION_TRUST_DE: TourBriefing = {
       loop: 'operational',
       panelType: 'impact',
       title: 'Für den betroffenen Zug entscheiden',
-      hint: 'Wähle in Impact eine Massnahme für den aufgehaltenen Zug: halten, umleiten oder weiterfahren lassen. Tust du es nicht, entscheidet die KI nach Ablauf des Countdowns.',
+      hint: 'Wähle in Impact eine Massnahme für den aufgehaltenen Zug: halten, Fahrweg ändern oder weiterfahren lassen. Tust du es nicht, entscheidet die KI nach Ablauf des Countdowns.',
     },
     {
       id: 'execute',
@@ -1214,7 +1378,7 @@ const CORRIDOR_DIRECTOR_EN: TourBriefing = {
         'Pause, resume or end the shift',
       ],
       watchFor: [
-        'The options differ here: a different number of trains is rerouted under each objective',
+        'The options differ here: a different number of trains changes route under each objective',
         'Where the option bars start: that is where an objective still makes a difference',
         'The AI-activity feed: what the planner decided and when it re-planned',
         'The three option plans take about a minute together; the running session is not touched meanwhile',
@@ -1364,7 +1528,7 @@ function liveVariant(
   return { ...base, id, modeIntros: { ...base.modeIntros, [mode]: { ...intro, ...patch } } };
 }
 
-const WALENSEE_ZUG_WEG_LIVE_EN = liveVariant(WALENSEE_ZUG_WEG_EN, 'walensee-zug-weg-live-en', 'recommendation', {
+const WALENSEE_ZWL_LIVE_EN = liveVariant(WALENSEE_ZWL_EN, 'walensee-zug-weg-live-en', 'recommendation', {
   tagline: 'Live: trains break down at random. The AI simulates the strategies; you choose.',
   whatHappens:
     'The Walensee line from Ziegelbrücke to Walenstadt, with the single-track section between Mühlehorn and Tiefenwinkel, and three trains to the timetable. Nothing is scripted: breakdowns happen at random, so you do not know which train, where or when. The run stops by itself at the first forecast conflict. The seed in the footer replays exactly this run.',
@@ -1375,7 +1539,7 @@ const WALENSEE_ZUG_WEG_LIVE_EN = liveVariant(WALENSEE_ZUG_WEG_EN, 'walensee-zug-
     'The confidence says how clearly the best strategy beats the runner-up',
   ],
 });
-const WALENSEE_ZUG_WEG_LIVE_DE = liveVariant(WALENSEE_ZUG_WEG_DE, 'walensee-zug-weg-live-de', 'recommendation', {
+const WALENSEE_ZWL_LIVE_DE = liveVariant(WALENSEE_ZWL_DE, 'walensee-zug-weg-live-de', 'recommendation', {
   tagline: 'Live: Züge fallen zufällig aus. Die KI simuliert die Strategien; du wählst.',
   whatHappens:
     'Die Walensee-Strecke von Ziegelbrücke bis Walenstadt, mit dem Einspurabschnitt zwischen Mühlehorn und Tiefenwinkel, und drei Züge nach Fahrplan. Nichts ist geskriptet: Ausfälle passieren zufällig, du weisst also nicht, welcher Zug wo und wann. Beim ersten prognostizierten Konflikt hält die Simulation von selbst an. Mit dem Seed unten in der Leiste lässt sich genau dieser Lauf wiederholen.',
@@ -1387,7 +1551,7 @@ const WALENSEE_ZUG_WEG_LIVE_DE = liveVariant(WALENSEE_ZUG_WEG_DE, 'walensee-zug-
   ],
 });
 
-const OLTEN_ZUG_WEG_LIVE_EN = liveVariant(OLTEN_ZUG_WEG_EN, 'olten-zug-weg-live-en', 'recommendation', {
+const OLTEN_ZWL_LIVE_EN = liveVariant(OLTEN_ZWL_EN, 'olten-zug-weg-live-en', 'recommendation', {
   tagline: 'Live: a busy Olten where trains break down at random. The AI simulates the strategies; you decide.',
   whatHappens:
     'Olten with the hour’s timetable compressed threefold — about nine trains on the map at once. On top, trains break down at random: which one, where and when is not scripted. The run stops by itself at the first forecast conflict. The seed in the footer replays exactly this run.',
@@ -1397,7 +1561,7 @@ const OLTEN_ZUG_WEG_LIVE_EN = liveVariant(OLTEN_ZUG_WEG_EN, 'olten-zug-weg-live-
     'Which strategy wins changes with the situation — it is simulated each time, not looked up',
   ],
 });
-const OLTEN_ZUG_WEG_LIVE_DE = liveVariant(OLTEN_ZUG_WEG_DE, 'olten-zug-weg-live-de', 'recommendation', {
+const OLTEN_ZWL_LIVE_DE = liveVariant(OLTEN_ZWL_DE, 'olten-zug-weg-live-de', 'recommendation', {
   tagline: 'Live: ein volles Olten, in dem Züge zufällig ausfallen. Die KI simuliert die Strategien; du entscheidest.',
   whatHappens:
     'Olten mit dem Stundenfahrplan auf ein Drittel gestaucht — etwa neun Züge gleichzeitig auf der Karte. Dazu fallen Züge zufällig aus: welcher, wo und wann, ist nicht geskriptet. Beim ersten prognostizierten Konflikt hält die Simulation von selbst an. Mit dem Seed unten in der Leiste lässt sich genau dieser Lauf wiederholen.',
@@ -1677,7 +1841,6 @@ const CO_LEARNING_INTERVIEW_COUNTER_TRAIN_EN = withIncident(
  */
 const WALENSEE_ONLINE_LEARNING_BASE = {
   zugWegRoute: { from: 'ZB', to: 'WAL' },
-  mapFocusCols: [69, 126] as [number, number],
   mapTrainLabels: true,
 };
 
@@ -1833,32 +1996,143 @@ const WALENSEE_ONLINE_LEARNING_DE: TourBriefing = {
   },
 };
 
+// ── Workshop "Supportive AI & Co-Learning" (docs/plans/workshop-supportive-ai-colearning.md) ──
+// Two briefings, one per interaction concept, for the four `ws-*` conditions.
+// Each mode runs on both Walensee incidents (crossed over two groups), so no
+// text here names the incident: both groups read the same card and hints.
+
+const WORKSHOP_OPENING_SECTIONS: BriefingSection[] = [
+  {
+    heading: 'Your task',
+    body:
+      'You dispatch three trains on the line along the Walensee, which has a single-track section. At some point a disruption occurs. **Your goal**: keep the delay of all trains as small as possible.',
+    goal: true,
+  },
+  {
+    heading: 'How it runs',
+    goal: false,
+    ordered: true,
+    items: [
+      'Read the next page, then «Start scenario»: the simulation starts by itself',
+      'A guide at the top leads through the steps',
+      'When the trains have arrived or you are done, finish the scenario',
+      'Answer the questionnaire (about 4 minutes). Your answers are stored without your name.',
+    ],
+  },
+];
+
+/** The guide's hints without the incident, by step id. */
+const WORKSHOP_RECOMMENDATION_HINTS: Record<string, string> = {
+  detect:
+    'The simulation runs. Watch the line. When something disturbs the timetable, the event feed on the left sorts it under “Act now”, above everything that can wait.',
+};
+
+const WORKSHOP_RECOMMENDATION_EN: TourBriefing = {
+  ...WALENSEE_RECOMMENDATION_TRUST_EN,
+  id: 'workshop-recommendation',
+  freshOperatorProfile: true,
+  guide: WALENSEE_RECOMMENDATION_TRUST_EN.guide?.map((step) => ({
+    ...step,
+    hint: WORKSHOP_RECOMMENDATION_HINTS[step.id] ?? step.hint,
+  })),
+  modeIntros: {
+    recommendation: {
+      ...WALENSEE_RECOMMENDATION_TRUST_EN.modeIntros!.recommendation!,
+      wp: 'Workshop · Supportive AI',
+      title: 'A supportive AI that recommends',
+      tagline: 'A disruption occurs. The AI recommends a course and shows how sure it is. You decide.',
+      whatHappens:
+        'The Pfäffikon SZ–Chur line along the Walensee, Ziegelbrücke to Walenstadt, with a single-track section between Mühlehorn and Tiefenwinkel. Three trains run to the timetable. After a short while a disruption occurs, and the other trains are affected by it.',
+      goal: 'Keep the delay of all trains as small as possible. Notice when you accept the recommendation, look closer or override it.',
+      labels: { ...WALENSEE_RECOMMENDATION_TRUST_EN.modeIntros!.recommendation!.labels!, exit: 'End experiment' },
+    },
+  },
+  opening: {
+    eyebrow: 'Workshop · Experience',
+    title: 'Dispatching with a supportive AI',
+    lead: 'One scenario of about eight minutes, then a short questionnaire.',
+    byline: 'AI4REALNET · Flatland UI Hub',
+    sections: WORKSHOP_OPENING_SECTIONS,
+    proceedLabel: 'Continue',
+  },
+};
+
+/** The guide's hints without the incident, by step id. */
+const WORKSHOP_CO_LEARNING_HINTS: Record<string, string> = {
+  detect:
+    'The simulation is running. Watch the line and the messages of the TMS on the left. When something disturbs the timetable, the TMS reports it.',
+};
+
+const WORKSHOP_CO_LEARNING_STEPS = ['detect', 'assess', 'alternatives', 'decide', 'execute', 'reflect', 'shift-summary'];
+
+const WORKSHOP_CO_LEARNING_EN: TourBriefing = {
+  ...withoutInterview(
+    CO_LEARNING_COST_BENEFIT_EN,
+    'workshop-colearning',
+    'Keep the delay of all trains as small as possible. Notice what you learn about the situation, and about working with the AI.',
+  ),
+  // As `colearning-experiment`: the debrief stops at the shift summary, with no
+  // event simulation and no AI-learns card, so the run fits the workshop slot.
+  debriefSections: ['shift-summary'],
+  guide: CO_LEARNING_COST_BENEFIT_EN.guide
+    ?.filter((step) => WORKSHOP_CO_LEARNING_STEPS.includes(step.id))
+    .map((step) => ({ ...step, hint: WORKSHOP_CO_LEARNING_HINTS[step.id] ?? step.hint })),
+  opening: {
+    eyebrow: 'Workshop · Experience',
+    title: 'Dispatching with a co-learning AI',
+    lead: 'One scenario of about eight minutes with a short review, then a short questionnaire.',
+    byline: 'AI4REALNET · Flatland UI Hub',
+    sections: WORKSHOP_OPENING_SECTIONS,
+    proceedLabel: 'Continue',
+  },
+};
+// The card's own text, after `withoutInterview` set the goal.
+WORKSHOP_CO_LEARNING_EN.modeIntros = {
+  'co-learning': {
+    ...WORKSHOP_CO_LEARNING_EN.modeIntros!['co-learning']!,
+    wp: 'Workshop · Co-Learning AI',
+    title: 'A co-learning AI that offers options',
+    whatHappens:
+      'The Pfäffikon SZ–Chur line along the Walensee, Ziegelbrücke to Walenstadt, with a single-track section between Mühlehorn and Tiefenwinkel. Three trains run to the timetable. After a short while a disruption occurs, and the other trains are affected by it.',
+    watchFor: CO_LEARNING_COST_BENEFIT_EN.modeIntros!['co-learning']!.watchFor!.map((line) =>
+      line.replace('nine steps', 'seven steps'),
+    ),
+    labels: { ...CO_LEARNING_COST_BENEFIT_EN.modeIntros!['co-learning']!.labels!, exit: 'End experiment' },
+  },
+};
+
 export const TOUR_BRIEFINGS: TourBriefing[] = [
+  WORKSHOP_RECOMMENDATION_EN,
+  WORKSHOP_CO_LEARNING_EN,
   CO_LEARNING_COST_BENEFIT_DE,
   CO_LEARNING_COST_BENEFIT_EN,
   CO_LEARNING_INTERVIEW_COUNTER_TRAIN_DE,
   CO_LEARNING_INTERVIEW_COUNTER_TRAIN_EN,
   CO_LEARNING_EXPERIMENT_DE,
+  CO_LEARNING_EXPERIMENT_2X_DE,
+  PLAN_B_DE,
+  PLAN_B_R2_COLEARNING_DE,
+  PLAN_B_R2_RECOMMENDATION_DE,
   CO_LEARNING_WALKTHROUGH_SURVEY_DE,
   CO_LEARNING_WALKTHROUGH_SURVEY_EN,
   CO_LEARNING_ADVANCED_DE,
   CO_LEARNING_ADVANCED_EN,
   CO_LEARNING_KOLB_DE,
   CO_LEARNING_KOLB_EN,
-  OLTEN_ZUG_WEG_EN,
-  OLTEN_ZUG_WEG_DE,
-  WALENSEE_ZUG_WEG_EN,
-  WALENSEE_ZUG_WEG_DE,
+  OLTEN_ZWL_EN,
+  OLTEN_ZWL_DE,
+  WALENSEE_ZWL_EN,
+  WALENSEE_ZWL_DE,
   WALENSEE_RECOMMENDATION_TRUST_EN,
   WALENSEE_RECOMMENDATION_TRUST_DE,
   CORRIDOR_DIRECTOR_EN,
   CORRIDOR_DIRECTOR_DE,
   DIRECTOR_OVERSIGHT_EN,
   DIRECTOR_OVERSIGHT_DE,
-  WALENSEE_ZUG_WEG_LIVE_EN,
-  WALENSEE_ZUG_WEG_LIVE_DE,
-  OLTEN_ZUG_WEG_LIVE_EN,
-  OLTEN_ZUG_WEG_LIVE_DE,
+  WALENSEE_ZWL_LIVE_EN,
+  WALENSEE_ZWL_LIVE_DE,
+  OLTEN_ZWL_LIVE_EN,
+  OLTEN_ZWL_LIVE_DE,
   CORRIDOR_DIRECTOR_LIVE_EN,
   CORRIDOR_DIRECTOR_LIVE_DE,
   ...MARL_LAB_BRIEFINGS,

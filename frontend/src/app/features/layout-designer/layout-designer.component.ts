@@ -9,6 +9,7 @@ import {
 } from './layout-designer.models';
 import { DesignStorageService } from './design-storage.service';
 import { SessionStore } from '../../core/session.store';
+import { UiConfigService } from '../../core/config/ui-config.service';
 import { PanelShellComponent } from '../layout/components/panel-shell/panel-shell.component';
 import { ConfigShellComponent } from '../config-shell/config-shell.component';
 import { PanelInstance } from '../../core/layout';
@@ -47,6 +48,7 @@ export class LayoutDesignerComponent {
   }
   private readonly storage = inject(DesignStorageService);
   private readonly sessionStore = inject(SessionStore);
+  private readonly uiConfig = inject(UiConfigService);
 
   designs = this.storage.list();
   design: FlatlandDesign = this.loadInitialDesign();
@@ -96,6 +98,12 @@ export class LayoutDesignerComponent {
       kind: 'prediction' },
     { type: 'zug-weg-diagramm', title: 'Time-distance diagram', minHeight: 260,
       description: 'Time-distance diagram along the named corridor (station axis) with forecast conflict ribbons.',
+      kind: 'prediction' },
+    { type: 'zwl-origin', title: 'ZWL origin', minHeight: 400,
+      description: 'Dispatch-oriented time-distance view with a named corridor and forecast conflicts.',
+      kind: 'prediction' },
+    { type: 'zwl-origin-extended', title: 'ZWL origin extended', minHeight: 500,
+      description: 'Time-distance view with selectable conflict details linked to the map.',
       kind: 'prediction' },
     { type: 'layer-visibility', title: 'Layer Visibility', minHeight: 80,
       description: 'Toggle map layers: grid, decisions, trajectory, switches, signals.',
@@ -191,7 +199,8 @@ export class LayoutDesignerComponent {
   selectedKind: string | null = null;
 
   get filteredPalette(): PaletteItem[] {
-    return this.selectedKind ? this.palette.filter(item => item.kind === this.selectedKind) : this.palette;
+    const byKind = this.selectedKind ? this.palette.filter(item => item.kind === this.selectedKind) : this.palette;
+    return byKind.filter((item) => !this.uiConfig.isHidden(`widget.${item.type}`));
   }
 
   setKindFilter(kind: string | null): void {
@@ -1100,7 +1109,7 @@ export class LayoutDesignerComponent {
     this.onDesignerChanged();
   }
 
-  /** Zug-Weg-Diagramm decision pills: a panel setting, off by default. */
+  /** ZWL decision pills: a panel setting, off by default. */
   toggleDecisionPills(panel: DesignerPanel): void {
     const on = !panel.settings?.decisionPills;
     panel.settings = { ...(panel.settings ?? {}), decisionPills: on };

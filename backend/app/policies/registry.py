@@ -10,12 +10,13 @@ from __future__ import annotations
 import importlib.util
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Callable
 
 from flatland.envs.rail_env import RailEnv
 
 from app.policies.base import Policy
-from app.policies.learned import lab_checkpoints
+from app.policies.learned import lab_checkpoints, pf_ch_bundle, uc2_bundle, uc2_roam_bundle
 from app.policies.deadlock_avoidance_policy import DeadLockAvoidancePolicy
 from app.policies.goal_directed_policy import GoalDirectedPolicy
 from app.policies.shortest_path_policy import ShortestPathPolicy
@@ -73,6 +74,19 @@ class PolicySpec:
     #: Other places in the playground that run the same algorithm.
     used_in: tuple[str, ...] = ()
 
+    # ── runtime needs ───────────────────────────────────────────────────
+    #: A specialist's bundle module (``compatibility_error(env)``,
+    #: ``verify_bundle()``): a trained network bound to the infrastructures it
+    #: learned on. It is checked before it may drive (``core/pf_ch_control.py``
+    #: ``preflight_policy``), its inference runs in the worker under the
+    #: session's command lock, and the browser never swaps it for a fallback.
+    #: None for every other policy.
+    bundle: ModuleType | None = None
+
+    @property
+    def specialist(self) -> bool:
+        return self.bundle is not None
+
 
 def _mk_deadlock(env: RailEnv) -> Policy:
     return DeadLockAvoidancePolicy()
@@ -127,7 +141,87 @@ def _mk_learned_ppo_branch() -> Policy:
     return LearnedPpoPolicy()
 
 
+def _mk_pf_ch_rl(env: RailEnv) -> Policy:
+    pf_ch_bundle.require_compatible(env)
+    pf_ch_bundle.verify_bundle()
+    from app.policies.learned.learned_ppo_policy import LearnedPpoPolicy
+    policy = LearnedPpoPolicy(checkpoint=pf_ch_bundle.CHECKPOINT)
+    # The actor captures its own compact features. Do not compute unused
+    # GlobalObs arrays or inherit Flatland's shared default builder while a
+    # different session/forecast rebinds it. Physics and other drivers use env
+    # state directly, so switching back remains available.
+    builder = policy.build_observation_builder()
+    builder.reset(env)
+    env.obs_builder = builder
+    return policy
+
+
+def _branch_pf_ch_rl() -> Policy:
+    pf_ch_bundle.verify_bundle()
+    from app.policies.learned.learned_ppo_policy import LearnedPpoPolicy
+    return LearnedPpoPolicy(checkpoint=pf_ch_bundle.CHECKPOINT)
+
+
+def _mk_uc2_rl(env: RailEnv) -> Policy:
+    uc2_roam_bundle.require_compatible(env)
+    uc2_roam_bundle.verify_bundle()
+    from app.policies.learned.uc2_roam_policy import UC2RoamPolicy
+
+    policy = UC2RoamPolicy(checkpoint=uc2_bundle.CHECKPOINT, specialists=True)
+    # As with PF-CH, each session owns a tiny native builder while the actor
+    # independently captures compact context; no GlobalObs arrays are needed.
+    builder = policy.build_observation_builder()
+    builder.reset(env)
+    env.obs_builder = builder
+    return policy
+
+
+def _branch_uc2_rl() -> Policy:
+    uc2_roam_bundle.verify_bundle()
+    from app.policies.learned.uc2_roam_policy import UC2RoamPolicy
+
+    return UC2RoamPolicy(checkpoint=uc2_bundle.CHECKPOINT, specialists=True)
+
+
 _REGISTRY: dict[str, PolicySpec] = {
+    "uc2_rl": PolicySpec(
+        id="uc2_rl",
+        label="UC2 RL (trained demos)",
+        description="One trained neural driver per infrastructure (Tutorial track, UC2 track) with joint movement checks for the native Tutorial and UC2-1 to UC2-4 scenarios.",
+        is_default=False,
+        show_in_ui=uc2_roam_bundle.available() and importlib.util.find_spec("torch") is not None,
+        supports_scenarios=False,
+        runtime_factory=_mk_uc2_rl,
+        branch_factory=_branch_uc2_rl,
+        family="learned",
+        bundle=uc2_roam_bundle,
+        deterministic=True,
+        role="operational",
+        observation="UC2ObservationBuilder (313 current-state features + 5 action masks)",
+        at_conflict="Selects neural actions from current train and mission state, then checks the joint movement with ROAM before human overrides.",
+        provenance="Verified native planner demonstrations, declared safe corrections, user-command recovery and distillation of the UC2 scenario specialists into one scenario-blind UC2-track model; joint ROAM adapted from the MIT ECML starter kit.",
+        licence="MIT (ECML starter-kit network/observation code); bundled trained weights.",
+        grounding="One model per infrastructure, blind to the scenario identity, with native faults and fractional speeds; independent variation results are reported separately.",
+    ),
+    "pf_ch_rl": PolicySpec(
+        id="pf_ch_rl",
+        label="PF-CH RL (trained demos)",
+        description="A trained PPO actor specialised for the published PF-CH demos; no PP fallback.",
+        is_default=False,
+        show_in_ui=pf_ch_bundle.available() and importlib.util.find_spec("torch") is not None,
+        supports_scenarios=False,
+        runtime_factory=_mk_pf_ch_rl,
+        branch_factory=_branch_pf_ch_rl,
+        family="learned",
+        bundle=pf_ch_bundle,
+        deterministic=True,
+        role="operational",
+        observation="PFChObservationBuilder (272 features + 5 action masks)",
+        at_conflict="Selects a masked action from the trained network; reliability on unseen timetables is not established.",
+        provenance="PP demonstrations, imitation warm start and PPO; specialised for PF-CH demo fixtures.",
+        licence="MIT (ECML starter-kit network/observation code); bundled trained weights.",
+        grounding="Verified PF-CH demo specialist, not a generally superior or optimal dispatcher.",
+    ),
     "deadlock_avoidance": PolicySpec(
         id="deadlock_avoidance",
         label="DLA (Default)",
@@ -371,6 +465,8 @@ def _lab_spec(path: Path) -> PolicySpec:
         how = f"online learning, version {meta.get('version', '?')} (evaluated against the last stable version and DLA)"
     elif kind == "hg-dagger":
         how = f"fine-tuned on {meta.get('interventions', '?')} human interventions (HG-DAgger)"
+    elif kind == "pp-bc":
+        how = f"behaviour cloning from {meta.get('samples', '?')} validated PP teacher decisions"
     elif kind == "ppo":
         how = f"PPO, {meta.get('iterations', '?')} iterations on {', '.join(meta.get('scenarios') or ['?'])}"
     else:
@@ -404,7 +500,7 @@ def _lab_spec(path: Path) -> PolicySpec:
         family="learned",
         deterministic=True,
         role="baseline",
-        observation="FastTreeObs (36 features + action mask, built by the policy itself)",
+        observation=f"{meta.get('observation_schema', 'FastTreeObs')} ({meta.get('obs_size', 36)} features + action mask)",
         at_conflict=_REGISTRY["learned_ppo"].at_conflict,
         provenance=f"Local checkpoint backend/lab/checkpoints/{path.name}, trained with backend/lab/marl/.",
         licence="Own training; network and observation MIT (Flatland challenge 2026 starter kit)",
@@ -449,9 +545,16 @@ def selectable_policy_ids(requested: set[str] | None = None) -> set[str]:
 
 def get_policy_spec(policy_id: str) -> PolicySpec | None:
     spec = _REGISTRY.get(policy_id)
-    if spec is None and lab_checkpoints.path_for_policy_id(policy_id) is not None:
-        spec = _lab_spec(lab_checkpoints.path_for_policy_id(policy_id))
+    path = lab_checkpoints.path_for_policy_id(policy_id) if spec is None else None
+    if path is not None:
+        spec = _lab_spec(path)
     return spec
+
+
+def is_specialist_policy(policy_id: str | None) -> bool:
+    """Whether `policy_id` is a specialist (`PolicySpec.bundle`); unknown ids are not."""
+    spec = _REGISTRY.get(policy_id) if policy_id else None
+    return spec is not None and spec.specialist
 
 
 def create_runtime_policy(policy_id: str, env: RailEnv) -> Policy:
@@ -461,6 +564,39 @@ def create_runtime_policy(policy_id: str, env: RailEnv) -> Policy:
     policy = spec.runtime_factory(env)
     policy.reset(env)
     return policy
+
+
+def driving_policy_id(policy_id: str, env: RailEnv) -> str:
+    """What actually drives a live step or play requested with `policy_id`.
+
+    After the operator accepted an AI plan (`plan_policy.accept_trainrun_plan`),
+    a request for an ordinary dispatching policy keeps following that plan: the
+    client may pin its policy on every request (the study conditions do), and the
+    accepted course must not be dropped by the next step. RL drivers are left
+    alone; they never follow trainruns.
+    """
+    from app.policies.plan_policy import plan_accepted
+
+    if policy_id != PLAN_POLICY_ID and not is_specialist_policy(policy_id) and plan_accepted(env):
+        return PLAN_POLICY_ID
+    return policy_id
+
+
+def create_driving_policy(policy_id: str, env: RailEnv, factory=None) -> tuple[str, Policy]:
+    """`(effective id, policy)` for a live step or play; see `driving_policy_id`.
+
+    Following an accepted plan, the requested policy drives the trains that are
+    not on it (overridden by the operator, or not covered). `factory` builds the
+    requested policy (default `create_runtime_policy`; callers pass their own seam).
+    """
+    factory = factory or create_runtime_policy
+    effective = driving_policy_id(policy_id, env)
+    if effective == policy_id:
+        return policy_id, factory(policy_id, env)
+    fallback = factory(policy_id, env)
+    policy = PlanPolicy(env, trainruns_from_env(env), fallback=fallback)
+    policy.reset(env)
+    return effective, policy
 
 
 def scenario_policy_factories() -> dict[str, PolicyBranchFactory]:

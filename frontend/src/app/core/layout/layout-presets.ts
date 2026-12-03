@@ -1,3 +1,5 @@
+import { UiConfig } from '../config/ui-config.service';
+
 /**
  * Built-in runtime layouts, shipped with the repo.
  *
@@ -8,10 +10,19 @@
  * as a saved design, but versioned here — so a layout can be proposed, reviewed
  * and changed like any other piece of the product.
  *
- * Presets are offered alongside saved designs in the session dialog. They are
- * *offered*, never auto-applied: mode-scoped layouts (a layout resolving from
- * `interactionMode`) are a separate, unbuilt step — see
+ * Presets are offered alongside saved designs in the session dialog, and they
+ * are also *pinned*: a tour names one in `layout` (`tours.ts`) and a
+ * `StudyCondition` in `layoutId` (`study-conditions.ts`), both applied without
+ * anyone picking from the dropdown, and both addressable as `#/tour/<id>` or
+ * `#/experiment/<layoutId>`. What does not exist is a layout resolving from
+ * `interactionMode` — a separate, unbuilt step, see
  * docs/plans/mode-scoped-layouts-plan.md.
+ *
+ * A preset may also carry `ui`: the UI items its condition removes
+ * (docs/plans/configurable-ui-plan.md §4.1). That is how a study condition
+ * declares restrictions that no arrangement can express — a button in the tour
+ * strip, a figure inside one panel — scoped to runs of this layout and cleared
+ * when the run ends.
  *
  * **Known gap, inherited:** the saved-layout runtime path does not consult
  * `panel-mode-availability`. So a preset naming a mode-restricted panel (the
@@ -60,7 +71,24 @@ export interface LayoutPreset {
   name: string;
   /** One sentence on what the layout is for, shown as the option's subtitle. */
   purpose: string;
+  /** Optional translation keys; the saved design retains its stable English fallback. */
+  nameKey?: string;
+  purposeKey?: string;
   layout: { columns: LayoutPresetColumn[] };
+  /**
+   * UI items this condition removes, on top of whatever the layout places
+   * (docs/plans/configurable-ui-plan.md §4.1). Merged over the deployment-wide
+   * `ui-config.json` by "the more restrictive wins", so it can only subtract.
+   * Absent — the usual case — means the preset is a layout and nothing else.
+   */
+  ui?: UiConfig;
+  /**
+   * Keep the header toolbar (play, pause, step, speed, policy, the demo's
+   * finish) in this runtime layout; runtime layouts hide it otherwise. For a
+   * condition whose driver is not steered by the Director's directives, where
+   * these controls run the shift instead of the directive bar.
+   */
+  headerToolbar?: boolean;
 }
 
 /**
@@ -621,9 +649,6 @@ const COLEARNING_INTERVIEW: LayoutPreset = {
         panels: [
           { id: 'preset-ci-situation', type: 'situation-summary', title: 'Situation Summary', expanded: true, collapsible: true, minHeight: 120 },
           { id: 'preset-ci-notifications', type: 'notifications', title: 'Notifications', expanded: true, collapsible: true, minHeight: 160 },
-          // Instead of the train list, which the Fahrplan already shows: every
-          // decision as it happens, the same entries the shift summary recounts.
-          { id: 'preset-ci-decisions', type: 'decision-log', title: 'Entscheidungsprotokoll', expanded: true, collapsible: true, minHeight: 200 },
         ],
       },
       {
@@ -661,8 +686,12 @@ const COLEARNING_INTERVIEW: LayoutPreset = {
           // are one panel down, in Plan / KI / Mensch.
           { id: 'preset-ci-impact', type: 'impact', title: 'Lage: Risiko & Auswirkung', expanded: true, collapsible: true, minHeight: 180 },
           { id: 'preset-ci-whatif', type: 'proposal-compare', title: 'Plan / KI / Mensch', expanded: true, collapsible: true, minHeight: 260 },
-          // No reflection panel: the tour asks for the reason in a dialog
-          // (`reasonDialog`) and shows the learning cards in the debrief.
+          // Every decision as it happens, the same entries the shift summary
+          // recounts. No reflection panel of its own: the tour asks for the
+          // reason below these entries (`reasonDialog`), on the right, where
+          // the participant acts; below the decision panel, which closes once
+          // a course is taken (docs/plans/reflection-inline.md D20, D23, D25).
+          { id: 'preset-ci-decisions', type: 'decision-log', title: 'Entscheidungsprotokoll', expanded: true, collapsible: true, minHeight: 200 },
         ],
       },
     ],
@@ -725,6 +754,9 @@ const COLEARNING_KOLB: LayoutPreset = {
         panels: [
           { id: 'preset-ck-impact', type: 'impact', title: 'Lage: Risiko & Auswirkung', expanded: true, collapsible: true, minHeight: 180 },
           { id: 'preset-ck-whatif', type: 'proposal-compare', title: 'Plan / KI / Mensch', expanded: true, collapsible: true, minHeight: 260 },
+          // The tour asks for reasons, and they are given in the decision log,
+          // below the decision panel (docs/plans/reflection-inline.md D21, D23).
+          { id: 'preset-ck-decisions', type: 'decision-log', title: 'Entscheidungsprotokoll', expanded: true, collapsible: true, minHeight: 200 },
           { id: 'preset-ck-staged', type: 'staged-dispositions', title: 'Staged Dispositions', expanded: true, collapsible: true, minHeight: 180 },
           { id: 'preset-ck-connections', type: 'connection-watch', title: 'Connection Watch', expanded: false, collapsible: true, minHeight: 140 },
         ],
@@ -734,8 +766,262 @@ const COLEARNING_KOLB: LayoutPreset = {
 };
 
 /**
- * Olten · Zug-Weg — a Recommendation-mode layout for exploring the
- * Zug-Weg-Diagramm on a real network (tour "Olten: explore the Zug-Weg-Diagramm").
+ * What the Plan B study condition removes (issue #145, "user studies FHNW &
+ * SBB" — docs/plans/configurable-ui-plan.md §5.2).
+ *
+ * Declared once, here, because all ten participant tours name the same layout:
+ * a copy per tour would let one participant's run drift from the rest, which
+ * is the one thing a study condition must not do.
+ *
+ * Only the items that exist *inside* a run are here. The contrast setting and
+ * the menu's area links are reachable from the welcome screen, before any
+ * preset is selected, so they belong to the deployment-wide `ui-config.json`
+ * instead (§5.1).
+ */
+const PLAN_B_UI: UiConfig = {
+  hidden: [
+    'control.mapPan',                     // issue item 1b — pan arrows (zoom stays: control.mapZoom)
+    'control.mapOpacity',                 // rail-opacity slider (docs/plans/plan-b-small-changes.md, item 2)
+    'control.endShift',                   // issue item 4  — "Schicht beenden"
+    'control.playback',                   // #167 — Play/Pause and speed (docs/plans/toolbar-under-guide.md)
+    'widget.proposal-compare.axis.time',  // issue item 3  — "Zeit im Netz"
+    'control.sessionInfo',                // "Loaded scenario preset: …"
+    'control.modeTabs',                   // the interaction-mode strip
+    'widget.view-tabs.title',             // #168, #150: the tabs name the views
+    'widget.decision-log.actions',        // #150 item 2d — "JSON exportieren", "Leeren"
+    'control.guide',                      // hide-scenario-bar.md — the guide strip; «Szenario abschliessen» stays in the toolbar
+    'control.legNames',                   // hide-scenario-bar.md — "Szenario k/N" instead of the scenarios' names
+    'control.mapTrainActions',            // plan-b-round2-feedback.md items 4, 7 — no buttons at the trains on the map
+  ],
+  // Not hidden, and not collapsed either (issue item 2 offered both): the
+  // entries carry «Reflexion nachtragen», so the log starts open
+  // (docs/plans/reflection-inline.md D4).
+  // Issue item 5, "Policy not selectable": exactly one, so the selector does
+  // not render and this is what the session runs (§4.3c). `deadlock_avoidance`
+  // because it is the backend's own default (`is_default`) — the policy these
+  // runs would have used anyway — while `plan` is `show_in_ui: false` and only
+  // available at all on a scenario that ships a premade timetable. Swapping it
+  // is a one-word change here; which policy the study should run is still
+  // open (§6).
+  policyAllowlist: ['deadlock_avoidance'],
+};
+
+/**
+ * Plan B — the user-study condition (FHNW & SBB), issue #145.
+ *
+ * The Co-Learning interview arrangement, written out rather than shared with
+ * `COLEARNING_INTERVIEW`: a study layout has to be reviewable on its own, and
+ * editing the interview preset must not silently change what participants see.
+ * What makes it the Plan B condition is `ui` — see `PLAN_B_UI` above.
+ */
+const PLAN_B: LayoutPreset = {
+  id: 'preset-plan-b',
+  name: 'Plan B · Nutzerstudie',
+  purpose: 'Studienbedingung Plan B: Lage links, Streckenspiegel/ZWL/Fahrplan in der Mitte, Co-Learning-Module rechts — mit reduzierter Bedienung.',
+  ui: PLAN_B_UI,
+  layout: {
+    columns: [
+      {
+        id: 'preset-pb-left',
+        zone: 'left',
+        rowId: 'preset-pb-row',
+        name: 'Lage',
+        width: 20,
+        role: 'sidebar',
+        panels: [
+          { id: 'preset-pb-situation', type: 'situation-summary', title: 'Situation Summary', expanded: true, collapsible: true, minHeight: 120 },
+          { id: 'preset-pb-notifications', type: 'notifications', title: 'Notifications', expanded: true, collapsible: true, minHeight: 160 },
+        ],
+      },
+      {
+        id: 'preset-pb-center',
+        zone: 'center',
+        rowId: 'preset-pb-row',
+        name: 'Netz',
+        width: 50,
+        role: 'main',
+        panels: [
+          {
+            id: 'preset-pb-views',
+            type: 'view-tabs',
+            title: 'Streckenspiegel & ZWL',
+            expanded: true,
+            collapsible: false,
+            minHeight: 520,
+            // #168: the ZWL first and open, the tabs big enough to stand in
+            // for the title that PLAN_B_UI hides. The body is taller than
+            // the default, so the ZWL shows more of its fixed-scale time axis
+            // before it scrolls (docs/plans/plan-b-small-changes.md, item 1).
+            settings: {
+              tabs: ['zug-weg-diagramm', 'flatland-map'],
+              defaultTab: 'zug-weg-diagramm',
+              tabSize: 'l',
+              minBodyHeight: 560,
+            },
+          },
+          { id: 'preset-pb-timetable', type: 'timetable', title: 'Fahrplan', expanded: true, collapsible: true, minHeight: 160 },
+        ],
+      },
+      {
+        id: 'preset-pb-right',
+        zone: 'right',
+        rowId: 'preset-pb-row',
+        name: 'Co-Learning',
+        width: 30,
+        role: 'sidebar',
+        panels: [
+          { id: 'preset-pb-impact', type: 'impact', title: 'Lage: Risiko & Auswirkung', expanded: true, collapsible: true, minHeight: 180 },
+          { id: 'preset-pb-whatif', type: 'proposal-compare', title: 'Plan / KI / Mensch', expanded: true, collapsible: true, minHeight: 260 },
+          // Placed, not omitted: the reflection is answered below its entries,
+          // which reopen the open ones; below the decision panel, which closes
+          // once a course is taken (docs/plans/reflection-inline.md D20, D23, D25).
+          { id: 'preset-pb-decisions', type: 'decision-log', title: 'Entscheidungsprotokoll', expanded: true, collapsible: true, minHeight: 200 },
+        ],
+      },
+    ],
+  },
+};
+
+/**
+ * Plan B round 2 — the Co-Learning group (docs/plans/plan-b-round2-colearning.md).
+ *
+ * A copy of `PLAN_B`, written out for the same reason `PLAN_B` is: a study
+ * layout has to be reviewable on its own. `PLAN_B` stays as it was, because
+ * round 1's conditions and replays use it. Differences: no Fahrplan, no
+ * Lagebild; "Lage: Risiko & Auswirkung" moves to the left under the events;
+ * the Streckenspiegel sits above the ZWL, both always visible, no tabs
+ * (the order and its minimum height: docs/plans/plan-b-round2-feedback.md, items 1, 2).
+ */
+const PLAN_B_COLEARNING_UI: UiConfig = {
+  ...PLAN_B_UI,
+  // Minutes, fixed: the setting is hidden (plan item 2).
+  hidden: [...(PLAN_B_UI.hidden ?? []), 'control.timeUnit'],
+  timeUnit: 'minutes',
+};
+
+const PLAN_B_COLEARNING: LayoutPreset = {
+  id: 'preset-plan-b-colearning',
+  name: 'Plan B · Runde 2 · Co-Learning',
+  nameKey: 'layouts.planBColearning.name',
+  purpose: 'Plan B, Runde 2, Co-Learning-Gruppe: Ereignisse und Risiko links, Streckenspiegel über der ZWL in der Mitte, Handlungsoptionen und Entscheidungsprotokoll rechts.',
+  purposeKey: 'layouts.planBColearning.purpose',
+  ui: PLAN_B_COLEARNING_UI,
+  layout: {
+    columns: [
+      {
+        id: 'preset-pbc-left',
+        zone: 'left',
+        rowId: 'preset-pbc-row',
+        name: 'Lage',
+        width: 20,
+        role: 'sidebar',
+        panels: [
+          { id: 'preset-pbc-notifications', type: 'notifications', title: 'Notifications', expanded: true, collapsible: true, minHeight: 160 },
+          { id: 'preset-pbc-impact', type: 'impact', title: 'Lage: Risiko & Auswirkung', expanded: true, collapsible: true, minHeight: 180 },
+        ],
+      },
+      {
+        id: 'preset-pbc-center',
+        zone: 'center',
+        rowId: 'preset-pbc-row',
+        name: 'Netz',
+        width: 50,
+        role: 'main',
+        panels: [
+          // Both views at once, the Streckenspiegel on top; no tabs. Tall
+          // enough that the track still fits when zoomed in.
+          { id: 'preset-pbc-trackmap', type: 'flatland-map', title: 'Streckenspiegel', expanded: true, collapsible: false, minHeight: 340, settings: { minPanelHeight: 300 } },
+          { id: 'preset-pbc-zugweg', type: 'zug-weg-diagramm', title: 'Time-distance diagram', expanded: true, collapsible: false, minHeight: 380 },
+        ],
+      },
+      {
+        id: 'preset-pbc-right',
+        zone: 'right',
+        rowId: 'preset-pbc-row',
+        name: 'Co-Learning',
+        width: 30,
+        role: 'sidebar',
+        panels: [
+          { id: 'preset-pbc-whatif', type: 'proposal-compare', title: 'Plan / KI / Mensch', expanded: true, collapsible: true, minHeight: 260 },
+          // As in PLAN_B: the reflection is answered below its entries.
+          { id: 'preset-pbc-decisions', type: 'decision-log', title: 'Entscheidungsprotokoll', expanded: true, collapsible: true, minHeight: 200 },
+        ],
+      },
+    ],
+  },
+};
+
+/**
+ * Plan B round 2 — the Recommendation group, the control
+ * (docs/plans/plan-b-round2-recommendation.md).
+ *
+ * The Co-Learning screen without the human's own option: the Handlungsoptionen
+ * show "Kein Eingriff" and the KI, and the map offers no actions at the
+ * trains. The rest is the same, so the two groups differ only there. Written
+ * out like `PLAN_B_COLEARNING`, ids `preset-pbr-*`. The mode (recommendation),
+ * the hold instead of the countdown and the absence of reflection come from
+ * the experiment and its briefing, not from the layout.
+ */
+const PLAN_B_RECOMMENDATION_UI: UiConfig = {
+  ...PLAN_B_COLEARNING_UI,
+  // No map buttons at the trains either: every Plan B layout hides them (PLAN_B_UI).
+  hidden: [...(PLAN_B_COLEARNING_UI.hidden ?? []), 'widget.proposal-compare.human'],
+};
+
+const PLAN_B_RECOMMENDATION: LayoutPreset = {
+  id: 'preset-plan-b-recommendation',
+  name: 'Plan B · Runde 2 · Recommendation',
+  nameKey: 'layouts.planBRecommendation.name',
+  purpose: 'Plan B, Runde 2, Recommendation-Gruppe: wie Co-Learning, aber ohne eigene Option des Menschen; die KI schlägt vor, der Mensch übernimmt oder greift nicht ein.',
+  purposeKey: 'layouts.planBRecommendation.purpose',
+  ui: PLAN_B_RECOMMENDATION_UI,
+  layout: {
+    columns: [
+      {
+        id: 'preset-pbr-left',
+        zone: 'left',
+        rowId: 'preset-pbr-row',
+        name: 'Lage',
+        width: 20,
+        role: 'sidebar',
+        panels: [
+          { id: 'preset-pbr-notifications', type: 'notifications', title: 'Notifications', expanded: true, collapsible: true, minHeight: 160 },
+          { id: 'preset-pbr-impact', type: 'impact', title: 'Lage: Risiko & Auswirkung', expanded: true, collapsible: true, minHeight: 180 },
+        ],
+      },
+      {
+        id: 'preset-pbr-center',
+        zone: 'center',
+        rowId: 'preset-pbr-row',
+        name: 'Netz',
+        width: 50,
+        role: 'main',
+        panels: [
+          { id: 'preset-pbr-trackmap', type: 'flatland-map', title: 'Streckenspiegel', expanded: true, collapsible: false, minHeight: 340, settings: { minPanelHeight: 300 } },
+          { id: 'preset-pbr-zugweg', type: 'zug-weg-diagramm', title: 'Time-distance diagram', expanded: true, collapsible: false, minHeight: 380 },
+        ],
+      },
+      {
+        id: 'preset-pbr-right',
+        zone: 'right',
+        rowId: 'preset-pbr-row',
+        name: 'Recommendation',
+        width: 30,
+        role: 'sidebar',
+        panels: [
+          { id: 'preset-pbr-whatif', type: 'proposal-compare', title: 'Plan / KI / Mensch', expanded: true, collapsible: true, minHeight: 220 },
+          // No reflection in this group: "Entscheidungsprotokoll" without
+          // "und Reflexion" (plan-b-round2-feedback.md, item 5).
+          { id: 'preset-pbr-decisions', type: 'decision-log', title: 'Decision log (no reflection)', expanded: true, collapsible: true, minHeight: 200 },
+        ],
+      },
+    ],
+  },
+};
+
+/**
+ * Olten · ZWL — a Recommendation-mode layout for exploring the
+ * ZWL on a real network (tour "Olten: explore the time-distance diagram").
  *
  * Keeps the three-zone contract (left: what happens · centre: where and when ·
  * right: what to do), with the centre split in two: Olten's network is portrait,
@@ -745,7 +1031,7 @@ const COLEARNING_KOLB: LayoutPreset = {
  * is about. Rows span the full width in this layout model, which is why the
  * timetable sits under the diagram rather than under both views.
  */
-const OLTEN_ZUG_WEG: LayoutPreset = {
+const OLTEN_ZWL: LayoutPreset = {
   id: 'preset-olten-zug-weg',
   name: 'Olten · ZWL',
   purpose: 'Events left, track map and time-distance diagram with timetable in the centre, Combined Actions and train control right.',
@@ -809,13 +1095,13 @@ const OLTEN_ZUG_WEG: LayoutPreset = {
 };
 
 /**
- * Zug-Weg · corridor — the Walensee twin of `preset-olten-zug-weg`, for a long,
+ * ZWL · corridor — the Walensee twin of `preset-olten-zug-weg`, for a long,
  * flat corridor (191 × 9 cells): the track map runs full width on top of the
- * centre, the Zug-Weg-Diagramm and the timetable below it. Same zones and the
+ * centre, the ZWL and the timetable below it. Same zones and the
  * same right column: Combined Actions with simulated strategies (keep / switch
  * policy / PP re-plan) and the train detail; decision pills on.
  */
-const ZUG_WEG_CORRIDOR: LayoutPreset = {
+const ZWL_CORRIDOR: LayoutPreset = {
   id: 'preset-zug-weg-corridor',
   name: 'ZWL · Korridor',
   purpose: 'Events left; track map, time-distance diagram and timetable stacked in the centre; simulated strategies and train control right.',
@@ -870,7 +1156,7 @@ const ZUG_WEG_CORRIDOR: LayoutPreset = {
  * - Left: situation, the triaged event feed (C2: act now / soon / observe)
  *   instead of the flat notification list, and the trains.
  * - Centre: on the Walensee corridor the track map runs full width on top, the
- *   Zug-Weg-Diagramm below it, the timetable collapsed.
+ *   ZWL below it, the timetable collapsed.
  * - Right: Impact → Recommendations → Risk & Uncertainty (A1) → train detail.
  *   A1 sits directly under the recommendation because it judges exactly that
  *   recommendation (model-reported confidence plus the spread of the scenario
@@ -916,7 +1202,7 @@ const RECOMMENDATION_TRUST: LayoutPreset = {
  * User Study 3 — the successor conditions of Study 2, side by side with them
  * (docs/plans/tours-experiments-cleanup.md §3). One fixed scenario (the Walensee
  * corridor with E1 broken down in Weesen), so the centre is laid out for a long
- * corridor: track map on top, Zug-Weg-Diagramm below, as in
+ * corridor: track map on top, ZWL below, as in
  * `preset-zug-weg-corridor`. Left and centre are identical in both conditions;
  * only the right column — the decision surface — differs, as in Study 2.
  */
@@ -988,7 +1274,7 @@ const COLEARNING_STUDY3 = study3(
  *   puts here too, is still a placeholder panel ("ready for runtime data") and
  *   stays out until it reads the run.
  * - Centre: the track map (with the contention anchor and the option bars) over
- *   the Zug-Weg-Diagramm; on a corridor the time–distance view is the right
+ *   the ZWL; on a corridor the time–distance view is the right
  *   instrument (§4).
  * - Right: the objective (A/B/C), its forecast, and reflection collapsed. 32 %
  *   rather than 26 %, the fallback §5.3 names so the tiles stay readable stacked.
@@ -1213,22 +1499,76 @@ const ONLINE_LEARNING_ZWL: LayoutPreset = {
   },
 };
 
+/** The RL drivers take no directives: their tours run the shift from the
+ *  header toolbar, without the directive bar. */
+const RL_SUPERVISION_CONTROLS: Pick<LayoutPreset, 'ui' | 'headerToolbar'> = {
+  ui: { hidden: ['widget.director-directive'] },
+  headerToolbar: true,
+};
+
+/** Frozen RL supervision: show actual movement, not a PP objective planner. */
+const PF_CH_RL: LayoutPreset = {
+  id: 'preset-pf-ch-rl',
+  name: 'PF-CH RL',
+  purpose: 'Supervise the trained PF-CH policy: actual train state, map, timetable and manual inspection.',
+  ...RL_SUPERVISION_CONTROLS,
+  layout: {
+    columns: [
+      { id: 'pfch-rl-left', zone: 'left', rowId: 'pfch-rl-row', name: 'Situation', width: 20, role: 'sidebar', panels: [
+        { id: 'pfch-rl-situation', type: 'situation-summary', title: 'Situation Summary', expanded: true, collapsible: true, minHeight: 120 },
+        { id: 'pfch-rl-notifications', type: 'notifications', title: 'Notifications', expanded: true, collapsible: true, minHeight: 200 },
+      ] },
+      { id: 'pfch-rl-center', zone: 'center', rowId: 'pfch-rl-row', name: 'Network', width: 58, role: 'main', panels: [
+        { id: 'pfch-rl-views', type: 'view-tabs', title: 'Map & Timetable', expanded: true, collapsible: false, minHeight: 520,
+          settings: { tabs: ['flatland-map', 'zug-weg-diagramm'] } },
+      ] },
+      { id: 'pfch-rl-right', zone: 'right', rowId: 'pfch-rl-row', name: 'Train', width: 22, role: 'sidebar', panels: [
+        { id: 'pfch-rl-inspector', type: 'agent-inspector', title: 'Train Detail', expanded: true, collapsible: true, minHeight: 260 },
+      ] },
+    ],
+  },
+};
+
+/** Same compact supervision surfaces, with independent IDs and editable settings. */
+const UC2_RL: LayoutPreset = {
+  id: 'preset-uc2-rl',
+  name: 'UC2 RL',
+  nameKey: 'layouts.uc2Rl.name',
+  purpose: 'Supervise the trained UC2/tutorial policy on the original native scenarios.',
+  purposeKey: 'layouts.uc2Rl.purpose',
+  ...RL_SUPERVISION_CONTROLS,
+  layout: { columns: PF_CH_RL.layout.columns.map(column => ({
+    ...column,
+    id: column.id.replace('pfch-rl', 'uc2-rl'),
+    rowId: column.rowId.replace('pfch-rl', 'uc2-rl'),
+    panels: column.panels.map(panel => ({ ...panel,
+      id: panel.id.replace('pfch-rl', 'uc2-rl'),
+      ...(panel.settings ? { settings: structuredClone(panel.settings) } : {}),
+    })),
+  })) },
+};
+
 export const LAYOUT_PRESETS: readonly LayoutPreset[] = [
+  PF_CH_RL,
   GUIDE_MODE_LIGHT,
   COLEARNING_STUDY2,
   COLEARNING_INTERVIEW,
   COLEARNING_KOLB,
+  PLAN_B,
+  PLAN_B_COLEARNING,
+  PLAN_B_RECOMMENDATION,
   RECOMMENDATION_STUDY2,
   RECOMMENDATION_STUDY3,
   COLEARNING_STUDY3,
   COMBINED_ACTIONS_DEMO,
   COMBINED_ACTIONS_PACKAGE,
-  OLTEN_ZUG_WEG,
-  ZUG_WEG_CORRIDOR,
+  OLTEN_ZWL,
+  ZWL_CORRIDOR,
   RECOMMENDATION_TRUST,
   DIRECTOR_THREE_ZONES,
   DIRECTOR_OVERSIGHT,
   MARL_LAB,
   MARL_LAB_DIRECTOR,
   ONLINE_LEARNING_ZWL,
+  UC2_RL,
 ];

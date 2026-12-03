@@ -42,6 +42,11 @@ Both fall to `fallback` (the app default, deadlock avoidance) and, once off,
 stay off for the rest of the episode. Silently snapping an overridden train
 back onto the plan would hide the consequence of the operator's decision,
 which in this app is the thing under study.
+
+The operator's committed holds and routes (`set_committed_overrides`) are
+passed on to the fallback. A train rerouted after the course was taken is off
+plan from then on, so the fallback drives it along its route; a route the
+course was simulated with keeps it on plan.
 """
 from __future__ import annotations
 
@@ -55,7 +60,7 @@ from flatland.envs.rail_trainrun_data_structures import TrainrunDict
 from app.policies.base import Policy
 from app.policies.deadlock_avoidance_policy import DeadLockAvoidancePolicy
 from app.policies.goal_based_policies.infrastructure_graph import action_for_move
-from app.utils.agent_compat import agent_direction, agent_position
+from app.utils.agent_compat import agent_direction, agent_position, agent_target_positions
 
 
 class PlanPolicy(Policy):
@@ -72,6 +77,9 @@ class PlanPolicy(Policy):
             int(handle): list(run) for handle, run in (trainruns or {}).items()
         }
         self.fallback: Policy = fallback or DeadLockAvoidancePolicy()
+        # The trains with a committed hold, as `set_committed_overrides` last
+        # passed them; a held train at the end of its run keeps the course.
+        self._holds: Set[int] = set()
         # cell -> handles in the order the plan sends them through it.
         self._order: Dict[Tuple[int, int], List[int]] = self._build_order()
         # Per train, where each waypoint sits in its run. Both are lookups into
@@ -126,6 +134,37 @@ class PlanPolicy(Policy):
     def _off_plan(self) -> Set[int]:
         return getattr(self._env, "_plan_off_plan", set())
 
+    def set_committed_overrides(self, holds, routes) -> bool:
+        """Take rerouted trains off the plan, pass the overrides on to the fallback.
+
+        A train with a committed route the course was not simulated with is
+        off plan from now on (Q-8 a): the course's entry steps and its order at
+        each cell answer the old situation, and keeping them would hold the
+        train where the route meant to let it go. The fallback drives it from
+        then on: a fallback that takes the routes into account (DLA) walks it
+        along its route; for any other, `OverridePolicy` forces the route's
+        move. A route the course was simulated with (#208's kept reroute,
+        recorded by `note_course_routes`) stays on plan. The fallback's answer
+        is this policy's: when True, `OverridePolicy` keeps the driver's stop
+        for a rerouted train. Plan:
+        docs/plans/set-route-on-map.md (Q-12, S-6).
+        """
+        self._holds = {int(h) for h in (holds or ())}
+        if self._env is not None:
+            off = self._off_plan_set()
+            course_routes = getattr(self._env, "_plan_course_routes", None) or {}
+            for handle, route in (routes or {}).items():
+                handle = int(handle)
+                if handle in self.trainruns and handle not in off and _nodes(route) != course_routes.get(handle):
+                    off.add(handle)
+        return bool(self.fallback.set_committed_overrides(holds, routes))
+
+    def _off_plan_set(self) -> Set[int]:
+        """The env's off-plan set, created when `reset` has not run yet."""
+        if not hasattr(self._env, "_plan_off_plan"):
+            self._env._plan_off_plan = set()
+        return self._env._plan_off_plan
+
     def start_step(self, train: bool = False) -> None:
         self.fallback.start_step(train)
 
@@ -144,7 +183,49 @@ class PlanPolicy(Policy):
         return int(handle) in self.trainruns and int(handle) not in self._off_plan
 
     # ── action selection ─────────────────────────────────────────────
+    def _drop_exhausted_course(self) -> None:
+        """Every train to the fallback once the course has run out for a free train.
+
+        A run that never reaches the train's target was cut short: a course
+        computed while the train was held lists only the cell it stood on, and
+        a forecast horizon can cut a run the same way. (A complete run ends on
+        the cell before the target: the rollout records no position for the
+        step the train enters it and is done. Its train finishing is not this
+        case.) A run is cut short for sure when its train was held as the course
+        was taken (`note_course_holds`): the course had it stand, however close
+        to its target; adjacency alone can't tell, a train held next to its
+        target ends there too. The course assumed the train would stay where its run ends, and
+        the other trains' runs were made around that. Once the hold is gone that assumption is void for all of
+        them. Handing only this train to the fallback sends it into trains that
+        still follow the course (they never wait for a train off its plan);
+        handing every train to the fallback lets deadlock avoidance sort them
+        out. Measured on uc2-4 (train 1 held at 20, an AI course for train 0
+        taken at 24, train 1 released): only train 0 arrives when train 1 alone
+        is handed over, all three when every train is. A train still held keeps
+        the course, as it assumed.
+        """
+        env = self._env
+        if env is None:
+            return
+        off = self._off_plan_set()
+        held_at_takeover = getattr(env, "_plan_course_holds", None) or set()
+        for handle, run in self.trainruns.items():
+            if handle in off or handle in self._holds or not run:
+                continue
+            agent = env.agents[handle]
+            if getattr(agent.state, "name", str(agent.state)) == "DONE" or agent_position(agent) is None:
+                continue
+            end = run[-1].waypoint.position
+            if handle not in held_at_takeover and any(
+                    abs(end[0] - t[0]) + abs(end[1] - t[1]) <= 1 for t in agent_target_positions(agent)):
+                continue  # a complete run: its train is about to finish
+            index = self._locate(handle)
+            if index is not None and index >= len(run) - 1:
+                off.update(self.trainruns)
+                return
+
     def act_many(self, handles, observations, **kwargs) -> Dict[int, Any]:
+        self._drop_exhausted_course()
         handles = [int(h) for h in handles]
         actions: Dict[int, Any] = {}
         needs_fallback: List[int] = []
@@ -161,6 +242,7 @@ class PlanPolicy(Policy):
         return actions
 
     def act_for_handle(self, handle, observation=None, eps: float = 0.0):
+        self._drop_exhausted_course()
         action = self._plan_action(int(handle))
         if action is None:
             return self.fallback.act_for_handle(handle, observation, eps)
@@ -200,8 +282,8 @@ class PlanPolicy(Policy):
             return None
 
         if index >= len(run) - 1:
-            # Standing on the last planned cell; Flatland ends the run itself
-            # when the target is reached.
+            # Standing on the last planned cell, still held: as the course
+            # assumed (`_drop_exhausted_course` handles the released case).
             return RailEnvActions.DO_NOTHING
 
         nxt = run[index + 1]
@@ -323,10 +405,73 @@ def baseline_trainruns_from_env(env: RailEnv) -> Optional[TrainrunDict]:
 
 def install_trainrun_plan(env: RailEnv, trainruns: TrainrunDict) -> None:
     """Make `trainruns` the plan the session runs on, keeping the timetable as
-    the yardstick (stashed on first replacement)."""
-    if getattr(env, "_baseline_trainrun_plan", None) is None:
+    the yardstick (stashed on first replacement).
+
+    An accepted course is never stashed: on a scenario that shipped no plan, a
+    second acceptance would otherwise make the first accepted course the
+    yardstick, and the proposals would be graded against an AI course.
+    """
+    if (not getattr(env, "_accepted_trainrun_plan", False)
+            and getattr(env, "_baseline_trainrun_plan", None) is None):
         env._baseline_trainrun_plan = trainruns_from_env(env)
     env._trainrun_plan = trainruns
+
+
+def accept_trainrun_plan(env: RailEnv, trainruns: TrainrunDict) -> None:
+    """The operator took an AI plan: install it and remember that it was accepted.
+
+    An accepted plan is the course from now on, whatever dispatching policy the
+    client keeps sending (a study condition pins one for every step and play);
+    that policy then only drives trains off the plan. See `plan_accepted` and
+    docs/plans/uc2-rl-proposal-agent.md.
+
+    The accepted course is a new course for every train: a train that left the
+    one it replaces is on plan again (a Director strategy and «Handlungsoptionen»
+    both accept here; docs/plans/set-route-on-map.md, S-8).
+    """
+    install_trainrun_plan(env, trainruns)
+    env._accepted_trainrun_plan = True
+    env._plan_off_plan = set()
+    # A new course: no train held at its takeover until `note_course_holds` says so.
+    env._plan_course_holds = set()
+
+
+def _nodes(route) -> List[Tuple[int, int, int]]:
+    return [tuple(int(v) for v in node) for node in route]
+
+
+def note_course_routes(env: RailEnv, routes) -> None:
+    """Record the committed routes a just accepted course was simulated with.
+
+    `PlanPolicy` keeps their trains on plan; any other committed route takes
+    its train off plan (`PlanPolicy.set_committed_overrides`).
+    """
+    env._plan_course_routes = {int(h): _nodes(r) for h, r in (routes or {}).items()}
+
+
+def note_course_holds(env: RailEnv, holds) -> None:
+    """Record the trains held when a course was taken: the course has them stand.
+
+    Their runs are cut short, also when they end next to the target, so once
+    released at the end of such a run the course is dropped
+    (`PlanPolicy._drop_exhausted_course`).
+    """
+    env._plan_course_holds = {int(h) for h in (holds or ())}
+
+
+def plan_accepted(env: RailEnv) -> bool:
+    return bool(getattr(env, "_accepted_trainrun_plan", False)) and bool(trainruns_from_env(env))
+
+
+def revert_accepted_plan(env: RailEnv) -> None:
+    """Back to the plan the session started with (reset, or a deliberate policy switch)."""
+    if not getattr(env, "_accepted_trainrun_plan", False):
+        return
+    env._trainrun_plan = getattr(env, "_baseline_trainrun_plan", None)
+    env._baseline_trainrun_plan = None
+    env._accepted_trainrun_plan = False
+    env._plan_course_routes = {}
+    env._plan_course_holds = set()
 
 
 def planned_arrival_steps(env: RailEnv) -> Dict[int, int]:
@@ -341,8 +486,12 @@ def planned_arrival_steps(env: RailEnv) -> Dict[int, int]:
 
 __all__ = [
     "PlanPolicy",
+    "accept_trainrun_plan",
+    "plan_accepted",
+    "revert_accepted_plan",
     "baseline_trainruns_from_env",
     "install_trainrun_plan",
+    "note_course_routes",
     "plan_branch_factory",
     "planned_arrival_steps",
     "trainruns_from_env",

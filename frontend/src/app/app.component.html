@@ -41,8 +41,11 @@
     <p class="area-loading" data-lint-ignore>Loading Contribute…</p>
   }
 } @else {
-  <app-config-shell active="dispatcher">
-    @if (store.session()) {
+  <app-config-shell #configShell active="dispatcher" [attr.data-interaction-mode]="store.session() ? store.interactionMode() : null">
+    <!-- REVIEW (docs/plans/layout-simplification.md): hidden by default through
+         public/ui-config.json while we decide whether a run may change its mode
+         at all. Remove the strip, or move the choice elsewhere, once decided. -->
+    @if (store.session() && !uiConfig.isHidden('control.modeTabs')) {
       <div configCenter class="mode-tabs" role="tablist" [attr.aria-label]="'shell.modeTabs' | transloco">
         @for (m of interactionModes; track m.id) {
           <button
@@ -52,9 +55,10 @@
             [attr.data-testid]="'mode-tab-' + m.id"
             [class.is-active]="store.interactionMode() === m.id"
             [attr.data-mode]="m.id"
+            [attr.data-log]="'mode.' + m.id"
             [attr.aria-selected]="store.interactionMode() === m.id"
-            [attr.aria-disabled]="store.demoActive() || null"
-            [disabled]="store.demoActive()"
+            [attr.aria-disabled]="store.demoActive() || store.dispatcher()?.owner === 'synthetic' || (!store.session() && !!dispatcherDraft() && dispatcherOperatorType() === 'synthetic_dispatcher' && m.id === 'co-learning') || null"
+            [disabled]="store.demoActive() || store.dispatcher()?.owner === 'synthetic' || (!store.session() && !!dispatcherDraft() && dispatcherOperatorType() === 'synthetic_dispatcher' && m.id === 'co-learning')"
             [title]="m.wp + ' — ' + ('mode.description.' + m.id | transloco)"
             (click)="store.setInteractionMode(m.id)">
             @switch (m.id) {
@@ -93,7 +97,7 @@
     <!-- Setup & Configuration: everything that shapes the session itself
          (shown whether or not a session is active). -->
     <span class="menu-section" configActions>{{ 'menu.setup' | transloco }}</span>
-    <sbb-menu-button configActions data-testid="session-settings-open" icon-name="gears-small" (click)="openSettings()">{{ 'menu.sessionSettings' | transloco }}</sbb-menu-button>
+    <sbb-menu-button configActions data-testid="session-settings-open" icon-name="gears-small" (click)="configShell.requestMenuClose(); openSettings()">{{ 'menu.sessionSettings' | transloco }}</sbb-menu-button>
     <sbb-divider configActions></sbb-divider>
     <sbb-menu-button configActions icon-name="circle-information-small" (click)="openHelp()">{{ 'menu.help' | transloco }}</sbb-menu-button>
     <!-- This run: interventions on the live session. Verified (via
@@ -107,29 +111,65 @@
     <span configActions [style.display]="store.session() ? 'contents' : 'none'">
       <sbb-divider></sbb-divider>
       <span class="menu-section">{{ 'menu.thisRun' | transloco }}</span>
-      <sbb-menu-button (click)="resetWithSettings()">{{ 'menu.restartRun' | transloco }}</sbb-menu-button>
+      <sbb-menu-button data-testid="session-restart" (click)="resetWithSettings()">{{ 'menu.restartRun' | transloco }}</sbb-menu-button>
       <sbb-menu-button (click)="exitToStart()">{{ 'menu.endSession' | transloco }}</sbb-menu-button>
     </span>
     <sbb-divider configActions></sbb-divider>
   </app-config-shell>
+    @if (store.session() && store.dispatcher()) {
+      <app-dispatcher-activity-overlay></app-dispatcher-activity-overlay>
+    }
 
-  
-    @if (!runtimeLayoutActive() && !(store.demoActive() && store.demoIntroPending()) && !demoComplete() && !tourOpeningOpen()) {
-  <app-toolbar [settingsActive]="settingsMode()" [scenarioPolicyActive]="scenarioPolicyMode()" [demoActive]="store.demoActive()" [demoIsLast]="store.demoIsLast()" [demoSurvey]="store.demoSurveyEnabled()" (openSettings)="settingsMode() ? cancelSettings() : openSettings()" (openScenarioPolicy)="scenarioPolicyMode() ? cancelScenarioPolicySettings() : openScenarioPolicySettings()" (resetRequested)="resetWithSettings()" (finishDemoMode)="finishDemoMode()"></app-toolbar>
-}
+
+
+  <!-- One copy of the toolbar's bindings: at the top, or under the guide strip
+       while that is shown (#167, docs/plans/toolbar-under-guide.md). -->
+  <ng-template #toolbar>
+    <app-toolbar [settingsActive]="settingsMode()" [scenarioPolicyActive]="scenarioPolicyMode()" [demoActive]="store.demoActive()" [demoIsLast]="store.demoIsLast()" [demoSurvey]="store.demoSurveyEnabled()" [finishLabel]="experimentRun.finishLabel()" (openSettings)="settingsMode() ? cancelSettings() : openSettings()" (openScenarioPolicy)="scenarioPolicyMode() ? cancelScenarioPolicySettings() : openScenarioPolicySettings()" (resetRequested)="resetWithSettings()" (finishDemoMode)="finishDemoMode()"></app-toolbar>
+  </ng-template>
+  @if ((!runtimeLayoutActive() || presetHeaderToolbar()) && !(store.demoActive() && store.demoIntroPending()) && !demoComplete() && !tourOpeningOpen() && !experimentDone() && !replay.mainScreen() && !toolbarUnderGuide()) {
+    <ng-container [ngTemplateOutlet]="toolbar"></ng-container>
+  }
 
   @if (store.session()) {
-    @if (tourOpeningOpen() && activeBriefing()?.opening && activeBriefing(); as briefing) {
+    <!-- A replay draws the recorded briefing and intros as they were shown, read-only. -->
+    @if (replay.mainScreen() === 'briefing' && replay.briefing(); as briefing) {
+      <app-tour-briefing [briefing]="briefing" page="opening"></app-tour-briefing>
+    } @else if (replay.mainScreen() === 'intro') {
+      <app-mode-intro [replayIntro]="replay.intro()" [replayStep]="replay.introStep()" [replayScenarioCard]="replay.scenarioCard()"></app-mode-intro>
+    } @else if (replay.mainScreen() === 'done') {
+      <main class="experiment-done">
+        <div class="experiment-done__card">
+          <sbb-title level="2" visual-level="3">{{ 'experimentRun.done.title' | transloco }}</sbb-title>
+          <p>{{ 'experimentRun.done.body' | transloco }}</p>
+        </div>
+      </main>
+    } @else if (tourOpeningOpen() && activeBriefing()?.opening && activeBriefing(); as briefing) {
       <app-tour-briefing data-testid="tour-briefing-opening" [briefing]="briefing" page="opening" (proceed)="closeTourOpening()" (exit)="exitTourFromOpening()"></app-tour-briefing>
     } @else if (store.demoActive() && store.demoIntroPending()) {
       <app-mode-intro data-testid="mode-intro"></app-mode-intro>
+    } @else if (experimentDone()) {
+      <!-- End of a guided condition: the record is saved (docs/plans/experiment-workflow.md §6). -->
+      <main class="experiment-done">
+        <div class="experiment-done__card">
+          <sbb-title level="2" visual-level="3">{{ 'experimentRun.done.title' | transloco }}</sbb-title>
+          <p>{{ 'experimentRun.done.body' | transloco }}</p>
+          <sbb-button size="m" (click)="exitToStart()">{{ 'experimentRun.done.back' | transloco }}</sbb-button>
+        </div>
+      </main>
     } @else if (demoComplete() && activeBriefing()?.closing && activeBriefing(); as briefing) {
       <app-tour-briefing data-testid="tour-briefing-closing" [briefing]="briefing" page="closing" (restart)="startTour()" (exit)="exitDemo()"></app-tour-briefing>
     } @else if (demoComplete()) {
       <app-demo-complete data-testid="demo-complete" (restart)="startDemoSession()" (exit)="exitDemo()"></app-demo-complete>
     } @else {
-    @if (tourGuide.active()) {
+    @if (replay.active() ? replay.multiLeg() : experimentRun.multiLeg()) {
+      <app-experiment-progress></app-experiment-progress>
+    }
+    @if (guideShown()) {
       <app-tour-guide></app-tour-guide>
+      @if (toolbarUnderGuide() && (!runtimeLayoutActive() || presetHeaderToolbar())) {
+        <ng-container [ngTemplateOutlet]="toolbar"></ng-container>
+      }
     }
     @if (useSavedRuntimeLayout()) {
       <!-- The Director bar is chrome, not a panel: it carries the run state,
@@ -420,6 +460,20 @@
           <h2 class="welcome-title">Flatland Dispatcher</h2>
           <p class="welcome-subtitle">{{ 'welcome.subtitle' | transloco }}</p>
           <p class="welcome-desc">{{ 'welcome.desc' | transloco }}</p>
+          @if (pendingResumeCondition(); as resumeCondition) {
+            <!-- An interrupted guided run (docs/plans/experiment-workflow.md §5.3):
+                 offered before the handover, where only the experimenter looks. -->
+            <div class="welcome-resume" role="status">
+              <span>{{ 'experimentRun.resume.prompt' | transloco: { name: experimentRun.conditionName(resumeCondition), k: (pendingResume()?.legIndex ?? 0) + 1, n: resumeCondition.legs?.length ?? 1 } }}</span>
+              <button type="button" class="welcome-records__btn" (click)="resumeExperiment()">{{ 'experimentRun.resume.continue' | transloco }}</button>
+              <button type="button" class="welcome-records__btn" (click)="discardResume()">{{ 'experimentRun.resume.discard' | transloco }}</button>
+            </div>
+          }
+          @if (missingExperimentScenario(); as missingScenario) {
+            <div class="welcome-resume" role="alert">
+              <span>{{ 'experimentRun.scenarioMissing' | transloco: { id: missingScenario } }}</span>
+            </div>
+          }
           <!-- Three doors, one Start. SBB Lyne: "avoid several primary buttons on one
                page" — the choice of *what* to start is a selection, not a second
                button. Selection-Expansion-Panel is the documented pattern for a
@@ -440,44 +494,58 @@
                 <span slot="subtext">{{ 'welcome.door.introduction.subtext' | transloco }}</span>
               </sbb-radio-button-panel>
               <div slot="content" class="welcome-door-content" data-testid="welcome-door-content-introduction">
-                <label class="welcome-layout-choice">
-                  <span>{{ 'welcome.field.tour' | transloco }}</span>
-                  <select
-                    data-testid="welcome-tour-select"
-                    [value]="selectedTourId()"
-                    (change)="setSelectedTour($any($event.target).value)">
-                    @for (tour of tours; track tour.id) {
-                      <option [value]="tour.id" [attr.data-testid]="'tour-option-' + tour.id" [selected]="tour.id === selectedTourId()">{{ tourLabel(tour) }}</option>
-                    }
-                  </select>
-                </label>
-                @if (selectedTour().live) {
-                  <!-- Scripted = the tour's story; live = random breakdowns, reproducible by seed
-                       (docs/plans/live-tours-shift-rounds.md §2). -->
-                  <label class="welcome-layout-choice">
-                    <span>{{ 'welcome.tour.variant.label' | transloco }}</span>
-                    <select data-testid="welcome-tour-variant" [value]="tourVariant()" (change)="setTourVariant($any($event.target).value)">
-                      <option value="scripted" [selected]="tourVariant() === 'scripted'">{{ 'welcome.tour.variant.scripted' | transloco }}</option>
-                      <option value="live" [selected]="tourVariant() === 'live'">{{ 'welcome.tour.variant.live' | transloco }}</option>
-                    </select>
-                  </label>
-                  @if (tourVariant() === 'live') {
-                    <label class="welcome-layout-choice">
-                      <span>{{ 'welcome.tour.seed.label' | transloco }}</span>
-                      <input type="text" inputmode="numeric" class="welcome-seed-input" data-testid="welcome-tour-seed"
-                             [value]="liveSeedInput()"
-                             [attr.placeholder]="'welcome.tour.seed.placeholder' | transloco"
-                             (input)="liveSeedInput.set($any($event.target).value)" />
-                    </label>
+                <div class="welcome-tours" data-testid="welcome-tour-list">
+                  @for (group of tourGroups; track group.id) {
+                    <fieldset class="welcome-tours__group" [attr.data-testid]="'tour-group-' + group.id">
+                      <legend>{{ ('welcome.tour.group.' + group.id) | transloco }}</legend>
+                      @for (tour of group.tours; track tour.id) {
+                        <label class="welcome-tours__row" [class.is-selected]="tour.id === selectedTourId()">
+                          <!-- The doors are a radio group too: their handler must not see this change. -->
+                          <input type="radio" name="welcome-tour" [value]="tour.id"
+                            [attr.data-testid]="'tour-option-' + tour.id"
+                            [checked]="tour.id === selectedTourId()"
+                            (change)="$event.stopPropagation(); setSelectedTour(tour.id)" />
+                          <span class="welcome-tours__name">{{ tourShortLabel(tour) }}</span>
+                          <span class="welcome-tours__minutes">{{ 'welcome.tour.minutes' | transloco: { minutes: tour.expectedMinutes } }}</span>
+                        </label>
+                        @if (tour.id === selectedTourId()) {
+                          <div class="welcome-tours__details" data-testid="welcome-tour-details">
+                          @if (selectedTour().live) {
+                            <!-- Scripted = the tour's story; live = random breakdowns, reproducible by seed
+                                 (docs/plans/live-tours-shift-rounds.md §2). -->
+                            <label class="welcome-layout-choice">
+                              <span>{{ 'welcome.tour.variant.label' | transloco }}</span>
+                              <select data-testid="welcome-tour-variant" [value]="tourVariant()" (change)="setTourVariant($any($event.target).value)">
+                                <option value="scripted" [selected]="tourVariant() === 'scripted'">{{ 'welcome.tour.variant.scripted' | transloco }}</option>
+                                <option value="live" [selected]="tourVariant() === 'live'">{{ 'welcome.tour.variant.live' | transloco }}</option>
+                              </select>
+                            </label>
+                            @if (tourVariant() === 'live') {
+                              <label class="welcome-layout-choice">
+                                <span>{{ 'welcome.tour.seed.label' | transloco }}</span>
+                                <input type="text" inputmode="numeric" class="welcome-seed-input" data-testid="welcome-tour-seed"
+                                       [value]="liveSeedInput()"
+                                       [attr.placeholder]="'welcome.tour.seed.placeholder' | transloco"
+                                       (input)="liveSeedInput.set($any($event.target).value)" />
+                              </label>
+                            }
+                          }
+                          <!-- The description tells the scripted story; a live run has none. -->
+                          @if (tourVariant() === 'live') {
+                            <p class="welcome-tour-desc">{{ 'welcome.tour.variant.liveNote' | transloco }}</p>
+                          } @else {
+                            <p class="welcome-tour-desc">{{ tourDescription(selectedTour()) }}</p>
+                          }
+                          <p class="welcome-tour-meta">{{ selectedTourMeta() }}</p>
+                            @if (tour.dispatcherDemo && (preparedDemoStarting() || store.loading())) {
+                              <p role="status">{{ 'dispatcher.demos.preparing' | transloco }}</p>
+                            }
+                          </div>
+                        }
+                      }
+                    </fieldset>
                   }
-                }
-                <!-- The description tells the scripted story; a live run has none. -->
-                @if (tourVariant() === 'live') {
-                  <p class="welcome-tour-desc">{{ 'welcome.tour.variant.liveNote' | transloco }}</p>
-                } @else {
-                  <p class="welcome-tour-desc">{{ tourDescription(selectedTour()) }}</p>
-                }
-                <p class="welcome-tour-meta">{{ selectedTourMeta() }}</p>
+                </div>
               </div>
             </sbb-selection-expansion-panel>
 
@@ -487,6 +555,7 @@
                 <span slot="subtext">{{ 'welcome.door.build.subtext' | transloco }}</span>
               </sbb-radio-button-panel>
               <div slot="content" class="welcome-door-content" data-testid="welcome-door-content-build">
+                <app-dispatcher-config [mode]="store.interactionMode()" (modeChange)="store.setInteractionMode($event)" [(value)]="dispatcherDraft" [(operatorType)]="dispatcherOperatorType" [demo]="dispatcherDemo()" (demoSelected)="setDispatcherDemo($event)"></app-dispatcher-config>
                 <label class="welcome-layout-choice">
                   <span>{{ 'welcome.field.layout' | transloco }}</span>
                   <select
@@ -512,7 +581,7 @@
                     (change)="setSelectedRuntimeInfrastructure($any($event.target).value)">
                     <option value="guided-demo">{{ 'welcome.network.guidedDemo' | transloco }}</option>
                     <option value="random">{{ 'welcome.network.random' | transloco }}</option>
-                    @for (preset of scenarioPresets(); track preset.id) {
+                    @for (preset of pickerScenarioPresets(); track preset.id) {
                       <option [value]="preset.id">
                         {{ i18n.scenarioName(preset) }} · {{ preset.width }} × {{ preset.height }} · {{ 'welcome.trains' | transloco: { count: preset.agents } }}
                       </option>
@@ -574,7 +643,7 @@
                 <span slot="subtext">{{ 'welcome.door.experiments.subtext' | transloco }}</span>
               </sbb-radio-button-panel>
               <div slot="content" class="welcome-door-content" data-testid="welcome-door-content-experiments">
-                @if (experimentTours.length) {
+                @if (guidedConditions.length) {
                   <!-- A tour whose point is its survey (Tour.door === 'experiments')
                        lives in this door too — same place a facilitator looks for
                        "prepared, reproducible, ends in a questionnaire". -->
@@ -606,28 +675,28 @@
                 <p class="welcome-door-note">{{ 'welcome.participantHint' | transloco }}</p>
 
                 @if (experimentKind() === 'tour') {
+                  <!-- Guided conditions (docs/plans/experiment-workflow.md §5.6): one per participant. -->
                   <label class="welcome-layout-choice">
                     <span>{{ 'welcome.field.tour' | transloco }}</span>
                     <select
                       data-testid="welcome-experiment-tour-select"
-                      [value]="selectedTourId()"
-                      (change)="setSelectedTour($any($event.target).value)">
-                      @for (tour of experimentTours; track tour.id) {
-                        <option [value]="tour.id" [selected]="tour.id === selectedTourId()">{{ tourLabel(tour) }}</option>
+                      [value]="conditionId(selectedStudyCondition())"
+                      (change)="setStudyCondition($any($event.target).value)">
+                      @for (condition of guidedPickerConditions(); track conditionId(condition)) {
+                        <option [value]="conditionId(condition)" [selected]="conditionId(condition) === conditionId(selectedStudyCondition())">{{ experimentRun.conditionName(condition) }}</option>
                       }
                     </select>
                   </label>
-                  <p class="welcome-tour-desc">{{ tourDescription(selectedTour()) }}</p>
-                  <p class="welcome-tour-meta">{{ selectedTourMeta() }}</p>
+                  <p class="welcome-tour-meta">{{ (!hasFinalSurvey(selectedStudyCondition()) ? 'experimentRun.metaNoSurvey' : hasShiftSummary(selectedStudyCondition()) ? 'experimentRun.meta' : 'experimentRun.metaNoShiftSummary') | transloco: { n: selectedStudyCondition().legs?.length ?? 1 } }}</p>
                 } @else {
                 <label class="welcome-layout-choice">
                   <span>{{ 'welcome.field.condition' | transloco }}</span>
                   <select
                     data-testid="welcome-condition-select"
-                    [value]="selectedStudyCondition().layoutId"
+                    [value]="conditionId(selectedStudyCondition())"
                     (change)="setStudyCondition($any($event.target).value)">
-                    @for (condition of studyConditions; track condition.layoutId) {
-                      <option [value]="condition.layoutId" [selected]="condition.layoutId === selectedStudyCondition().layoutId">{{ condition.label }}</option>
+                    @for (condition of studyPickerConditions(); track conditionId(condition)) {
+                      <option [value]="conditionId(condition)" [selected]="conditionId(condition) === conditionId(selectedStudyCondition())">{{ condition.label }}</option>
                     }
                   </select>
                 </label>
@@ -653,32 +722,62 @@
                 }
 
                 <p class="welcome-door-note">{{ 'welcome.experimentsNote' | transloco }}</p>
+                @if (buildInfo.unversioned()) {
+                  <p class="welcome-door-note" data-test="build-unversioned">{{ 'welcome.build.unversioned' | transloco }}</p>
+                }
                 }
 
                 <!-- Autosaved session records: the recovery path for a forgotten export. -->
-                @if (interactionLog.savedRecords().length; as savedCount) {
-                  <div class="welcome-records">
-                    <span class="welcome-door-note">{{ 'welcome.records.saved' | transloco: { count: savedCount } }}</span>
-                    <button type="button" class="welcome-records__btn" (click)="interactionLog.exportAllSaved()">
-                      {{ 'welcome.records.download' | transloco }}
-                    </button>
-                    <button type="button" class="welcome-records__btn" (click)="confirmClearSavedRecords()">
-                      {{ 'welcome.records.delete' | transloco }}
-                    </button>
-                  </div>
-                }
+                <app-saved-runs-list></app-saved-runs-list>
                 @if (interactionLog.autosaveFailed()) {
                   <p class="welcome-door-note welcome-records__warn">{{ 'welcome.records.full' | transloco }}</p>
                 }
               </div>
             </sbb-selection-expansion-panel>
+
+            <!-- A workshop's prepared runs (StudyCondition.door === 'workshop'):
+                 guided conditions like those of the Experiments door, kept in a
+                 door of their own so participants cannot pick a study condition
+                 by mistake. Their link is `#/experiment/<id>` all the same. -->
+            @if (workshopConditions.length) {
+              <sbb-selection-expansion-panel>
+                <sbb-radio-button-panel value="workshop" data-testid="welcome-door-workshop">
+                  {{ 'welcome.door.workshop.title' | transloco }}
+                  <span slot="subtext">{{ 'welcome.door.workshop.subtext' | transloco }}</span>
+                </sbb-radio-button-panel>
+                <div slot="content" class="welcome-door-content" data-testid="welcome-door-content-workshop">
+                  <label class="welcome-layout-choice">
+                    <span>{{ 'welcome.field.participant' | transloco }}</span>
+                    <input class="welcome-seed-input" type="text" autocomplete="off" spellcheck="false" data-testid="welcome-workshop-participant"
+                           [value]="interactionLog.participantId()"
+                           [attr.placeholder]="'welcome.workshop.participantPlaceholder' | transloco"
+                           (change)="interactionLog.setParticipantId($any($event.target).value)">
+                  </label>
+                  <p class="welcome-door-note">{{ 'welcome.workshop.participantHint' | transloco }}</p>
+                  <label class="welcome-layout-choice">
+                    <span>{{ 'welcome.field.workshopRun' | transloco }}</span>
+                    <select
+                      data-testid="welcome-workshop-select"
+                      [value]="conditionId(selectedStudyCondition())"
+                      (change)="setStudyCondition($any($event.target).value)">
+                      @for (condition of workshopConditions; track conditionId(condition)) {
+                        <option [value]="conditionId(condition)" [selected]="conditionId(condition) === conditionId(selectedStudyCondition())">{{ experimentRun.conditionName(condition) }}</option>
+                      }
+                    </select>
+                  </label>
+                  <p class="welcome-door-note">{{ 'welcome.workshop.note' | transloco }}</p>
+                </div>
+              </sbb-selection-expansion-panel>
+            }
           </sbb-radio-button-group>
 
           <p class="welcome-summary">{{ welcomeSummary() }}</p>
 
-          <sbb-button size="l" class="welcome-start" data-testid="welcome-start" [disabled]="!scenarioPresetsSettled()" (click)="startFromWelcome()">
-            {{ welcomeStartLabel() }}
-          </sbb-button>
+          <div class="welcome-start-bar">
+            <sbb-button size="l" class="welcome-start" data-testid="welcome-start" [disabled]="!scenarioPresetsSettled() || !welcomeDoor()" (click)="startFromWelcome()">
+              {{ welcomeStartLabel() }}
+            </sbb-button>
+          </div>
 
           <!-- Plan note and disturbances belong to whichever scenario is chosen,
                in either the Build or the Experiments door — one template, so the
@@ -732,11 +831,13 @@
         <div class="settings-tabs" role="tablist">
           <button type="button" role="tab" data-testid="session-settings-tab-basic" [class.is-active]="settingsTab() === 'basic'" (click)="settingsTab.set('basic')">{{ 'settings.tab.basic' | transloco }}</button>
           <button type="button" role="tab" data-testid="session-settings-tab-advanced" [class.is-active]="settingsTab() === 'advanced'" (click)="settingsTab.set('advanced')">{{ 'settings.tab.advanced' | transloco }}</button>
+          @if (!uiConfig.isHidden('control.contrast')) {
           <button type="button" role="tab" data-testid="session-settings-tab-colours" [class.is-active]="settingsTab() === 'colours'" (click)="settingsTab.set('colours')">{{ 'settings.tab.colours' | transloco }}</button>
+          }
           <button type="button" role="tab" data-testid="session-settings-tab-learning" [class.is-active]="settingsTab() === 'learning'" (click)="settingsTab.set('learning')">{{ 'settings.tab.learning' | transloco }}</button>
         </div>
 
-        @if (settingsTab() === 'colours') {
+        @if (settingsTab() === 'colours' && !uiConfig.isHidden('control.contrast')) {
         <section class="settings-section ve-section" [class.ve-locked]="sessionActive()">
           <h3>{{ 'settings.ve.title' | transloco }}</h3>
           <p class="ve-hint">
@@ -828,6 +929,40 @@
             <label><span>{{ 'settings.grid.maxSteps' | transloco }}</span><input type="number" min="100" max="3000" step="100" [value]="draftMaxSteps()" (input)="draftMaxSteps.set(+$any($event.target).value)"></label>
           </div>
         </section>
+
+        <section class="settings-section">
+          <h3>{{ 'dispatcher.commands.settingsTitle' | transloco }}</h3>
+          <div class="settings-grid">
+            <label class="settings-check-label">
+              <span>{{ 'dispatcher.commands.settingsLabel' | transloco }}</span>
+              <input type="checkbox" data-testid="settings-dispatcher-commands"
+                [checked]="draftDispatcherCommands()"
+                (change)="draftDispatcherCommands.set($any($event.target).checked)">
+            </label>
+          </div>
+          <p class="settings-hint">{{ 'dispatcher.commands.settingsHint' | transloco }}</p>
+        </section>
+
+        <!-- Study logging (docs/experiment-logging.md): applies at once, not with "Apply". -->
+        @if (!uiConfig.isHidden('control.studyLogging')) {
+        <section class="settings-section" data-test="study-logging">
+          <h3>{{ 'settings.studyLogging.title' | transloco }}</h3>
+          <div class="settings-grid">
+            <label class="settings-check-label" [attr.title]="'settings.studyLogging.hint' | transloco">
+              <span>{{ 'settings.studyLogging.label' | transloco }}</span>
+              <input type="checkbox"
+                     [checked]="interactionLog.studyLoggingActive()"
+                     [disabled]="interactionLog.studyLoggingEnforced() !== null"
+                     (change)="interactionLog.setStudyLogging($any($event.target).checked)">
+            </label>
+          </div>
+          <p class="settings-hint">
+            {{ (interactionLog.studyLoggingSource() === 'definition' ? 'settings.studyLogging.enforced'
+                : interactionLog.studyLoggingSource() === 'deployment' ? 'settings.studyLogging.enforcedDeployment'
+                : 'settings.studyLogging.hint') | transloco }}
+          </p>
+        </section>
+        }
         }
 
         @if (settingsTab() === 'advanced') {
@@ -930,6 +1065,16 @@
                      (change)="draftSmoothMotion.set($any($event.target).checked)">
               <span>{{ 'settings.reflection.smooth' | transloco }}</span>
             </label>
+            <!-- Hidden where the layout fixes the unit (UiConfig.timeUnit), e.g. Plan B round 2. -->
+            @if (!uiConfig.isHidden('control.timeUnit')) {
+              <label [attr.title]="'settings.timeUnit.title' | transloco">
+                <span>{{ 'settings.timeUnit.label' | transloco }}</span>
+                <select [value]="draftTimeUnit()" (change)="draftTimeUnit.set($any($event.target).value)">
+                  <option value="steps">{{ 'settings.timeUnit.steps' | transloco }}</option>
+                  <option value="minutes">{{ 'settings.timeUnit.minutes' | transloco }}</option>
+                </select>
+              </label>
+            }
           </div>
         </section>
 
@@ -951,7 +1096,7 @@
 
         <div class="settings-actions">
           <sbb-secondary-button data-testid="session-settings-cancel" (click)="cancelSettings()">{{ 'settings.cancel' | transloco }}</sbb-secondary-button>
-          <sbb-button (click)="applySettings()">{{ 'settings.apply' | transloco }}</sbb-button>
+          <sbb-button data-testid="settings-apply" (click)="applySettings()">{{ 'settings.apply' | transloco }}</sbb-button>
         </div>
       </div>
     </div>
@@ -1034,21 +1179,24 @@
 
   @if (surveyActive()) {
     <div class="session-dialog-backdrop">
-      <app-survey data-testid="survey" [context]="surveyContext()" [parts]="experimentSurveyParts()" (closed)="closeSurvey()"></app-survey>
+      <app-survey data-testid="survey" [context]="surveyContext()" [parts]="experimentSurveyParts()" [embedded]="experimentRun.active()" [afterLeg]="experimentRun.phase() === 'legSurvey'" (submitted)="onSurveySubmitted($event)" (closed)="closeSurvey()"></app-survey>
     </div>
   }
 
-  <app-tour-reason-dialog></app-tour-reason-dialog>
 
   <footer class="footer">
     <div class="footer-left">
       @if (store.session()) {
         @if (store.demoActive()) {
           <span class="footer-demo-progress" [attr.title]="'footer.progressTitle' | transloco">
-            {{ activeTourName() }} · {{ 'footer.mode' | transloco }} {{ store.demoStepIndex() + 1 }}/{{ store.demoSequence().length }} · <strong>{{ currentModeLabel() }}</strong>
+            @if (experimentRun.active()) {
+              {{ activeTourName() }} · {{ experimentRun.currentLegLabel() }}@if (!uiConfig.isHidden('control.modeTabs')) { · <strong>{{ currentModeLabel() }}</strong>}
+            } @else {
+              {{ activeTourName() }} · {{ 'footer.mode' | transloco }} {{ store.demoStepIndex() + 1 }}/{{ store.demoSequence().length }}@if (!uiConfig.isHidden('control.modeTabs')) { · <strong>{{ currentModeLabel() }}</strong>}
+            }
           </span>
         }
-        <span>{{ 'footer.step' | transloco }} <strong data-testid="status-step">{{ store.elapsedSteps() }}</strong> / {{ store.maxSteps() }}</span>
+        <span>{{ 'footer.step' | timeKey | transloco }} <strong data-testid="status-step">{{ store.elapsedSteps() }}</strong> / {{ store.maxSteps() }}</span>
         <span>{{ 'footer.grid' | transloco }} <strong>{{ store.state()?.width }} × {{ store.state()?.height }}</strong></span>
         <span>{{ 'footer.agents' | transloco }} <strong>{{ store.agents().length }}</strong></span>
         @if (store.isCoLearning()) {
@@ -1069,11 +1217,11 @@
              purposes too; waiting for step 400 would only hide the survey. -->
         <!-- A tour with its own debrief is run as an interview: the questions are
              asked in person, and a survey button there only invites a detour. -->
-        @if (store.shiftReviewOpen() && !tourContext.hasDebrief() && !(demoComplete() && activeBriefing()?.debrief)) {
+        @if (footerSurveyAllowed() && store.shiftReviewOpen() && !store.syntheticDispatcher() && !tourContext.hasDebrief() && !(demoComplete() && activeBriefing()?.debrief)) {
           <button class="footer-survey-btn" type="button" data-testid="run-open-survey" (click)="openSurvey()">
             {{ 'footer.survey' | transloco }}
           </button>
-        } @else if (activeExperiment()) {
+        } @else if (activeExperiment() && !experimentRun.active()) {
           <!-- An experiment ends when the participant says so, not only at the
                last step: this is its "finish & questionnaire". -->
           <button class="footer-survey-btn" type="button" data-testid="run-finish-experiment" (click)="finishExperiment()">
@@ -1086,6 +1234,9 @@
         </button>
         @if (interactionLog.autosaveFailed()) {
           <span class="footer-record-warn">{{ 'footer.autosaveFailed' | transloco }}</span>
+        }
+        @if (interactionLog.streamLogFailed()) {
+          <span class="footer-record-warn" [attr.title]="'footer.streamLogFailedTitle' | transloco">{{ 'footer.streamLogFailed' | transloco }}</span>
         }
         @switch (interactionLog.sinkStatus()) {
           @case ('ok') {
@@ -1121,5 +1272,46 @@
       </span>
     </div>
   </footer>
-  
+
+  @if (replay.active()) {
+    <!-- Loaded once a replay starts: none of it is in the initial bundle. -->
+    @defer (on immediate) {
+    <!-- Recorded screens the replay draws itself, read-only (plan §9.3, A1). -->
+    @if (replay.survey(); as recorded) {
+      <div class="replay-screen">
+        <app-survey [replayAnswers]="recorded.answers" [surveyId]="recorded.surveyId" [embedded]="true" [afterLeg]="!!recorded.afterLegId"></app-survey>
+      </div>
+    } @else if (replay.screen() === 'finishConfirm') {
+      <!-- The recorded finish dialog (#180), read-only. Not the sbb-dialog: that one
+           opens in the browser's top layer, over the replay's cursor and controls. -->
+      <div class="replay-screen replay-screen--dialog">
+        <div class="replay-finish-confirm" inert>
+          <sbb-title level="4" class="replay-finish-confirm__title">{{ 'experimentRun.finishConfirm.title' | transloco }}</sbb-title>
+          <div class="replay-finish-confirm__actions">
+            <sbb-secondary-button size="m" data-log="experimentRun.finishConfirm.back">{{ 'experimentRun.finishConfirm.back' | transloco }}</sbb-secondary-button>
+            <sbb-button size="m" data-log="experimentRun.finishConfirm.yes">{{ 'experimentRun.finishConfirm.yes' | transloco }}</sbb-button>
+          </div>
+        </div>
+      </div>
+    } @else if (replay.screen() === 'shiftSummary') {
+      <div class="replay-screen">
+        <app-replay-shift-summary></app-replay-shift-summary>
+      </div>
+    }
+    <app-replay-watermark></app-replay-watermark>
+    <app-replay-clicks></app-replay-clicks>
+    <app-replay-cursor></app-replay-cursor>
+    <app-replay-badge></app-replay-badge>
+    <app-replay-controls></app-replay-controls>
+    }
+  }
+
+  <!-- Confirms a hand-made finish (#180, docs/plans/confirm-finish-scenario.md §4.3). -->
+  <sbb-dialog #finishConfirm backdrop="translucent" (close)="onFinishConfirmClose($event)">
+    <sbb-dialog-title>{{ 'experimentRun.finishConfirm.title' | transloco }}</sbb-dialog-title>
+    <sbb-dialog-actions>
+      <sbb-secondary-button sbb-dialog-close data-log="experimentRun.finishConfirm.back">{{ 'experimentRun.finishConfirm.back' | transloco }}</sbb-secondary-button>
+      <sbb-button sbb-dialog-close="confirm" data-log="experimentRun.finishConfirm.yes">{{ 'experimentRun.finishConfirm.yes' | transloco }}</sbb-button>
+    </sbb-dialog-actions>
+  </sbb-dialog>
 }

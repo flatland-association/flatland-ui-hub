@@ -13,6 +13,8 @@ import time
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from app.core.contention_identity import contention_identity
+
 from app.core.session_manager import session_manager
 from app.core.hmi_mock import (
     generate_bundle,
@@ -153,7 +155,7 @@ def get_impact(session_id: str):
 # feed, not here.
 _CONTENTION_KINDS = ("blocked", "swap_attempt", "deadlock_cycle")
 
-# Forecast lookahead for the no-override branch. Modest, so one call stays
+# Forecast lookahead for the contentions branch (no overrides but reroutes). Modest, so one call stays
 # cheap; the runner exits early when all agents are done anyway.
 _CONTENTION_MAX_STEPS = 50
 
@@ -228,6 +230,8 @@ def _group_contentions(conflicts) -> list[dict]:
             "handles": handles,
             "window": sorted([ [r, c] for (r, c) in window ]) if window else [],
         })
+    for group in out:
+        group["contention_id"] = contention_identity(group)
     out.sort(key=lambda g: (g["step"], g["handles"][0] if g["handles"] else 0))
     return out
 
@@ -262,7 +266,7 @@ def _station_label_map(sess) -> dict[tuple, str]:
 
 def _network_label_map(sess) -> dict[tuple, str]:
     """cell → place name from a preset's curated geography (Olten's sidecar),
-    the same names `/hmi/geography` gives the map and the Zug-Weg-Diagramm —
+    the same names `/hmi/geography` gives the map and the ZWL —
     so the conflict label and the diagram name places alike."""
     from app.core.scenario_presets import get_preset
     from app.core.station_names import network_geography
@@ -477,7 +481,7 @@ def get_geography(session_id: str) -> dict:
     the impact assessment. Empty lists for a generated network.
 
     `layout` says how the names may be read: `corridor` for a scene (places
-    ordered along one line, the column is the position — the Zug-Weg-Diagramm's
+    ordered along one line, the column is the position — the ZWL's
     axis), `network` for a curated sidecar such as Olten's (named cells, no
     single line), absent when nothing is named.
 
@@ -508,8 +512,8 @@ def get_geography(session_id: str) -> dict:
 
 @router.get("/{session_id}/hmi/route-axis")
 def get_route_axis(session_id: str, from_: str = Query(..., alias="from"), to: str = Query(...)) -> dict:
-    """A time-distance axis between two stations, for the Zug-Weg-Diagramm in a
-    network (docs/plans/zug-weg-route-selection.md, step 1).
+    """A time-distance axis between two stations, for the ZWL in a
+    network (docs/plans/zwl-route-selection.md, step 1).
 
     `from` / `to`: a station code from `/hmi/geography` (all its cells count —
     "Olten" means every platform) or a cell as `"row,col"`.
@@ -591,7 +595,7 @@ def get_route_axis(session_id: str, from_: str = Query(..., alias="from"), to: s
 
 
 @router.get("/{session_id}/hmi/contention-strategies")
-def get_contention_strategies(session_id: str, priority: Optional[str] = None) -> dict:
+def get_contention_strategies(session_id: str, priority: Optional[str] = None, contention_id: Optional[str] = None) -> dict:
     """Keep / switch policy / PP re-plan for the most urgent contention, each
     simulated to the same horizon and scored alike (`app/core/contention_strategies.py`).
 
@@ -609,7 +613,10 @@ def get_contention_strategies(session_id: str, priority: Optional[str] = None) -
             order = [int(h) for h in priority.split(",") if h.strip()]
         except ValueError:
             raise HTTPException(400, f"Invalid priority {priority!r}")
-    return contention_strategies(session_id, sess, order)
+    try:
+        return contention_strategies(session_id, sess, order, contention_id)
+    except LookupError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 class StrategyApplyRequest(BaseModel):
@@ -617,6 +624,7 @@ class StrategyApplyRequest(BaseModel):
     priority: Optional[list[int]] = None
     # Interaction mode the HMI was in; only read by the MARL lab's choice log.
     mode: Optional[str] = None
+    contention_id: Optional[str] = None
 
 
 @router.post("/{session_id}/hmi/contention-strategies/apply")
@@ -631,9 +639,9 @@ def post_contention_strategy(session_id: str, req: StrategyApplyRequest) -> dict
     from app.core.contention_strategies import cached_strategies
 
     # What was on offer, read before applying changes the session (lab only).
-    offered = cached_strategies(session_id, int(getattr(sess.env, "_elapsed_steps", 0) or 0))
+    offered = cached_strategies(session_id, int(getattr(sess.env, "_elapsed_steps", 0) or 0), req.contention_id)
     try:
-        result = apply_strategy(session_id, sess, req.strategy, req.priority)
+        result = apply_strategy(session_id, sess, req.strategy, req.priority, req.contention_id)
         lab_session.record_choice(session_id, sess, req.strategy, offered, req.mode)
         return result
     except ValueError as e:
@@ -645,7 +653,7 @@ def post_contention_strategy(session_id: str, req: StrategyApplyRequest) -> dict
 @router.get("/{session_id}/hmi/plan")
 def get_plan(session_id: str) -> dict:
     """The timetable the session started from, cell by cell — the *Soll* the
-    Zug-Weg-Diagramm draws and measures delay against.
+    ZWL draws and measures delay against.
 
     Deliberately the baseline timetable, not the plan the trains currently run
     on: after an accepted AI replan `session.trainrun_plan` is the replan, and
@@ -687,12 +695,12 @@ def get_contentions(session_id: str, trajectories: bool = False):
 
     ``trajectories=true`` also returns the forecast branch's train positions
     (``{"<handle>": [{"step", "row", "col"}, ...]}``) — the course the
-    contentions were found on, for the Zug-Weg-Diagramm's dashed forecast
+    contentions were found on, for the ZWL's dashed forecast
     lines. Same run, so lines and conflict ribbons can never disagree, and cheap
     enough to refresh while the simulation plays (unlike the scenario rollouts).
 
-    Runs a no-override forecast branch (the predicted course of the network
-    from the current step) and returns the multi-agent conflicts it hits,
+    Runs a forecast branch (the predicted course of the network from the
+    current step, with the committed reroutes but no other overrides) and returns the multi-agent conflicts it hits,
     grouped into contention groups most-urgent first, plus the **forecast
     budget** the panel states on screen. Each group carries, additively to
     `handles` (which stays unchanged for the existing variant):
@@ -762,16 +770,31 @@ def get_contentions(session_id: str, trajectories: bool = False):
             return payload
         return {k: v for k, v in payload.items() if k != "trajectories"}
 
-    cached = contention_cache.get(session_id, elapsed)
+    # The committed reroutes (drawn or computed) are the course the live run
+    # takes, so the forecast keeps them; other overrides stay out (below).
+    # They and their routes are part of the cache key, so a route committed,
+    # redrawn or dropped within a step is forecast at once
+    # (docs/plans/plan-b-round2-feedback.md item 9).
+    from app.core.override_manager import override_manager
+    from app.core.route_overrides import REROUTE_ACTION
+    try:
+        reroutes = {int(h): REROUTE_ACTION for h, a in override_manager.get_all(session_id).items()
+                    if int(a) == REROUTE_ACTION}
+    except Exception:
+        reroutes = {}
+    routes = getattr(env, "_route_overrides", None) or {}
+    variant = repr(sorted((h, tuple(map(tuple, routes.get(h, ())))) for h in reroutes))
+
+    cached = contention_cache.get(session_id, elapsed, variant)
     if cached is not None:
         return _respond(cached)
 
     try:
         # Baseline = what actually drives the session (Director plan replay
         # for goal_directed sessions — see _rollout_baseline). The forecast
-        # is the predicted course under that policy, overrides ignored by
-        # design (a coordinated action answers an upcoming contention, not a
-        # past operator stop).
+        # is the predicted course under that policy. Operator overrides are
+        # left out by design (a coordinated action answers an upcoming
+        # contention, not a past operator stop), except the reroutes above.
         enabled = set(getattr(sess, "enabled_scenario_policies", set(_ALL_POLICIES.keys())))
         enabled = {pid for pid in enabled if pid in _ALL_POLICIES}
         if not enabled:
@@ -779,7 +802,7 @@ def get_contentions(session_id: str, trajectories: bool = False):
         _, baseline_factory = _rollout_baseline(sess, enabled)
 
         runner = TrajectoryBranchRunner(env, baseline_factory)
-        result = runner.run_branch(overrides={}, max_steps=_CONTENTION_MAX_STEPS)
+        result = runner.run_branch(overrides=dict(reroutes), max_steps=_CONTENTION_MAX_STEPS)
         # Only groups with a contended window: one without (a swap attempt the
         # detector could not give an extent) has nothing to draw, name or
         # order trains by. Before the `rep` fix below such a group crashed the
@@ -797,7 +820,7 @@ def get_contentions(session_id: str, trajectories: bool = False):
                 point = {"step": step, "row": int(pos[0]), "col": int(pos[1])}
                 if a.get("dir") is not None:
                     # Heading, so a widget can read the policy's choice at a
-                    # switch off the forecast (the Zug-Weg decision pills).
+                    # switch off the forecast (the ZWL decision pills).
                     point["dir"] = int(a["dir"])
                 forecast.setdefault(str(int(h)), []).append(point)
 
@@ -820,7 +843,7 @@ def get_contentions(session_id: str, trajectories: bool = False):
         return _empty()
 
     payload = {"horizonSteps": _CONTENTION_MAX_STEPS, "groups": groups, "trajectories": forecast}
-    contention_cache.put(session_id, elapsed, payload)
+    contention_cache.put(session_id, elapsed, payload, variant)
     return _respond(payload)
 
 

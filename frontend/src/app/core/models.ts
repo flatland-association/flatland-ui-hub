@@ -1,3 +1,5 @@
+import type { DirectorPlanPaths, DirectorReportedFigures, DirectorStrategy, DirectorWeights } from './api.service';
+import type { DispatcherForecastReference, DispatcherState } from './dispatcher';
 export type PolicyName =
   | 'deadlock_avoidance'
   | 'shortest_path'
@@ -11,6 +13,8 @@ export type PolicyName =
   /** The learned PPO of the ECML 2026 starter kit, and every checkpoint the
    *  MARL lab trained (backend/lab/checkpoints/<name>.pt). */
   | 'learned_ppo'
+  | 'pf_ch_rl'
+  | 'uc2_rl'
   | `lab:${string}`;
 
 export interface PolicyInfo {
@@ -32,6 +36,10 @@ export interface PolicyInfo {
   provenance: string;
   licence: string;
   grounding: string;
+  /** A trained network bound to its infrastructures (registry `PolicySpec.bundle`):
+   *  never swapped for a fallback, kept selected while unavailable or awaiting
+   *  acceptance (`SessionStore.isSpecialistPolicy`). */
+  specialist?: boolean;
 }
 
 /** Where an algorithm plugs in (docs/plans/algorithm-catalog-all-seams.md):
@@ -111,6 +119,10 @@ export interface AgentDTO {
   eta_to_depart: number | null;
   time_to_deadline: number | null;
   delay: number;
+  /** Native observed arrival, when known; absent on older servers. */
+  arrival_time?: number | null;
+  /** Accrued lateness retains completed trains' outcomes; live delay stays separate. */
+  accrued_lateness?: number | null;
   is_visible: boolean;
   delay_color_intensity: number;
   cell_type: CellType;
@@ -130,7 +142,13 @@ export interface RailTile {
   description?: string;
 }
 
+export interface PlaybackStatus { session_id: string; playing: boolean; busy?: boolean; }
+
 export interface SessionState {
+  playing?: boolean;
+  busy?: boolean;
+  dispatcher?: DispatcherState;
+  active_policy?: string;
   width: number;
   height: number;
   num_agents: number;
@@ -143,6 +161,10 @@ export interface SessionState {
   rail_tiles: RailTile[];
   episode_done: boolean;
   decision_cells?: DecisionCell[];
+  /** A KI course accepted for a step ahead, still waiting for that step. */
+  pending_course?: { handle: number; activation_step: number } | null;
+  /** How the last such course went when its step came. */
+  course_activation?: { handle: number; step: number; activation_step: number; outcome: 'installed' | 'rechecked' | 'rejected' | 'cancelled' } | null;
 }
 
 export interface InfrastructureSceneDiagnostics {
@@ -184,6 +206,10 @@ export interface InfrastructureSceneDiagnostics {
 }
 
 export interface SessionInfo {
+  playing?: boolean;
+  busy?: boolean;
+  operator_type?: string;
+  dispatcher?: DispatcherState | null;
   id: string;
   width: number;
   height: number;
@@ -241,14 +267,14 @@ export interface SceneConnection {
 }
 
 /** `GET /hmi/plan` — the baseline timetable cell by cell (steps). The Soll of
- *  the Zug-Weg-Diagramm; stays the timetable even after an accepted replan. */
+ *  the ZWL; stays the timetable even after an accepted replan. */
 export interface PlanResponse {
   hasPlan: boolean;
   trainruns: { [handle: string]: { step: number; row: number; col: number }[] };
 }
 
 /** `GET /hmi/route-axis` — a time-distance axis between two stations
- *  (docs/plans/zug-weg-route-selection.md). `pos` counts cells from `from`. */
+ *  (docs/plans/zwl-route-selection.md). `pos` counts cells from `from`. */
 export interface RouteAxisResponse {
   from: string;
   to: string;
@@ -276,6 +302,8 @@ export interface ContentionStrategy {
 }
 
 export interface ContentionStrategiesResponse {
+  forecast_reference?: DispatcherForecastReference;
+  contention_id?: string;
   step: number;
   horizonSteps: number;
   handles: number[];
@@ -321,6 +349,25 @@ export interface ScenarioPreset {
   disruption?: string;
   description?: string;
   available_modes?: Array<'recommendation' | 'co-learning' | 'director'>;
+  /** An experiment scenario (backend `fixtures/plan-b/<id>/`): offered only
+   *  through a study, so the free Infrastructure picker leaves it out. */
+  experiment_only?: boolean;
+  /** Real seconds per step at the slider's «normal», from the scenario's
+   *  `scenario.json` (§3.8); absent: the app's default pace. */
+  seconds_per_step?: number | null;
+  /** Columns the map opens on (first, last), for a long corridor; absent:
+   *  the whole grid. A property of the scenario's grid. */
+  map_focus_cols?: [number, number] | null;
+  /** An experiment scenario's own train names (its `generator.json`), by
+   *  handle; absent elsewhere, where the roster names the trains (§3.7). */
+  train_names?: string[] | null;
+  /** An experiment scenario's card: heading; `description` is its text, blank
+   *  lines separating paragraphs. */
+  title?: string;
+  /** Backend path of the card's image (prefix with the API base), if any. */
+  image_url?: string | null;
+  /** Backend path of the card's video (prefix with the API base), if any. */
+  video_url?: string | null;
 }
 
 export interface StepResponse {
@@ -335,6 +382,7 @@ export interface StepResponse {
 }
 
 export interface PlayRequest {
+  comparison_token?: string;
   speed?: number;
   policy?: PolicyName;
 }
@@ -352,7 +400,7 @@ export interface DecisionCell {
 export interface LabAiChoice {
   available: boolean;
   done?: boolean;
-  reason?: 'not-learned' | 'no-decision' | 'not-reached';
+  reason?: 'not-learned' | 'no-decision' | 'not-reached' | 'incompatible-scenario' | 'joint-policy';
   handle?: number;
   step?: number;
   stepsAhead?: number;
@@ -470,7 +518,7 @@ export interface LabTrainingJob {
 /** `GET /session/{id}/lab/train`. `reason` when unavailable: disabled | no-torch | not-writable. */
 export interface LabTrainingStatus {
   available: boolean;
-  reason: 'disabled' | 'no-torch' | 'not-writable' | null;
+  reason: 'disabled' | 'no-torch' | 'not-writable' | 'unsupported-observation-schema' | null;
   basePolicy: string | null;
   defaultKlWeight: number;
   klWeights: number[];
@@ -548,4 +596,17 @@ export interface OnlineLearningStatus {
   history?: OnlineVersionEntry[];
   policy_errors?: Record<string, string>;
   updated?: number;
+}
+
+/** Frozen native candidate for the opt-in prepared Director comparison. */
+export interface DirectorComparison {
+  phase: 'waiting' | 'preparing' | 'ready' | 'committed' | 'unavailable' | 'cancelled';
+  session_id: string; command_id: string; generation: number; step: number;
+  token?: string | null; reason?: string | null;
+  current?: { weights: DirectorWeights; paths: DirectorPlanPaths | null;
+    utilities?: { punctuality: number; connections: number; stability: number } | null;
+    reported?: DirectorReportedFigures | null } | null;
+  alternative?: DirectorStrategy | null;
+  validation?: { accepted: boolean; reason: string; arrived: number; total: number;
+    scope?: string; [key: string]: unknown } | null;
 }

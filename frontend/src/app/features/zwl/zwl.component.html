@@ -1,0 +1,303 @@
+<div class="zwd" [class.zwd--embedded]="embedded" [class.zwd--origin]="origin()">
+  @if (canPickRoute()) {
+    <div class="zwd__route" role="group" [attr.aria-label]="'zwd.route.label' | transloco">
+      <label class="zwd__route-end">
+        <span>{{ 'zwd.route.from' | transloco }}</span>
+        <select [value]="pickFrom()" (change)="setRouteEnd('from', $any($event.target).value)">
+          <option value="">{{ (isNetwork() ? 'zwd.route.choose' : 'zwd.route.wholeCorridor') | transloco }}</option>
+          @for (o of pickerOptions(); track o.code) {
+            <option [value]="o.code" [selected]="o.code === pickFrom()">{{ o.label }}</option>
+          }
+        </select>
+      </label>
+      <button type="button" class="zwd__toggle" (click)="swapRoute()" [attr.title]="'zwd.route.swap' | transloco"
+              [disabled]="!pickFrom() && !pickTo()">⇄</button>
+      <label class="zwd__route-end">
+        <span>{{ 'zwd.route.to' | transloco }}</span>
+        <select [value]="pickTo()" (change)="setRouteEnd('to', $any($event.target).value)">
+          <option value="">{{ (isNetwork() ? 'zwd.route.choose' : 'zwd.route.wholeCorridor') | transloco }}</option>
+          @for (o of pickerOptions(); track o.code) {
+            <option [value]="o.code" [selected]="o.code === pickTo()">{{ o.label }}</option>
+          }
+        </select>
+      </label>
+      @if (pickFrom() || pickTo()) {
+        <button type="button" class="zwd__toggle" (click)="clearRoute()">
+          {{ (isNetwork() ? 'zwd.route.clear' : 'zwd.route.wholeCorridor') | transloco }}
+        </button>
+      }
+    </div>
+  }
+  @if (origin()) {
+    <div class="zwd__origin-context">
+      <span>{{ 'zwd.origin.explanation' | transloco }}</span>
+      @if (selectedTrain(); as train) {
+        <strong>{{ 'zwd.origin.selected' | transloco: { name: train.name } }}</strong>
+        @if (train.delay) { <span>{{ 'zwd.origin.delay' | transloco: { delay: train.delay } }}</span> }
+        <span>{{ ('zwd.origin.status.' + train.status) | transloco }}</span>
+      } @else {
+        <span>{{ 'zwd.origin.select' | transloco }}</span>
+      }
+      @if (!hasPlan()) { <span>{{ 'zwd.origin.noPlan' | transloco }}</span> }
+      @if (!forecastAvailable()) { <span>{{ 'zwd.origin.noForecast' | transloco }}</span> }
+    </div>
+    @if (axis(); as corridor) {
+      <div class="zwd__origin-corridor" [attr.aria-label]="'zwd.origin.corridor' | transloco">
+        <strong>{{ 'zwd.origin.corridor' | transloco }}</strong>
+        @for (station of corridor.ticks; track station.code; let last = $last) {
+          <span>{{ station.name }}</span>@if (!last) { <span aria-hidden="true">·</span> }
+        }
+      </div>
+    }
+  }
+  <header class="zwd__bar">
+    <div class="zwd__conflicts" role="group" [attr.aria-label]="'zwd.conflicts.label' | transloco">
+      @for (b of placedBands(); track b.key) {
+        <button type="button" class="zwd__chip"
+                [class.zwd__chip--active]="hoveredBand() === b.key || (extended() && selectedContention() === b.group)"
+                [class.zwd__chip--selectable]="extended()"
+                [attr.aria-pressed]="extended() ? selectedContention() === b.group : null"
+                (click)="extended() && selectContention(b)"
+                (mouseenter)="onBandEnter(b)" (mouseleave)="onLeave()" (focus)="onBandEnter(b)" (blur)="onLeave()">
+          <span class="zwd__chip-kind">{{ ('zwd.kind.' + b.kind) | transloco }}</span>
+          <span class="zwd__chip-where">
+            @if (!b.section) { {{ 'zwd.conflicts.unnamed' | transloco }} }
+            @else if (b.near) { {{ 'zwd.conflicts.near' | transloco: { name: b.section } }} }
+            @else { {{ b.section }} }
+          </span>
+          <span class="zwd__chip-who">{{ b.names }}</span>
+          <span class="zwd__chip-when">
+            @if (b.inMin > 0) { {{ 'zwd.conflicts.inMin' | timeKey | transloco: { min: b.inMin } }} }
+            @else { {{ 'zwd.conflicts.now' | transloco }} }
+          </span>
+          @if (b.offView) {
+            <span class="zwd__chip-off">{{ 'zwd.conflicts.offView' | transloco }}</span>
+          }
+        </button>
+      } @empty {
+        <span class="zwd__none">{{ (origin() && !conflictForecastAvailable() ? 'zwd.origin.noConflictForecast' : 'zwd.conflicts.none') | transloco }}</span>
+      }
+    </div>
+    @if (hasAxis()) {
+      @if (!origin()) {
+        <button type="button" class="zwd__toggle" (click)="toggleOrientation()"
+                [attr.title]="(timeVertical() ? 'zwd.orientation.toHorizontal' : 'zwd.orientation.toVertical') | transloco">
+          ⤾ {{ 'zwd.orientation.rotate' | transloco }}
+        </button>
+      }
+      <button type="button" class="zwd__toggle" (click)="toggleWholeLine()" [attr.aria-pressed]="wholeLine()">
+        {{ (wholeLine() ? 'zwd.fitTraffic' : 'zwd.wholeLine') | transloco }}
+      </button>
+    }
+  </header>
+
+  @if (extended()) {
+    <section class="zwd__detail" [attr.aria-label]="'zwd.extended.title' | transloco">
+      @if (contentionRefreshFailed()) {
+        <div>{{ 'zwd.extended.refreshFailed' | transloco }}</div>
+      }
+      @if (contentionSnapshotStep(); as snapshot) {
+        <div>{{ 'zwd.extended.snapshot' | transloco: { step: snapshot } }}</div>
+      } @else if (contentionSnapshotStep() === 0) {
+        <div>{{ 'zwd.extended.snapshot' | transloco: { step: 0 } }}</div>
+      }
+      @if (selectedContention(); as conflict) {
+        <div class="zwd__detail-summary">
+          <strong>{{ 'zwd.extended.title' | transloco }}: {{ ('zwd.kind.' + conflict.kind) | transloco }}</strong>
+          <span>{{ 'zwd.extended.step' | transloco: { step: conflict.step } }}</span>
+          @if (conflict.location?.name; as name) {
+            <span>{{ (conflict.location.kind === 'near' ? 'zwd.conflicts.near' : 'zwd.extended.location') | transloco: { name: name } }}</span>
+          } @else if (conflict.location?.cell || conflict.position; as cell) {
+            <span>{{ 'zwd.extended.cell' | transloco: { row: cell[0], col: cell[1] } }}</span>
+          } @else {
+            <span>{{ 'zwd.extended.noLocation' | transloco }}</span>
+          }
+          <span>{{ 'zwd.extended.mapHint' | transloco }}</span>
+        </div>
+        @for (row of selectedMeasures(); track row.handle) {
+          <div class="zwd__detail-train">
+            <button type="button" class="zwd__toggle" (click)="selectTrain(row.handle)">{{ trainName(row.handle) }}</button>
+            <span>{{ 'zwd.extended.entry' | transloco }}: {{ row.entry ?? ('zwd.extended.unavailable' | transloco) }}</span>
+            <span>{{ 'zwd.extended.headway' | transloco }}: {{ row.headway ?? ('zwd.extended.unavailable' | transloco) }}</span>
+            <span>{{ 'zwd.extended.delay' | transloco }}: {{ row.delay ?? ('zwd.extended.unavailable' | transloco) }}</span>
+            <span>{{ 'zwd.extended.slack' | transloco }}: {{ row.slack ?? ('zwd.extended.unavailable' | transloco) }}</span>
+          </div>
+        }
+      } @else {
+        <span>{{ 'zwd.extended.select' | transloco }}</span>
+      }
+    </section>
+  }
+
+  <div class="zwd__plot" #plot>
+    @if (!hasAxis()) {
+      <p class="zwd__empty">
+        @if (routeUnreachable()) {
+          {{ 'zwd.route.unreachable' | transloco }}
+        } @else if (route()) {
+          …
+        } @else {
+          {{ (isNetwork() ? 'zwd.networkAxis' : 'zwd.noAxis') | transloco }}
+        }
+      </p>
+    } @else {
+      <div class="zwd__scroller" #scroller (scroll)="onScroll()" (wheel)="markHandScroll()" (touchstart)="markHandScroll()"
+           (pointerdown)="markHandScroll()" (keydown)="markHandScroll()">
+      @if (timeVertical()) {
+        <!-- place names stay put while time scrolls underneath -->
+        <svg class="zwd__header" [attr.width]="width()" [attr.height]="headerH" aria-hidden="true">
+          @if (timeUnitLabel(); as u) {
+            <text class="zwd__time zwd__time-unit" [attr.x]="u.x" [attr.y]="u.y" text-anchor="end">{{ u.text }}</text>
+          }
+          @for (t of visibleTicks(); track t.code) {
+            @if (t.showLabel) {
+              <text class="zwd__station" [class.zwd__station--minor]="!t.major"
+                    [attr.x]="t.lx" [attr.y]="t.ly" [attr.text-anchor]="t.anchor" [attr.transform]="t.transform">{{ t.name }}</text>
+            }
+          }
+        </svg>
+      }
+      <svg [attr.viewBox]="viewBox()" [attr.width]="width()" [attr.height]="svgH()" role="img"
+           [attr.aria-label]="'zwd.title' | transloco">
+        <!-- single-track section -->
+        @if (singleTrackRect(); as st) {
+          <rect class="zwd__single" [attr.x]="st.x" [attr.y]="st.y" [attr.width]="st.w" [attr.height]="st.h"></rect>
+          <text class="zwd__single-label" [attr.x]="st.lx" [attr.y]="st.ly" [attr.text-anchor]="st.anchor">
+            {{ 'zwd.singleTrack' | transloco }}
+          </text>
+        }
+
+        <!-- corridor axis -->
+        @for (t of visibleTicks(); track t.code) {
+          <line class="zwd__grid" [class.zwd__grid--minor]="!t.major"
+                [attr.x1]="t.x1" [attr.x2]="t.x2" [attr.y1]="t.y1" [attr.y2]="t.y2"></line>
+          @if (t.showLabel && !timeVertical()) {
+            <text class="zwd__station" [class.zwd__station--minor]="!t.major"
+                  [attr.x]="t.lx" [attr.y]="t.ly" [attr.text-anchor]="t.anchor" [attr.transform]="t.transform">{{ t.name }}</text>
+          }
+        }
+
+        <!-- time axis -->
+        @for (t of timeTicks(); track t.key) {
+          <line class="zwd__tgrid" [attr.x1]="t.x1" [attr.x2]="t.x2" [attr.y1]="t.y1" [attr.y2]="t.y2"></line>
+          <text class="zwd__time" [attr.x]="t.lx" [attr.y]="t.ly" [attr.text-anchor]="t.anchor">{{ t.label }}</text>
+        }
+        @if (!timeVertical()) {
+          @if (timeUnitLabel(); as u) {
+            <text class="zwd__time zwd__time-unit" [attr.x]="u.x" [attr.y]="u.y" text-anchor="end">{{ u.text }}</text>
+          }
+        }
+
+        <!-- contention ribbons (under the lines, so the trains stay readable) -->
+        @for (b of placedBands(); track b.key) {
+          @if (!b.offView) {
+            <g class="zwd__band" [class.zwd__band--active]="hoveredBand() === b.key"
+               (mouseenter)="onBandEnter(b)" (mouseleave)="onLeave()">
+              <rect [attr.x]="b.x" [attr.y]="b.y" [attr.width]="b.w" [attr.height]="b.h" rx="2"></rect>
+              <text class="zwd__band-label" [attr.x]="b.x + 3" [attr.y]="b.y - 4">@if (origin()) { {{ 'zwd.origin.conflict' | transloco }} · }{{ b.names }}</text>
+            </g>
+          }
+        }
+
+        <!-- trains -->
+        @for (l of lines(); track l.handle) {
+          <g class="zwd__train" [class.zwd__train--hi]="isHighlighted(l.handle)"
+             (mouseenter)="onLineEnter(l.handle)" (mouseleave)="onLeave()" (click)="onLineClick(l.handle)">
+            @if (showPlan() && l.planD) {
+              <path class="zwd__plan" [attr.d]="l.planD" [attr.stroke]="l.color"></path>
+            }
+            <path class="zwd__hit" [attr.d]="l.pastD + ' ' + l.forecastD"></path>
+            <path class="zwd__past" [attr.d]="l.pastD" [attr.stroke]="l.color"></path>
+            <path class="zwd__forecast" [attr.d]="l.forecastD" [attr.stroke]="l.color"></path>
+            @if (nowLabels().get(l.handle); as n) {
+              <text class="zwd__train-label" [attr.x]="n.x" [attr.y]="n.y" [attr.text-anchor]="n.anchor" [attr.fill]="l.color">{{ l.name }}@if (l.delay) {<tspan class="zwd__train-delay" dx="4">{{ l.delay }}</tspan>}</text>
+            }
+          </g>
+        }
+
+        <!-- previewed courses («Vorschau» in the Handlungsoptionen), above the trains -->
+        @for (p of previewLines(); track p.id) {
+          <path class="zwd__preview" [class.zwd__preview--ai]="p.variant === 'ai'"
+                [class.zwd__preview--human]="p.variant === 'human'" [attr.d]="p.d"></path>
+        }
+
+        <!-- decision pills: the selected train's next switch, when the panel
+             enables them (settings.decisionPills; never in Director) -->
+        @if (decisionGlyph(); as g) {
+          <g class="zwd__decision" role="group" [attr.aria-label]="'zwd.pills.label' | transloco: { name: g.name }">
+            <path class="zwd__decision-lead" [attr.d]="g.leadD" [attr.stroke]="g.color"></path>
+            <circle class="zwd__decision-mark" [class.zwd__decision-mark--merge]="g.kind === 'merge'"
+                    [attr.cx]="g.cx" [attr.cy]="g.cy" r="5" [attr.stroke]="g.color"></circle>
+            @for (p of g.pills; track p.action) {
+              <g class="zwd__pill" [class.zwd__pill--override]="p.isOverride" [class.zwd__pill--recommended]="p.isRecommended"
+                 role="button" tabindex="0" (click)="onPillClick(g.handle, p.action)" (keydown.enter)="onPillClick(g.handle, p.action)">
+                <title>{{ (p.isOverride ? 'zwd.pills.clear' : p.isRecommended ? 'zwd.pills.recommended' : 'zwd.pills.set') | transloco }}</title>
+                <rect [attr.x]="p.x" [attr.y]="p.y" [attr.width]="p.w" height="15" rx="7.5"></rect>
+                <text [attr.x]="p.x + p.w / 2" [attr.y]="p.y + 11">{{ p.label }}</text>
+              </g>
+            }
+          </g>
+        }
+
+        <!-- delay localisation: where the delay against the timetable arises,
+             grows or is made up -->
+        @if (showDelays()) {
+          @for (d of placedDelays(); track d.key) {
+            <g class="zwd__delay" [class]="'zwd__delay zwd__delay--' + d.kind" [class.zwd__delay--forecast]="d.forecast" [class.zwd__delay--live]="d.live"
+               (mouseenter)="onLineEnter(d.handle)" (mouseleave)="onLeave()">
+              <title>{{ d.title }} · {{ ('zwd.delay.' + d.kind) | transloco }}{{ d.live ? ' · ' + ('zwd.delay.live' | transloco) : '' }}</title>
+              <circle [attr.cx]="d.x" [attr.cy]="d.y" r="4.5" [attr.stroke]="d.color"></circle>
+              <text [attr.x]="d.x + 7" [attr.y]="d.y + 3.5">{{ d.label }}</text>
+            </g>
+          }
+        }
+
+        <!-- now -->
+        @if (nowLine(); as n) {
+          <line class="zwd__now" [attr.x1]="n.x1" [attr.x2]="n.x2" [attr.y1]="n.y1" [attr.y2]="n.y2"></line>
+          <text class="zwd__now-label" [attr.x]="n.lx" [attr.y]="n.ly">{{ 'zwl.now' | transloco }}</text>
+        }
+      </svg>
+      </div>
+      @if (timeVertical() && detached()) {
+        <button type="button" class="zwd__toggle zwd__to-now" data-log="zwd.toNow" (click)="followNowAgain()">
+          {{ 'zwd.toNow' | transloco }}
+        </button>
+      }
+    }
+  </div>
+
+  <footer class="zwd__legend">
+    @if (origin()) {
+      <span class="zwd__category-hint">{{ 'zwd.origin.categoryHint' | transloco }}</span>
+      @for (item of categoryLegend; track item.category) {
+        <span class="zwd__legend-item">
+          <span class="zwd__category-swatch" [style.color]="item.color" aria-hidden="true"></span>
+          {{ ('zwd.origin.category.' + item.category) | transloco }}
+        </span>
+      }
+    }
+    @if (hasPlan()) {
+      <button type="button" class="zwd__legend-item zwd__legend-toggle" [attr.aria-pressed]="showPlan()"
+              [class.zwd__legend-toggle--off]="!showPlan()" (click)="toggleLayer('plan')">
+        <svg width="22" height="6"><line class="zwd__legend-plan" x1="0" y1="3" x2="22" y2="3"></line></svg>{{ 'zwd.legend.plan' | transloco }}
+      </button>
+    }
+    <span class="zwd__legend-item"><svg width="22" height="6"><line class="zwd__legend-past" x1="0" y1="3" x2="22" y2="3"></line></svg>{{ 'zwd.legend.actual' | transloco }}</span>
+    <span class="zwd__legend-item"><span class="zwd__legend-band"></span>{{ 'zwd.legend.conflict' | transloco }}</span>
+    @if (previewLegend().ai) {
+      <span class="zwd__legend-item"><svg width="22" height="6"><line class="zwd__preview zwd__preview--ai" x1="0" y1="3" x2="22" y2="3"></line></svg>{{ 'zwd.legend.previewAi' | transloco }}</span>
+    }
+    @if (previewLegend().human) {
+      <span class="zwd__legend-item"><svg width="22" height="6"><line class="zwd__preview zwd__preview--human" x1="0" y1="3" x2="22" y2="3"></line></svg>{{ 'zwd.legend.previewHuman' | transloco }}</span>
+    }
+    @if (hasPlan()) {
+      <button type="button" class="zwd__legend-item zwd__legend-toggle" [attr.aria-pressed]="showDelays()"
+              [class.zwd__legend-toggle--off]="!showDelays()" (click)="toggleLayer('delays')">
+        <span class="zwd__legend-dot zwd__legend-dot--origin"></span>{{ 'zwd.delay.origin' | transloco }}
+        <span class="zwd__legend-dot zwd__legend-dot--growth"></span>{{ 'zwd.delay.growth' | transloco }}
+        <span class="zwd__legend-dot zwd__legend-dot--recovery"></span>{{ 'zwd.delay.recovery' | transloco }}
+      </button>
+    }
+  </footer>
+</div>

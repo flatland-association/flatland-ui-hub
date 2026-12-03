@@ -1,20 +1,19 @@
 import { CommonModule } from '@angular/common';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Component, CUSTOM_ELEMENTS_SCHEMA, computed, effect, inject, signal, untracked } from '@angular/core';
-import { SessionStore } from '../../core/session.store';
+import { ReflectionDraft, SessionStore } from '../../core/session.store';
 import { LanguageService } from '../../core/i18n/language.service';
 import { TrainIdentityService } from '../../core/train-identity.service';
-import { buildPreferenceHypothesis, strategyLabelForAction } from '../../core/learning-store.service';
+import { buildPreferenceHypothesis } from '../../core/learning-store.service';
 import { valueAxisFromRationaleIds } from '../../core/operator-value-axis';
+import { UiConfigService } from '../../core/config/ui-config.service';
+import { ReflectionQuestionId } from '../../core/reflection-questions';
 
 /** A quick-answer chip; the label is a translation key. */
 interface Chip {
   id: string;
   labelKey: string;
 }
-
-/** The guided questions this prompt draws from, beside the always-asked factors. */
-export type ReflectionQuestionId = 'gut' | 'missing' | 'tradeoff';
 
 /** The factors are the reason chips of `rationale-capture`, same ids: the
  *  preference model reads the value axis from these ids. */
@@ -26,12 +25,14 @@ const FACTORS: Chip[] = [
   { id: 'critical', labelKey: 'rationale.chip.critical' },
   { id: 'experience', labelKey: 'rationale.chip.experience' },
   { id: 'other', labelKey: 'rationale.chip.other' },
+  { id: 'unknown', labelKey: 'rationale.chip.unknown' },
 ];
 
 const GUT: Chip[] = [
   { id: 'fit', labelKey: 'reflectionPrompt.gut.fit' },
   { id: 'against', labelKey: 'reflectionPrompt.gut.against' },
   { id: 'none', labelKey: 'reflectionPrompt.gut.none' },
+  { id: 'unknown', labelKey: 'reflectionPrompt.gut.unknown' },
 ];
 
 const MISSING: Chip[] = [
@@ -40,22 +41,13 @@ const MISSING: Chip[] = [
   { id: 'otherTrains', labelKey: 'reflectionPrompt.missing.otherTrains' },
   { id: 'nothing', labelKey: 'reflectionPrompt.missing.nothing' },
   { id: 'other', labelKey: 'reflectionPrompt.missing.other' },
+  { id: 'unknown', labelKey: 'reflectionPrompt.missing.unknown' },
 ];
 
-export const REFLECTION_QUESTION_POOL: readonly ReflectionQuestionId[] = ['gut', 'missing', 'tradeoff'];
-const POOL = REFLECTION_QUESTION_POOL;
-
-/** A fixed shuffle per decision, so re-rendering or reopening keeps its questions. */
-export function pickQuestions(seed: number, n: number): ReflectionQuestionId[] {
-  const order = [...POOL];
-  let s = Math.abs(Math.floor(seed)) % 233280;
-  for (let i = order.length - 1; i > 0; i--) {
-    s = (s * 9301 + 49297) % 233280;
-    const j = Math.floor((s / 233280) * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  return order.slice(0, Math.max(0, Math.min(n, order.length)));
-}
+/** Answers that rule out the others in a multiple-choice question: choosing one
+ *  clears the rest, choosing another clears it (plan-b-round2-general.md, item 6). */
+const FACTORS_EXCLUSIVE: ReadonlySet<string> = new Set(['unknown']);
+const MISSING_EXCLUSIVE: ReadonlySet<string> = new Set(['nothing', 'unknown']);
 
 /**
  * Reflection with guided questions — the interview tour's "why?" prompt, a
@@ -64,11 +56,13 @@ export function pickQuestions(seed: number, n: number): ReflectionQuestionId[] {
  *
  * Always asked: which factors mattered, as the reason chips, because they feed
  * the preference hypothesis and so "the AI learns". Beside it, a few of the
- * team's reflection questions, drawn at random per decision so a run is not a
- * questionnaire: a gut feeling (chips), missing information (chips), and the
- * drawback accepted on purpose (a few words). How many is the session's
- * `reflectionQuestionLimit` (2 by default); the rest sit behind "more
- * questions". Every question is optional. The "most important insight for next
+ * team's reflection questions, all of them, in the same order after every
+ * decision, the one the deployment sets (`UiConfigService`,
+ * docs/plans/reflection-question-order.md): a gut feeling (chips),
+ * missing information (chips), and the drawback accepted on purpose (a few
+ * words). None is hidden behind a "more questions" link,
+ * which participants overlooked; `reflectionQuestionLimit` is the Co-Learning
+ * reflection panel's, not this prompt's. Every question is optional. The "most important insight for next
  * time" is asked at the end of the shift instead — right after a decision there
  * rarely is one yet.
  */
@@ -82,6 +76,7 @@ export function pickQuestions(seed: number, n: number): ReflectionQuestionId[] {
 })
 export class ReflectionPromptComponent {
   readonly store = inject(SessionStore);
+  private readonly uiConfig = inject(UiConfigService);
   private readonly i18n = inject(LanguageService);
   private readonly identity = inject(TrainIdentityService);
   private readonly t = (key: string, params?: Record<string, string>, fallback?: string) =>
@@ -93,34 +88,50 @@ export class ReflectionPromptComponent {
 
   readonly pending = computed(() => this.store.pendingRationale());
 
-  /** The questions offered for this decision, drawn once per decision. */
-  readonly suggested = computed<ReflectionQuestionId[]>(() => {
-    const p = this.pending();
-    return p ? pickQuestions(p.timestamp, this.store.reflectionQuestionLimit()) : [];
-  });
-  readonly more = computed(() => POOL.filter((q) => !this.suggested().includes(q)));
-  readonly showMore = signal(false);
-  readonly shown = computed(() => (this.showMore() ? [...this.suggested(), ...this.more()] : this.suggested()));
+  /** Every question, in the deployment's order, the same for every decision. */
+  readonly shown = computed<ReflectionQuestionId[]>(() =>
+    this.pending() ? [...this.uiConfig.reflectionPromptQuestionOrder()] : [],
+  );
 
   readonly selectedFactors = signal<Set<string>>(new Set());
   readonly gut = signal<string | null>(null);
   readonly missing = signal<Set<string>>(new Set());
   readonly tradeoff = signal('');
 
+  /** The answers as typed so far, sent or not. */
+  private readonly draft = computed<ReflectionDraft>(() => ({
+    factors: [...this.selectedFactors()],
+    gut: this.gut(),
+    missing: [...this.missing()],
+    tradeoff: this.tradeoff(),
+  }));
+
+  /** What was decided, in words (`SessionStore.rationaleLabel`). */
+  private readonly label = computed(() => {
+    const p = this.pending();
+    return p ? this.store.rationaleLabel(p) : '';
+  });
+
   readonly hypothesis = computed(() => {
     const p = this.pending();
-    return p ? buildPreferenceHypothesis(p.context, strategyLabelForAction(p.action, this.t), this.t) : '';
+    return p ? buildPreferenceHypothesis(p.context, this.label(), this.t) : '';
   });
 
   constructor() {
-    // A new decision starts empty; reopening the same one keeps what was typed.
+    // A decision shown starts from what was typed for it and not sent, else
+    // empty; what is typed is kept for it as a draft, so showing another
+    // decision or closing the panel loses nothing (reflection-inline.md D30).
     let lastSeq: number | null = null;
     effect(() => {
       const seq = this.pending()?.decisionSeq ?? null;
+      const draft = this.draft();
       untracked(() => {
-        if (seq !== null && seq !== lastSeq) {
+        if (seq === null) return;
+        if (seq !== lastSeq) {
           lastSeq = seq;
-          this.reset();
+          this.load(this.store.reflectionDraft(seq));
+        } else {
+          this.store.keepReflectionDraft(seq, draft);
         }
       });
     });
@@ -131,28 +142,30 @@ export class ReflectionPromptComponent {
   }
 
   strategyLabel(): string {
-    const p = this.pending();
-    return p ? strategyLabelForAction(p.action, this.t) : '';
+    return this.label();
   }
 
   toggleFactor(id: string): void {
-    this.selectedFactors.update((set) => toggled(set, id));
+    this.selectedFactors.update((set) => toggled(set, id, FACTORS_EXCLUSIVE));
   }
 
   toggleMissing(id: string): void {
-    this.missing.update((set) => toggled(set, id));
+    this.missing.update((set) => toggled(set, id, MISSING_EXCLUSIVE));
   }
 
   setGut(id: string): void {
     this.gut.set(this.gut() === id ? null : id);
   }
 
-  /** A reason is what makes a hypothesis worth confirming; rejecting one needs none. */
+  /** A reason is what makes a hypothesis worth confirming; rejecting one needs
+   *  none. "Weiss nicht" names no reason, so after it only "Nein" is left: a
+   *  rule without a factor has no value axis to learn from (review finding
+   *  F-10 on #233). */
   canConfirm(): boolean {
-    return this.selectedFactors().size > 0;
+    return [...this.selectedFactors()].some((id) => id !== 'unknown');
   }
 
-  submit(response: 'yes' | 'once' | 'no'): void {
+  submit(response: 'yes' | 'no'): void {
     if (!this.pending()) return;
     if (response !== 'no' && !this.canConfirm()) return;
     const ids = [...this.selectedFactors()];
@@ -176,11 +189,14 @@ export class ReflectionPromptComponent {
   }
 
   private reset(): void {
-    this.selectedFactors.set(new Set());
-    this.gut.set(null);
-    this.missing.set(new Set());
-    this.tradeoff.set('');
-    this.showMore.set(false);
+    this.load(null);
+  }
+
+  private load(draft: ReflectionDraft | null): void {
+    this.selectedFactors.set(new Set(draft?.factors ?? []));
+    this.gut.set(draft?.gut ?? null);
+    this.missing.set(new Set(draft?.missing ?? []));
+    this.tradeoff.set(draft?.tradeoff ?? '');
   }
 }
 
@@ -195,9 +211,15 @@ export function reflectionAnswers(gut: string | null, missing: ReadonlySet<strin
   return out;
 }
 
-function toggled(set: Set<string>, id: string): Set<string> {
-  const next = new Set(set);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
+/** `set` with `id` switched; an exclusive answer stands alone. */
+export function toggled(set: ReadonlySet<string>, id: string, exclusive: ReadonlySet<string> = new Set()): Set<string> {
+  if (set.has(id)) {
+    const next = new Set(set);
+    next.delete(id);
+    return next;
+  }
+  if (exclusive.has(id)) return new Set([id]);
+  const next = new Set([...set].filter((x) => !exclusive.has(x)));
+  next.add(id);
   return next;
 }

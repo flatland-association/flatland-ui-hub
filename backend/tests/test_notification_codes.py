@@ -72,3 +72,39 @@ def test_generated_malfunction_carries_train_and_steps(monkeypatch):
     [mf] = [n for n in notes if n.code == "train.malfunction"]
     assert mf.params == {"train": 3, "steps": 7}
     assert mf.message == "Train 3 is malfunctioning (7 steps remaining)."
+
+
+def test_stop_override_names_its_direction(monkeypatch):
+    """Action 4 (STOP_MOVING) is a word, not its number (#150)."""
+    agent = SimpleNamespace(handle=2, malfunction_handler=None)
+    from app.core import session_manager as sm_module
+    from app.core.override_manager import override_manager
+    monkeypatch.setattr(sm_module.session_manager, "get", lambda sid: _session_with(agent))
+    monkeypatch.setattr(override_manager, "get_all", lambda sid: {2: 4})
+    notes = hmi_mock.generate_notifications("fake-session", 12)
+    [ov] = [n for n in notes if n.code == "train.overridePending"]
+    assert ov.params == {"train": 2, "direction": "stop"}
+    assert ov.message == "Train 2: operator override STOP pending."
+
+
+def _ended_episode(states):
+    from flatland.envs.step_utils.states import TrainState
+    agents = [SimpleNamespace(handle=h, malfunction_handler=None, state=getattr(TrainState, st))
+              for h, st in enumerate(states)]
+    return SimpleNamespace(env=SimpleNamespace(dones={"__all__": True}, agents=agents))
+
+
+def test_episode_finished_only_when_every_train_arrived(monkeypatch):
+    from app.core import session_manager as sm_module
+    monkeypatch.setattr(sm_module.session_manager, "get", lambda sid: _ended_episode(["DONE", "DONE"]))
+    [n] = [n for n in hmi_mock.generate_notifications("fake-session", 40) if n.id == "n_40_done"]
+    assert n.code == "episode.finished" and n.params == {}
+
+
+def test_episode_time_up_counts_the_trains_not_arrived(monkeypatch):
+    from app.core import session_manager as sm_module
+    monkeypatch.setattr(sm_module.session_manager, "get",
+                        lambda sid: _ended_episode(["DONE", "MOVING", "READY_TO_DEPART"]))
+    [n] = [n for n in hmi_mock.generate_notifications("fake-session", 40) if n.id == "n_40_done"]
+    assert n.code == "episode.timeUp"
+    assert n.params == {"notArrived": 2, "total": 3}

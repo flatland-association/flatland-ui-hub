@@ -32,6 +32,8 @@ Legend: **●** available · **○** not shown · **◐** available but secondar
 | `flatland-map` | ● | ● | ● |
 | `graphic-timetable` (`marey`) | ● | ● | ● |
 | `zug-weg-diagramm` (B4, first-cut) | ● pills (if enabled) mark the policy's choice | ● pills (if enabled) neutral | ● read-only — no pills whatever the setting |
+| `zwl-origin` (first-cut) | ● optional pills mark the policy's choice | ● optional pills neutral | ● read-only — no pills |
+| `zwl-origin-extended` (first-cut) | ● conflict details and linked map; optional pills mark the policy's choice | ● conflict details and linked map; optional pills neutral | ● conflict details and linked map; read-only — no pills |
 | `agent-inspector` | ● under a learned policy the AI's option at the next switch is marked, with its probability | ● under a learned policy options stay neutral | ● under a learned policy a plain line "the AI will take …" (not in the default Director layout) |
 | `impact` | ● | ● | ◐ overview only |
 | `whatif-compare` | ● | ● | ● read-only (no Commit) |
@@ -82,6 +84,10 @@ Legend: **●** available · **○** not shown · **◐** available but secondar
 > Generated from `frontend/src/app/core/layout/panel-mode-availability.ts`
 > (checked 2026-08-19). That file is the source of truth; this table documents it.
 
+Synthetic dispatcher activity appears as an overlay anchored to native controls,
+with ownership and optional event-log access in the existing toolbar. It is not a
+registered widget or saved-layout panel. See [dispatcher usage](../dispatcher-agents.md).
+
 ## Behaviour per mode
 
 Only panels whose behaviour actually branches on the mode are listed; the rest
@@ -91,6 +97,10 @@ render identically everywhere.
 - **Recommendation** — surfaces the AI's recommended action; keeps the gentle
   global pause + decision countdown so the human decides *with* a suggestion.
   (`impact-panel.component.ts`)
+  - **Exception:** a briefing with `decisionMoment: 'hold'` holds the affected
+    trains instead, with no pause and no countdown (Plan B round 2's control
+    group; recorded in
+    [`interaction-modes-brief.md` §6](interaction-modes-brief.md#6-do-not-touch--constraints)).
 - **Co-Learning** — affected trains shown **neutrally**; the human inspects and
   decides. Empty-state handled explicitly (`isCoLearning() && items().length === 0`).
 - **Director** — **overview only**; per-decision hooks are suppressed
@@ -204,6 +214,21 @@ and survives a mode switch; a chip resets to the mode's set.
 ### `recommendations` / `co-learning-reflection` / `goal-achievement` / `director-directive`
 Pure availability panels — each is the signature surface of exactly one mode
 (see the availability table). They do not need internal mode branching.
+
+### Director mode with any driver
+
+Director mode means the same whichever policy drives: the AI drives, the human
+supervises and may intervene. Entering Director switches to `goal_directed`,
+except where the human picked another policy or the session pinned one (a tour's
+`policy`, a study condition's `policy`): then that driver stays. Only
+`goal_directed` takes the directive (the strategy tiles' weights); with another
+driver the objective-level widgets have nothing to steer, the policy and
+single-train levers still work. The RL tours' presets (`preset-uc2-rl`,
+`preset-pf-ch-rl`) therefore hide the directive bar and keep the header toolbar
+(`ui.hidden`, `headerToolbar`), and their shift review leaves out the plan check
+as for any session without a committed Director plan
+(docs/plans/rl-modularization.md, Q-1; on `explore_db`:
+docs/plans/rl-modularization-explore-db.md).
 
 ## Design guidance (from this matrix)
 

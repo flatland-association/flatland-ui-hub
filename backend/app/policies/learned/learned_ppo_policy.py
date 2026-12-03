@@ -1,26 +1,19 @@
-"""A learned multi-agent policy: the ECML 2026 PPO actor-critic.
+"""Shared actor-critic policies with checkpoint-specific observations.
 
-docs/plans/marl-lab-plan.md, step 1. One network shared by all trains
-(parameter sharing), fed the starter kit's 36-feature FastTreeObs plus a
-5-action mask. The network and its loading are vendored from
-flatland-association/ecml2026-starterkit (MIT, LICENSE.ecml2026-starterkit);
-the wrapper around it is ours.
-
-The policy builds its own observations. Sessions step the env with whatever
-observation builder the env was created with, so — like DeadLockAvoidancePolicy
-reading the env directly — this policy keeps its own FastTreeObsBuilder bound
-to the env in `reset()` and ignores the `observations` it is handed.
-
-Greedy (argmax over the masked logits), so the same env state gives the same
-actions. The per-train action probabilities of the last step are kept in
-`last_action_probs` for the lab's confidence display and intervention log
-(plan steps 2 and 4).
+The MLP and checkpoint format are vendored from the ECML starter kit (MIT,
+LICENSE.ecml2026-starterkit). Legacy checkpoints retain their original
+36-feature waypoint and mask semantics. PF-CH checkpoints can use explicit
+service or corridor-context schemas. Each policy builds observations from
+its session environment and greedily selects among the allowed actions.
 """
 from __future__ import annotations
 
 import math
+from collections import OrderedDict
+import pickle
+from threading import RLock
 from pathlib import Path
-from typing import Dict, Optional
+from typing import TYPE_CHECKING, Dict, Optional
 
 import numpy as np
 import torch
@@ -29,7 +22,14 @@ from flatland.core.env_observation_builder import DummyObservationBuilder, Obser
 from flatland.envs.rail_env import RailEnv
 
 from app.policies.base import Policy
-from app.policies.learned.ecml_observation import FastTreeObsBuilder
+from app.policies.learned.ecml_observation import (
+    LEGACY_OBSERVATION_SCHEMA,
+    OBSERVATION_SCHEMA,
+    FastTreeObsBuilder,
+)
+
+if TYPE_CHECKING:
+    from app.policies.learned.pf_ch_observation import PFChObservationBuilder
 
 CHECKPOINT_DIR = Path(__file__).parent / "checkpoints"
 DEFAULT_CHECKPOINT = CHECKPOINT_DIR / "ecml2026_ppo.pt"
@@ -37,6 +37,9 @@ DEFAULT_CHECKPOINT = CHECKPOINT_DIR / "ecml2026_ppo.pt"
 OBS_SIZE = FastTreeObsBuilder.OBSERVATION_DIM
 N_ACTIONS = FastTreeObsBuilder.ACTION_MASK_SIZE
 EXPERIENCE_ENSEMBLE_SIZE = 3
+PF_CH_CONTEXT_OBSERVATION_SCHEMA = "pf-ch-context-v1"
+PF_CH_RELATIVE_OBSERVATION_SCHEMA = "pf-ch-relative-v1"
+UC2_CONTEXT_OBSERVATION_SCHEMA = "uc2-context-v1"
 
 
 def experience_state_key(obs: np.ndarray, mask: np.ndarray) -> tuple[int, ...]:
@@ -73,6 +76,7 @@ class ActorCritic(nn.Module):
         self.experience_heads = nn.ModuleList(
             nn.Linear(hidden_size, n_actions) for _ in range(EXPERIENCE_ENSEMBLE_SIZE)
         )
+        self.observation_schema = OBSERVATION_SCHEMA
         self.experience_estimator_ready = False
         self.experience_updates = 0
         self.experience_counts: dict[tuple[int, ...], dict[str, list[int]]] = {}
@@ -92,6 +96,50 @@ class ActorCritic(nn.Module):
         )
 
 
+SUPPORTED_HIDDEN_SIZES = (128, 256, 384)
+
+
+def checkpoint_hidden_size(checkpoint: dict) -> int:
+    """Validate the fixed three-layer MLP shape and infer its hidden width.
+
+    Older checkpoints need no architecture metadata. Declared widths/depths,
+    when present, must agree with their actual tensors before construction.
+    """
+    state = checkpoint.get("model") or {}
+    try:
+        first = state["trunk.0.weight"]
+        if first.ndim != 2:
+            raise ValueError("first trunk weight must be a matrix")
+        width, inputs = map(int, first.shape)
+    except (KeyError, AttributeError, TypeError) as exc:
+        raise ValueError("checkpoint has no valid first trunk weight") from exc
+    if width not in SUPPORTED_HIDDEN_SIZES or inputs < 1:
+        raise ValueError(f"unsupported hidden width {width}; expected {SUPPORTED_HIDDEN_SIZES}")
+    meta = checkpoint.get("meta") or {}
+    if meta.get("hidden_size", width) != width or meta.get("num_hidden_layers", 3) != 3:
+        raise ValueError("checkpoint architecture metadata differs from its tensors")
+    expected = {f"trunk.{index}.{part}" for index in (0, 2, 4) for part in ("weight", "bias")}
+    if {key for key in state if key.startswith("trunk.")} != expected:
+        raise ValueError("checkpoint must contain exactly three hidden trunk layers")
+    shapes = {
+        "trunk.0.weight": (width, inputs), "trunk.0.bias": (width,),
+        "trunk.2.weight": (width, width), "trunk.2.bias": (width,),
+        "trunk.4.weight": (width, width), "trunk.4.bias": (width,),
+        "policy_head.weight": (N_ACTIONS, width), "policy_head.bias": (N_ACTIONS,),
+        "value_head.weight": (1, width), "value_head.bias": (1,),
+    }
+    for index in range(EXPERIENCE_ENSEMBLE_SIZE):
+        for part, shape in (("weight", (N_ACTIONS, width)), ("bias", (N_ACTIONS,))):
+            name = f"experience_heads.{index}.{part}"
+            if name in state:
+                shapes[name] = shape
+    for name, shape in shapes.items():
+        value = state.get(name)
+        if not isinstance(value, torch.Tensor) or tuple(value.shape) != shape:
+            raise ValueError(f"checkpoint tensor {name!r} must have shape {shape}")
+    return width
+
+
 def load_actor_critic_state(model: ActorCritic, state: dict) -> bool:
     """Load current or legacy weights; only the new experience heads may be absent."""
     result = model.load_state_dict(state, strict=False)
@@ -103,22 +151,73 @@ def load_actor_critic_state(model: ActorCritic, state: dict) -> bool:
     return not any(key.startswith("experience_heads.") for key in result.missing_keys)
 
 
-def load_actor_critic_checkpoint(model: ActorCritic, checkpoint: dict) -> ActorCritic:
-    has_experience_head = load_actor_critic_state(model, checkpoint["model"])
+def _observation_builder(schema: str) -> FastTreeObsBuilder | PFChObservationBuilder:
+    if schema in (LEGACY_OBSERVATION_SCHEMA, OBSERVATION_SCHEMA):
+        return FastTreeObsBuilder(max_depth=3, with_action_mask=True, schema=schema)
+    if schema == UC2_CONTEXT_OBSERVATION_SCHEMA:
+        from app.policies.learned.uc2_observation import UC2ObservationBuilder
+
+        return UC2ObservationBuilder(max_depth=3, with_action_mask=True)
+    if schema == PF_CH_RELATIVE_OBSERVATION_SCHEMA:
+        from app.policies.learned.pf_ch_relative_observation import PFChRelativeObservationBuilder
+
+        return PFChRelativeObservationBuilder(max_depth=3, with_action_mask=True)
+    if schema == PF_CH_CONTEXT_OBSERVATION_SCHEMA:
+        from app.policies.learned.pf_ch_observation import PFChObservationBuilder
+
+        return PFChObservationBuilder(max_depth=3, with_action_mask=True)
+    raise ValueError(f"unsupported observation schema: {schema!r}")
+
+
+def checkpoint_observation_size(checkpoint: dict) -> int:
+    """The checkpoint input width, checked against its declared observation schema."""
     meta = checkpoint.get("meta") or {}
-    model.experience_updates = int(meta.get("experience_updates", 0))
+    schema = meta.get("observation_schema", LEGACY_OBSERVATION_SCHEMA)
+    expected = _observation_builder(schema).OBSERVATION_DIM
+    actual = int(checkpoint["model"]["trunk.0.weight"].shape[1])
+    declared = meta.get("observation_dim", meta.get("obs_size", actual))
+    if actual != expected or declared != actual:
+        raise ValueError(
+            f"observation schema {schema!r} expects {expected} inputs; "
+            f"checkpoint has {actual}, metadata declares {declared}"
+        )
+    return actual
+
+
+def load_actor_critic_checkpoint(model: ActorCritic, checkpoint: dict) -> ActorCritic:
+    meta = checkpoint.get("meta") or {}
+    schema = meta.get("observation_schema", LEGACY_OBSERVATION_SCHEMA)
+    obs_size = checkpoint_observation_size(checkpoint)
+    hidden_size = checkpoint_hidden_size(checkpoint)
+    if model.trunk[0].out_features != hidden_size:
+        raise ValueError(f"checkpoint expects hidden width {hidden_size}; supplied model differs")
+    if model.trunk[0].in_features != obs_size:
+        raise ValueError(f"checkpoint expects {obs_size} inputs; supplied model has {model.trunk[0].in_features}")
+    has_experience_head = load_actor_critic_state(model, checkpoint["model"])
+    model.observation_schema = schema
+    # Feature ranges the model must never read (e.g. the UC2 scenario one-hot
+    # for a model shared by every scenario on one infrastructure).
+    blind = tuple((int(a), int(b)) for a, b in meta.get("blind_inputs", ()))
+    if any(not 0 <= a < b <= obs_size for a, b in blind):
+        raise ValueError(f"blind_inputs {blind} outside the {obs_size} observation features")
+    model.blind_inputs = blind
+    # The existing experience estimator is trained/keyed on 36 features only.
+    model.experience_updates = int(meta.get("experience_updates", 0)) if obs_size == OBS_SIZE else 0
     model.experience_estimator_ready = has_experience_head and model.experience_updates > 0
+    experience_counts = (checkpoint.get("experience_counts") or {}) if obs_size == OBS_SIZE else {}
     model.experience_counts = {
         tuple(key): {
             "executed": list(counts.get("executed", [0] * N_ACTIONS)),
             "simulated": list(counts.get("simulated", [0] * N_ACTIONS)),
         }
-        for key, counts in (checkpoint.get("experience_counts") or {}).items()
+        for key, counts in experience_counts.items()
     }
     return model
 
 
-_MODELS: dict[tuple[Path, int], ActorCritic] = {}
+_MODELS: OrderedDict[tuple[Path, int], ActorCritic] = OrderedDict()
+_MODEL_CACHE_LOCK = RLock()
+MAX_CACHED_MODELS = 4
 
 
 def load_actor_critic(path: Path = DEFAULT_CHECKPOINT) -> ActorCritic:
@@ -127,22 +226,37 @@ def load_actor_critic(path: Path = DEFAULT_CHECKPOINT) -> ActorCritic:
     Keyed by modification time too: the lab (backend/lab/marl/) retrains
     checkpoints under the same name, and a new session should get the new one.
     """
-    path = Path(path)
+    path = Path(path).resolve()
     key = (path, path.stat().st_mtime_ns)
-    model = _MODELS.get(key)
-    if model is None:
-        ckpt = torch.load(path, weights_only=False, map_location="cpu")
-        model = load_actor_critic_checkpoint(ActorCritic(), ckpt)
-        model.eval()
+    with _MODEL_CACHE_LOCK:
+        model = _MODELS.get(key)
+        if model is not None:
+            _MODELS.move_to_end(key)
+            return model
+        # The shipped inference export contains tensors and primitive metadata.
+        # Lab and online-learning checkpoints written by this app may carry
+        # richer metadata; those local files load the full way.
+        try:
+            ckpt = torch.load(path, weights_only=True, map_location="cpu")
+        except pickle.UnpicklingError:
+            ckpt = torch.load(path, weights_only=False, map_location="cpu")
+        model = load_actor_critic_checkpoint(ActorCritic(obs_size=checkpoint_observation_size(ckpt),
+                                                      hidden_size=checkpoint_hidden_size(ckpt)), ckpt)
+        model.eval().requires_grad_(False)
+        # A retrained file must not retain every historical version in memory.
+        for stale in [entry for entry in _MODELS if entry[0] == path]:
+            del _MODELS[stale]
         _MODELS[key] = model
-    return model
+        while len(_MODELS) > MAX_CACHED_MODELS:
+            _MODELS.popitem(last=False)
+        return model
 
 
 class LearnedPpoPolicy(Policy):
     def __init__(self, env: Optional[RailEnv] = None, checkpoint: Path = DEFAULT_CHECKPOINT):
         self.checkpoint = Path(checkpoint)
         self.model = load_actor_critic(self.checkpoint)
-        self.obs_builder: Optional[FastTreeObsBuilder] = None
+        self.obs_builder: Optional[FastTreeObsBuilder | PFChObservationBuilder] = None
         self.last_action_probs: Dict[int, list[float]] = {}
         self.last_observations: Dict[int, np.ndarray] = {}
         self.last_action_seen_counts: Dict[int, list[float]] = {}
@@ -159,9 +273,15 @@ class LearnedPpoPolicy(Policy):
         return DummyObservationBuilder()
 
     def reset(self, env: RailEnv) -> None:
-        builder = FastTreeObsBuilder(max_depth=3, with_action_mask=True)
+        builder = _observation_builder(self.model.observation_schema)
         builder.reset(env)
         self.obs_builder = builder
+        if self.model.observation_schema == UC2_CONTEXT_OBSERVATION_SCHEMA:
+            # Branch factories also enter through reset(). Keep native/deep
+            # forks as compact as live sessions without sharing env builders.
+            native_builder = self.build_observation_builder()
+            native_builder.reset(env)
+            env.obs_builder = native_builder
         self.last_action_probs = {}
         self.last_observations = {}
         self.last_action_seen_counts = {}
@@ -172,14 +292,26 @@ class LearnedPpoPolicy(Policy):
         self.last_action_seen_count_uncertainty = {}
 
     def act_many(self, handles, observations=None, **kwargs):
+        return self.infer_prepared(self.prepare_inference(handles))
+
+    def prepare_inference(self, handles) -> tuple[list[int], np.ndarray, int]:
+        """Capture a private feature batch while the live environment is stable."""
         handles = list(handles)
         if not handles:
-            return {}
+            return handles, np.empty((0, 0), dtype=np.float32), 0
         if self.obs_builder is None:
             raise RuntimeError("LearnedPpoPolicy.reset(env) must run before act_many")
-        obs = np.stack([np.asarray(self.obs_builder.get(h), dtype=np.float32) for h in handles])
-        features = torch.from_numpy(obs[:, :OBS_SIZE])
-        mask = torch.from_numpy(obs[:, OBS_SIZE:OBS_SIZE + N_ACTIONS])
+        observations = self.obs_builder.get_many(handles)
+        obs = np.stack([np.asarray(observations[h], dtype=np.float32) for h in handles])
+        return handles, obs, self.obs_builder.OBSERVATION_DIM
+
+    def infer_prepared(self, prepared: tuple[list[int], np.ndarray, int]):
+        """Infer from an owned batch without reading the environment or builder."""
+        handles, obs, obs_size = prepared
+        if not handles:
+            return {}
+        features = self._blinded(torch.from_numpy(obs[:, :obs_size]))
+        mask = torch.from_numpy(obs[:, obs_size:obs_size + N_ACTIONS])
         with torch.no_grad():
             logits, _, log_seen_counts = self.model.forward_with_experience(features)
             logits = logits.masked_fill(mask < 0.5, float("-inf"))
@@ -191,8 +323,10 @@ class LearnedPpoPolicy(Policy):
         self.last_action_probs = {h: probs[i].tolist() for i, h in enumerate(handles)}
         self.last_observations = {h: obs[i] for i, h in enumerate(handles)}
         for i, handle in enumerate(handles):
-            key = experience_state_key(obs[i, :OBS_SIZE], obs[i, OBS_SIZE:OBS_SIZE + N_ACTIONS])
-            stored = self.model.experience_counts.get(key)
+            stored = None
+            if obs_size == OBS_SIZE:
+                key = experience_state_key(obs[i, :obs_size], obs[i, obs_size:obs_size + N_ACTIONS])
+                stored = self.model.experience_counts.get(key)
             if stored is not None:
                 executed = list(stored.get("executed", [0] * N_ACTIONS))
                 simulated = list(stored.get("simulated", [0] * N_ACTIONS))
@@ -230,23 +364,35 @@ class LearnedPpoPolicy(Policy):
         """Estimate V(s) for a handle in the supplied environment state."""
         builder = self.obs_builder
         if builder is None or builder.env is not env:
-            builder = FastTreeObsBuilder(max_depth=3, with_action_mask=True)
+            builder = _observation_builder(self.model.observation_schema)
             builder.reset(env)
         observation = np.asarray(builder.get(handle), dtype=np.float32)
-        features = torch.from_numpy(observation[:OBS_SIZE]).unsqueeze(0)
+        features = self._blinded(torch.from_numpy(observation[:builder.OBSERVATION_DIM]).unsqueeze(0))
         with torch.no_grad():
             _, value = self.model(features)
         return float(value.item())
+
+    def _blinded(self, features: torch.Tensor) -> torch.Tensor:
+        """Zero the feature ranges the checkpoint declares it must not read."""
+        blind = getattr(self.model, "blind_inputs", ())
+        if not blind:
+            return features
+        features = features.clone()
+        for start, end in blind:
+            features[:, start:end] = 0
+        return features
 
     def intervention_features(self, handle: int) -> Optional[dict]:
         """What the policy saw and wanted for `handle` in the last step — the
         state half of an intervention record (app/core/intervention_log.py)."""
         obs = self.last_observations.get(handle)
-        if obs is None:
+        builder = self.obs_builder
+        if obs is None or builder is None:
             return None
+        obs_size = builder.OBSERVATION_DIM
         return {
-            "obs": obs[:OBS_SIZE].round(5).tolist(),
-            "mask": obs[OBS_SIZE:OBS_SIZE + N_ACTIONS].tolist(),
+            "obs": obs[:obs_size].round(5).tolist(),
+            "mask": obs[obs_size:obs_size + N_ACTIONS].tolist(),
             "ai_probs": [round(p, 5) for p in self.last_action_probs.get(handle, [])],
             "policy": self.get_name(),
         }
