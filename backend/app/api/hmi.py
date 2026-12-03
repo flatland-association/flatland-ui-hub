@@ -975,7 +975,10 @@ def get_scenarios(
         logging.getLogger(__name__).warning(
             "ScenarioBuilder failed for session %s: %r", session_id, e,
         )
-        return mock_generate_scenarios(session_id, _step_for(session_id))
+        # Not `_step_for`: a forecast cancelled because its session was
+        # deleted meanwhile (a tour restart replaces it) would turn into a 404
+        # for a request that was valid when it was sent.
+        return mock_generate_scenarios(session_id, elapsed)
 
     options = scenarios_to_options(scenarios, env=env)
     # Cache BOTH shapes from this single compute run, so a subsequent

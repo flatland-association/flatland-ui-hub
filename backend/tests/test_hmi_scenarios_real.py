@@ -86,3 +86,22 @@ def test_scenarios_invalid_handle_returns_422():
 def test_scenarios_unknown_session_returns_404():
     r = client.get("/session/does-not-exist/hmi/scenarios")
     assert r.status_code == 404
+
+
+def test_scenarios_deleted_while_computing_answers_without_404(monkeypatch):
+    """A tour restart deletes the session while its rollouts run: the request,
+    valid when it was sent, falls back instead of answering 404."""
+    from app.core.scenario_builder import ScenarioBuilder
+    from app.core.env_guard import ForecastCancelled
+
+    sid = _make_session()
+    _drive(sid, steps=5)
+
+    def delete_then_cancel(self, *args, **kwargs):
+        assert client.delete(f"/session/{sid}").status_code == 200
+        raise ForecastCancelled("session deleted")
+
+    monkeypatch.setattr(ScenarioBuilder, "generate_scenarios", delete_then_cancel)
+    r = client.get(f"/session/{sid}/hmi/scenarios")
+    assert r.status_code == 200, r.text
+    assert isinstance(r.json(), list)
