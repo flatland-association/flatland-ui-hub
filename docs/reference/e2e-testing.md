@@ -60,7 +60,7 @@ test without editing the suite. The coverage guard fails if one is missing.
 | `experiments.spec.ts` | Experiments door: every `STUDY_CONDITIONS` entry. Without a fixed scenario: every preset with a plan, once with no disturbances and once with all ticked | 10 |
 | `languages.spec.ts` | EN, DE, FR: the start screen, and one full flow per door driven by clicks | 12 |
 | `hash-screens.spec.ts` | `#/widgets`, `#/algorithms`, `#/scenarios`, `#/contribute`, `#/infrastructure-builder`, `#/designer` load with no console errors | 6 |
-| `coverage.spec.ts` | Coverage guard: the case lists match `TOURS`, `STUDY_CONDITIONS`, the `InteractionMode` union, `LAYOUT_PRESETS` and the backend presets | 5 |
+| `coverage.spec.ts` | Coverage guard: the case lists match `TOURS`, `STUDY_CONDITIONS`, the `InteractionMode` union, `LAYOUT_PRESETS` and the backend presets (Build door; experiment-only presets through a tested study condition) | 6 |
 | `dispatcher.spec.ts` | Baseline/Delayed UI–batch parity, pause, takeover, train markers; two prepared one-click demos and actual action bubbles (Director is `@slow`) | 5 |
 | `smoke.spec.ts` | The start screen renders | 1 |
 

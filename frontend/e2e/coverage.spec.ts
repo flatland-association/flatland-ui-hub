@@ -47,12 +47,29 @@ test.describe('Coverage guard', () => {
   });
 
   test('every backend scenario preset has a Build-door test in every mode', () => {
-    const presets = scenarioPresets().map((p) => p.id);
+    // Experiment-only presets are not offered in the Build door; the next
+    // test checks that a tested study condition runs them.
+    const presets = scenarioPresets()
+      .filter((p) => !p.experimentOnly)
+      .map((p) => p.id);
     expect(presets.length, 'backend scenario presets found').toBeGreaterThan(0);
     for (const mode of MODES) {
       const networks = BUILD_CASES.filter((c) => c.mode === mode).map((c) => c.network);
       expect(sorted(networks), `networks tested in ${mode}`).toEqual(sorted(BUILD_NETWORKS));
     }
     expect(BUILD_NETWORKS, 'backend presets in the Build-door networks').toEqual(expect.arrayContaining(presets));
+  });
+
+  test('every experiment-only scenario preset is run by a tested study condition', () => {
+    const experimentOnly = scenarioPresets()
+      .filter((p) => p.experimentOnly)
+      .map((p) => p.id);
+    const named = CONDITION_CASES.flatMap((c) => [
+      c.scenarioId,
+      ...(c.condition.legs ?? []).map((leg) => leg.scenarioId),
+    ]);
+    expect(sorted(named), 'experiment-only presets named by the tested conditions').toEqual(
+      expect.arrayContaining(sorted(experimentOnly)),
+    );
   });
 });
