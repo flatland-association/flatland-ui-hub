@@ -61,6 +61,8 @@ export const STOCK_PANEL_TITLES: Readonly<Record<string, string>> = {
   'Action options': 'panels.planAiHuman',
   'Risk & Uncertainty': 'panels.riskUncertainty',
   'AI Activity': 'panels.aiActivity',
+  'Autonomy Map': 'panels.autonomyMap',
+  'Optimization Monitor': 'panels.optimizationMonitor',
   'Goal Achievement': 'panels.goalAchievement',
   'Strategy Options (A/B/C)': 'panels.strategyOptions',
   'Strategy Impact Forecast': 'panels.strategyForecast',
