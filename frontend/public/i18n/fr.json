@@ -440,6 +440,7 @@
     },
     "director-oversight": {
       "name": "Walensee : superviser l’IA (Director)",
+      "short": "Walensee : superviser l’IA",
       "description": "Mode Director sur le corridor du Walensee, avec un train qui entre en retard dans la section à voie unique. La carte d’autonomie montre qui décide quoi dans ce mode, le moniteur d’optimisation quel type de plan conduit les trains, quand il a été remplacé pour la dernière fois et ce que le modèle ne voit pas. Environ 8 min, sans questionnaire."
     }
   },
@@ -814,6 +815,8 @@
     "planAiHuman": "Options d'action",
     "riskUncertainty": "Risque et incertitude",
     "aiActivity": "Activité de l’IA",
+    "autonomyMap": "Carte d’autonomie",
+    "optimizationMonitor": "Moniteur d’optimisation",
     "goalAchievement": "Atteinte des objectifs",
     "strategyOptions": "Options de stratégie (A/B/C)",
     "strategyForecast": "Prévision de l’effet de la stratégie",

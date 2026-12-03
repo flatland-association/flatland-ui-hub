@@ -440,6 +440,7 @@
     },
     "director-oversight": {
       "name": "Walensee: die KI beaufsichtigen (Director)",
+      "short": "Walensee: die KI beaufsichtigen",
       "description": "Director-Modus auf dem Walensee-Korridor mit einem Zug, der verspätet in den Einspurabschnitt fährt. Die Autonomie-Karte zeigt, wer in diesem Modus was entscheidet, der Optimierungs-Monitor, welche Art von Plan die Züge fährt, wann er zuletzt ersetzt wurde und was das Modell nicht sieht. Etwa 8 Min., keine Umfrage."
     }
   },
@@ -814,6 +815,8 @@
     "planAiHuman": "Handlungsoptionen",
     "riskUncertainty": "Risiko & Unsicherheit",
     "aiActivity": "KI-Aktivität",
+    "autonomyMap": "Autonomie-Karte",
+    "optimizationMonitor": "Optimierungs-Monitor",
     "goalAchievement": "Zielerreichung",
     "strategyOptions": "Strategieoptionen (A/B/C)",
     "strategyForecast": "Prognose der Strategiewirkung",

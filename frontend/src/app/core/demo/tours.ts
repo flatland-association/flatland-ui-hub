@@ -397,6 +397,7 @@ export const TOURS: Tour[] = [
     // one measured for Director; its opening step is not carried over, since
     // the A/B/C choice is not this tour's point.
     id: 'director-oversight',
+    group: 'director',
     name: 'Walensee: supervise the AI (Director)',
     description:
       'Director mode on the Walensee corridor with a train running late into the single-track section. The Autonomy Map shows who decides what in this mode, the Optimization Monitor what kind of plan drives the trains, when it was last replaced and what the model does not see. About 8 min, no survey.',
@@ -404,7 +405,6 @@ export const TOURS: Tour[] = [
     layout: 'preset-director-oversight',
     infrastructureId: 'pf-ch-wn-wal-long-approach',
     disturbanceIds: ['e1-late-into-the-section'],
-    mapFocusCols: [69, 126],
     surveyAfterEachMode: false,
     expectedMinutes: 8,
     playSpeedLevel: 2,
