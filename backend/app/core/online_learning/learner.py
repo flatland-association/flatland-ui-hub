@@ -702,18 +702,12 @@ class OnlineLearner:
         it as `lab:online-ppo`; running sessions pick it up on their next step."""
         if not self.publish_enabled:
             return
-        path = lab_checkpoints.checkpoint_path(PUBLISHED_NAME)
-        path.parent.mkdir(parents=True, exist_ok=True)
         meta = {"observation_schema": OBSERVATION_SCHEMA, "kind": "online", "label": f"Online PPO (v{version})", "version": version, "run_id": self.run_id,
                 "init": self.cfg.init, "eval": {k: v for k, v in self.stable_eval.items() if k != "per_episode"},
             "experience_updates": self.experience_updates,
             "experience_state_count": len(self.experience_counts),
                 "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-        tmp = path.with_suffix(".pt.tmp")
-        torch.save({"model": {k: v.detach().cpu() for k, v in self.model.state_dict().items()},
-                "meta": meta, "experience_counts": dict(self.experience_counts)}, tmp)
-        tmp.replace(path)
-        lab_checkpoints.write_meta(path, meta)
+        write_published_checkpoint(self.model, meta, self.experience_counts)
 
     def _audit(self, entry: dict) -> None:
         with self.audit_path.open("a", encoding="utf-8") as fh:
@@ -770,3 +764,26 @@ class OnlineLearner:
 
     def close(self) -> None:
         self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def write_published_checkpoint(model: ActorCritic, meta: dict, experience_counts) -> Path:
+    """Write `model` as lab/checkpoints/online-ppo.pt (`lab:online-ppo`)."""
+    path = lab_checkpoints.checkpoint_path(PUBLISHED_NAME)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".pt.tmp")
+    torch.save({"model": {k: v.detach().cpu() for k, v in model.state_dict().items()},
+                "meta": meta, "experience_counts": dict(experience_counts)}, tmp)
+    tmp.replace(path)
+    lab_checkpoints.write_meta(path, meta)
+    return path
+
+
+def publish_untrained_checkpoint() -> Path:
+    """An untrained `lab:online-ppo`, as a fresh learner run publishes it, for
+    a backend without one (the E2E suite's throwaway lab directory)."""
+    model = ActorCritic()
+    meta = {"observation_schema": OBSERVATION_SCHEMA, "kind": "online", "label": "Online PPO (v0)",
+            "version": 0, "run_id": "untrained", "init": "scratch", "eval": {},
+            "experience_updates": 0, "experience_state_count": 0,
+            "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    return write_published_checkpoint(model, meta, {})

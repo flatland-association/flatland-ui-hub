@@ -144,6 +144,12 @@ interface Fixtures {
   backendErrors: BackendErrors;
   /** Auto: restarts per file when asked, and names backend errors on failure. */
   backendCheck: void;
+  /**
+   * An untrained `lab:online-ppo` for the length of the test: the Agent
+   * Inspector's decision rows evaluate it, and the throwaway lab directory has
+   * none. Against `E2E_BASE_URL` the app's own lab is used as it is.
+   */
+  onlinePpo: void;
 }
 
 interface WorkerFixtures {
@@ -183,6 +189,14 @@ export const test = base.extend<Fixtures & Options, WorkerFixtures>({
   },
   backendErrors: async ({}, use) => {
     await use(new BackendErrors());
+  },
+  onlinePpo: async ({ backend }, use) => {
+    backend?.publishUntrainedOnlinePpo();
+    try {
+      await use();
+    } finally {
+      backend?.removeOnlinePpo();
+    }
   },
   backendCheck: [
     async ({ backend, backendErrors }, use, testInfo) => {

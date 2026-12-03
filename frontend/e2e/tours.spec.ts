@@ -50,7 +50,7 @@ test.describe('Introduction door', () => {
     });
   }
 
-  test('three-modes-original · agent decision disclosures', async ({ welcome, intro, work, guard }) => {
+  test('three-modes-original · agent decision disclosures', async ({ onlinePpo: _onlinePpo, welcome, intro, work, guard }) => {
     const setup = 'tour three-modes-original · agent decision disclosures';
     const created = welcome.waitForAutoStart(setup);
     await welcome.goto('#/tour/three-modes-original/start');
