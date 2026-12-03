@@ -22,7 +22,7 @@ from app.core.director_objectives import DIRECTOR_STRATEGY_PRESETS
 from app.core.env_step import step_env
 from app.core.dispatcher_driver import playback, run_in_worker, interrupted
 from app.core.dispatcher import before_step as dispatcher_before_step, identity, require_human
-from app.core.pf_ch_control import preflight_policy, is_specialist_policy
+from app.core.pf_ch_control import actor_transaction, preflight_policy, is_specialist_policy
 from app.core.scenario_presets import check_session_request, list_presets, preset_image, preset_video, select_disturbances
 from app.models.session import (
     SessionCreateRequest,
@@ -536,6 +536,18 @@ async def step(session_id: str, req: StepRequest):
     session = session_manager.get(session_id)
     if not session:
         raise HTTPException(404, f"Session {session_id} not found")
+    if not session.dispatcher and not _is_done(session.env):
+        # Validate before the transaction (as `_step_sync` does again): a
+        # refused step must not stop Play.
+        if not ensure_policy_enabled(session, req.policy):
+            raise HTTPException(400, f"Policy '{req.policy}' is not enabled for this session")
+        preflight_policy(session.env, req.policy)
+    async with actor_transaction(session, req.policy):
+        return await _step_session(session_id, session, req)
+
+
+async def _step_session(session_id: str, session, req: StepRequest):
+    """`step` once validated, inside its actor transaction."""
     try:
         if session.dispatcher:
             result = await run_in_worker(session, lambda: _step_sync(session_id, req))
@@ -689,7 +701,7 @@ class ScenarioPoliciesUpdateRequest(BaseModel):
 
 
 @router.post("/{session_id}/policy")
-def set_session_policy(session_id: str, req: PolicyChangeRequest):
+async def set_session_policy(session_id: str, req: PolicyChangeRequest):
     """Switch the active policy for a session without stepping.
     Subsequent steps and /hmi/scenarios use this as baseline."""
     session = session_manager.get(session_id)
@@ -699,12 +711,17 @@ def set_session_policy(session_id: str, req: PolicyChangeRequest):
     if not ensure_policy_enabled(session, req.policy):
         raise HTTPException(400, f"Policy '{req.policy}' is not enabled for this session")
     preflight_policy(session.env, req.policy)
-    # A deliberate switch ends an accepted AI plan (plan_policy.accept_trainrun_plan).
-    if req.policy != PLAN_POLICY_ID:
-        revert_accepted_plan(session.env)
-    session.policy = req.policy
-    _invalidate_scenario_forecasts(session_id)
-    return {"session_id": session_id, "policy": session.policy}
+    async with actor_transaction(session, req.policy) as actor_change:
+        if actor_change:
+            from app.core.play_manager import play_manager
+
+            await play_manager.stop(session_id)
+        # A deliberate switch ends an accepted AI plan (plan_policy.accept_trainrun_plan).
+        if req.policy != PLAN_POLICY_ID:
+            revert_accepted_plan(session.env)
+        session.policy = req.policy
+        _invalidate_scenario_forecasts(session_id)
+        return {"session_id": session_id, "policy": session.policy}
 
 
 def _invalidate_scenario_forecasts(session_id: str) -> None:

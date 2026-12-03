@@ -13,6 +13,15 @@ import { DECISION_LOG_CAP } from './decision-log';
 import type { ContentionGroup, ContentionsResponse } from './events/event-types';
 import { DEFAULT_DISPATCHER, DispatcherState } from './dispatcher';
 
+/** The catalog as `/policies` serves it: the RL drivers are specialists
+ *  (backend `PolicySpec.bundle`). */
+function knowCatalog(store: SessionStore, list: Partial<PolicyInfo>[] = [
+  { id: 'deadlock_avoidance', show_in_ui: true, is_default: true },
+  { id: 'pf_ch_rl', show_in_ui: true, specialist: true },
+]): void {
+  (store as unknown as { _policies: { set(v: PolicyInfo[]): void } })._policies.set(list as PolicyInfo[]);
+}
+
 describe('SessionStore — selected forecast contention', () => {
   let store: SessionStore;
   let responses: Subject<ContentionsResponse>[];
@@ -406,10 +415,20 @@ describe('SessionStore stepping', () => {
     expect(store.error()).toBe('stop failed');
   });
 
-  it('preserves the selected PF-CH RL driver when entering Director', () => {
-    const setPolicy = spyOn(api, 'setPolicy');
-    store.session.set({ id: 'rl', width: 191, height: 9, num_agents: 16 });
-    store.setActivePolicy('pf_ch_rl');
+  /** Open the PF-CH RL tour's session: the tour pins `pf_ch_rl` (`Tour.policy`). */
+  function openPinnedRl(): jasmine.Spy {
+    knowCatalog(store);
+    spyOn(api, 'createSession').and.returnValue(of({ id: 'rl', width: 191, height: 9, num_agents: 16 }));
+    const setPolicy = spyOn(api, 'setPolicy').and.callFake((session_id, policy) => of({ session_id, policy }));
+    spyOn(TestBed.inject(WebSocketService), 'connect');
+    spyOn(store, 'refreshState');
+    store.newSession({ policy: 'pf_ch_rl' });
+    setPolicy.calls.reset();
+    return setPolicy;
+  }
+
+  it('preserves the pinned PF-CH RL driver when entering Director', () => {
+    const setPolicy = openPinnedRl();
 
     store.setInteractionMode('director');
 
@@ -419,11 +438,9 @@ describe('SessionStore stepping', () => {
     expect(store.playing()).toBeFalse();
   });
 
-  it('pauses on leaving Director while preserving the PF-CH RL driver', () => {
-    const setPolicy = spyOn(api, 'setPolicy');
+  it('pauses on leaving Director while preserving the pinned PF-CH RL driver', () => {
+    const setPolicy = openPinnedRl();
     spyOn(api, 'pause').and.returnValue(of({ session_id: 'rl', playing: false, busy: false }));
-    store.session.set({ id: 'rl', width: 191, height: 9, num_agents: 16 });
-    store.setActivePolicy('pf_ch_rl');
     store.setInteractionMode('director');
     store.playing.set(true);
 
@@ -434,6 +451,45 @@ describe('SessionStore stepping', () => {
     expect(store.activePolicy()).toBe('pf_ch_rl');
     expect(store.optionPresentation()).toBe('neutral');
     expect(setPolicy).not.toHaveBeenCalled();
+  });
+
+  it('runs Director with its planner when the RL driver was picked, not pinned', () => {
+    knowCatalog(store);
+    spyOn(api, 'setPolicy').and.callFake((session_id, policy) => of({ session_id, policy }));
+    store.session.set({ id: 'rl', width: 191, height: 9, num_agents: 16 });
+    store.setActivePolicy('pf_ch_rl');
+
+    store.setInteractionMode('director');
+
+    expect(api.setPolicy).toHaveBeenCalledWith('rl', 'goal_directed');
+  });
+
+  it('opens a tour with a policy only once the catalog is known', () => {
+    const catalog = new Subject<PolicyInfo[]>();
+    spyOn(api, 'listPolicies').and.returnValue(catalog);
+    const create = spyOn(api, 'createSession').and.returnValue(of({ id: 'rl', width: 191, height: 9, num_agents: 16 }));
+    spyOn(api, 'setPolicy').and.returnValue(new Subject());
+
+    store.newSession({ policy: 'pf_ch_rl' });
+    expect(create).not.toHaveBeenCalled();
+    expect(store.loading()).toBeTrue();
+
+    catalog.next([{ id: 'pf_ch_rl', show_in_ui: true, specialist: true } as PolicyInfo]);
+    catalog.complete();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(store.isSpecialistPolicy('pf_ch_rl')).toBeTrue();
+  });
+
+  it('drops a deferred tour opening that a newer session superseded', () => {
+    const catalog = new Subject<PolicyInfo[]>();
+    spyOn(api, 'listPolicies').and.returnValue(catalog);
+    spyOn(api, 'createSession').and.returnValue(new Subject());
+
+    store.newSession({ policy: 'pf_ch_rl' });
+    store.endSession();
+    catalog.next([]);
+    catalog.complete();
+    expect(api.createSession).not.toHaveBeenCalled();
   });
 
   it('still enters Director with its planner and restores a non-RL policy on leaving', () => {
@@ -450,6 +506,7 @@ describe('SessionStore stepping', () => {
   });
 
   it('waits for the pinned policy before opening a new RL session', () => {
+    knowCatalog(store);
     const accepted = new Subject<{ session_id: string; policy: string }>();
     spyOn(api, 'createSession').and.returnValue(of({
       id: 'rl', width: 191, height: 9, num_agents: 16, has_plan: true, active_policy: 'plan',
@@ -480,6 +537,7 @@ describe('SessionStore stepping', () => {
   });
 
   it('does not open or revert to PP if the requested RL policy is unavailable', () => {
+    knowCatalog(store);
     const accepted = new Subject<{ session_id: string; policy: string }>();
     spyOn(api, 'createSession').and.returnValue(of({
       id: 'rl', width: 191, height: 9, num_agents: 16, has_plan: true, active_policy: 'plan',
@@ -505,6 +563,7 @@ describe('SessionStore stepping', () => {
   });
 
   it('ignores a policy acknowledgement after the requested session ended', () => {
+    knowCatalog(store);
     const accepted = new Subject<{ session_id: string; policy: string }>();
     spyOn(api, 'createSession').and.returnValue(of({ id: 'rl', width: 191, height: 9, num_agents: 16 }));
     spyOn(api, 'setPolicy').and.returnValue(accepted);
@@ -521,6 +580,7 @@ describe('SessionStore stepping', () => {
   });
 
   it('does not recover a failed RL step using an enabled PP policy', () => {
+    knowCatalog(store);
     spyOn(api, 'step').and.returnValue(throwError(() => new Error('Policy pf_ch_rl is not enabled')));
     const fallback = spyOn(api, 'getScenarioPolicies');
     store.session.set({ id: 'rl', width: 191, height: 9, num_agents: 16 });
@@ -536,6 +596,7 @@ describe('SessionStore stepping', () => {
   });
 
   it('does not recover failed RL playback using an enabled PP policy', () => {
+    knowCatalog(store);
     spyOn(api, 'play').and.returnValue(throwError(() => new Error('Policy pf_ch_rl is not enabled')));
     const fallback = spyOn(api, 'getScenarioPolicies');
     store.session.set({ id: 'rl', width: 191, height: 9, num_agents: 16 });
@@ -550,13 +611,15 @@ describe('SessionStore stepping', () => {
     expect(store.playing()).toBeFalse();
   });
 
-  it('keeps an unavailable RL selection when an older server offers only the planner', () => {
+  it('keeps an unavailable RL selection when the server offers only the planner', () => {
     const planner: PolicyInfo = {
       id: 'goal_directed', label: 'Planner', description: '', is_default: true, show_in_ui: true,
       supports_scenarios: true, family: 'hybrid', deterministic: true, role: 'operational',
       observation: '', at_conflict: '', provenance: '', licence: '', grounding: '',
     };
-    spyOn(api, 'listPolicies').and.returnValue(of([planner]));
+    // The catalog still names the specialist, but no longer offers it (`show_in_ui`).
+    const hiddenRl = { ...planner, id: 'pf_ch_rl', is_default: false, show_in_ui: false, specialist: true } as PolicyInfo;
+    spyOn(api, 'listPolicies').and.returnValue(of([planner, hiddenRl]));
     const accepted = new Subject<{ session_id: string; policy: string }>();
     spyOn(api, 'createSession').and.returnValue(of({ id: 'rl', width: 191, height: 9, num_agents: 16 }));
     spyOn(api, 'setPolicy').and.returnValue(accepted);
@@ -575,8 +638,8 @@ describe('SessionStore stepping', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it('pauses an active RL session if its policy disappears from the catalog', () => {
-    spyOn(api, 'listPolicies').and.returnValue(of([]));
+  it('pauses an active RL session if the catalog no longer offers its policy', () => {
+    spyOn(api, 'listPolicies').and.returnValue(of([{ id: 'pf_ch_rl', show_in_ui: false, specialist: true } as PolicyInfo]));
     spyOn(api, 'pause').and.returnValue(of({ session_id: 'rl', playing: false, busy: false }));
     store.session.set({ id: 'rl', width: 191, height: 9, num_agents: 16 });
     store.setActivePolicy('pf_ch_rl');

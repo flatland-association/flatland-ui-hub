@@ -16,7 +16,7 @@ from app.core import intervention_log, lab_session
 from app.core.override_manager import override_manager
 from app.core.notification_manager import notification_manager
 from app.core.proposal_agents.registry import proposal_agent_for
-from app.core.pf_ch_control import command_lock
+from app.core.pf_ch_control import command_transaction
 from app.core import proposal_preview
 from app.core.route_overrides import (
     REROUTE_ACTION,
@@ -56,10 +56,11 @@ class OverrideRequest(BaseModel):
 
 
 def _policy_factory_for(policy_id: str):
-    # Bounded RL actors are deliberately excluded from the general scenario
+    # Specialists are deliberately excluded from the general scenario
     # catalogue, but a forecast must still follow the actual selected Driver.
-    if policy_id in {"uc2_rl", "pf_ch_rl"}:
-        return get_policy_spec(policy_id).branch_factory
+    spec = get_policy_spec(policy_id)
+    if spec is not None and spec.specialist:
+        return spec.branch_factory
     factories = scenario_policy_factories()
     return factories.get(policy_id, factories["deadlock_avoidance"])
 
@@ -517,18 +518,20 @@ def _arrivals(res) -> dict:
 
 
 def proposal_arrival_reference(env) -> dict[int, int]:
-    """Keep native UC2 deadlines as yardstick even after accepting an AI plan."""
-    from app.policies.learned import uc2_roam_bundle
+    """The yardstick of every course: the trains' deadlines, and the arrivals of
+    the plan the scenario shipped.
 
+    An accepted AI course is never the yardstick, or it would grade itself. On a
+    scenario that shipped no plan (the native UC2 ones), accepting one stashes no
+    timetable (`install_trainrun_plan`), so the deadlines stay the only reference.
+    """
     deadlines = {}
     for agent in env.agents:
         latest = getattr(agent, "latest_arrival", None)
         if latest is not None and math.isfinite(float(latest)):
             deadlines[int(agent.handle)] = int(latest)
-    if ((env.height, env.width) in {(6, 25), (8, 78)}
-            and uc2_roam_bundle.compatibility_error(env) is None):
+    if plan_accepted(env) and getattr(env, "_baseline_trainrun_plan", None) is None:
         return deadlines
-    # Explicit scenario trainruns retain their original timetable reference.
     planned = dict(planned_arrival_steps(env))
     return {**deadlines, **planned}
 
@@ -834,7 +837,7 @@ MAX_LEAD_STEPS = 60
 
 
 def _capture_proposal_source(session, handle, action, option, alternatives, via=None, start=None, lead_steps=0):
-    """Capture synchronously on ASGI while command_lock protects the live state."""
+    """Capture synchronously on ASGI while the session's command lock protects the live state."""
     if handle < 0 or handle >= len(session.env.agents):
         raise HTTPException(404, f"Agent {handle} not found")
     if action is not None and action not in (0, 1, 2, 3, 4):
@@ -940,13 +943,7 @@ def _evaluate_proposals_unchecked(captured):
 
     agent = proposal_agent_for(snapshot)
     elapsed = int(getattr(env, "_elapsed_steps", 0) or 0)
-    max_ep = int(getattr(env, "_max_episode_steps", 0) or 0)
-    if agent.id == "uc2_rl":
-        horizon = max(0, max_ep - elapsed) if max_ep else 200
-    else:
-        # Keep ordinary PP forecasts bounded as before; full native replay is
-        # the specialised UC2 adviser's contract, not a global cost increase.
-        horizon = min(max(50, max_ep - elapsed) if max_ep else 200, 250)
+    horizon = agent.forecast_horizon(env)
     planned = proposal_arrival_reference(env)
 
     plan_res = _branch_run(env, plan_factory, committed, horizon)
@@ -1063,7 +1060,7 @@ async def get_proposals_endpoint(session_id: str, handle: int, action: int | Non
     session = session_manager.get(session_id)
     if session is None:
         raise HTTPException(404, f"Session {session_id} not found")
-    async with command_lock(session):
+    async with command_transaction(session):
         if session_manager.get(session_id) is not session:
             raise HTTPException(404, f"Session {session_id} not found")
         captured = _capture_proposal_source(session, handle, action, option, alternatives, via, start, lead_steps)
@@ -1079,8 +1076,9 @@ async def apply_proposal_endpoint(session_id: str, req: ProposalApplyRequest):
     if session is None:
         return apply_proposal(session_id, req)
     # Middleware leaves this endpoint's single transaction to us. Validation
-    # and installation are synchronous on ASGI, without an intervening await.
-    async with command_lock(session):
+    # and installation are synchronous on ASGI, without an intervening await;
+    # the session's one command lock serializes them with the play loop's step.
+    async with command_transaction(session):
         return apply_proposal(session_id, req)
 
 

@@ -11,10 +11,10 @@ from flatland.envs.rail_trainrun_data_structures import TrainrunWaypoint, Waypoi
 import pytest
 
 from app.api import overrides, websockets
-from app.core import pf_ch_control, proposal_preview
+from app.core import dispatcher_driver, proposal_preview
 from app.core.override_manager import override_manager
 from app.core.play_manager import play_manager
-from app.core.proposal_agents.uc2_rl import rollout_trainruns
+from app.core.proposal_agents.uc2_rl import UC2RLProposalAgent, rollout_trainruns
 from app.core.session_manager import session_manager
 from app.policies.plan_policy import accept_trainrun_plan, planned_arrival_steps, trainruns_from_env
 
@@ -162,7 +162,8 @@ def test_api_accepts_the_exact_selected_alternative_without_calling_resolver(ses
             raise AssertionError("Exact preview acceptance must not regenerate a proposal")
 
         agent = SimpleNamespace(id="uc2_rl", label="UC2 RL", propose_for=lambda *_: choices,
-                                resolve_for=forbidden)
+                                resolve_for=forbidden,
+                                forecast_horizon=UC2RLProposalAgent().forecast_horizon)
         monkeypatch.setattr(overrides, "proposal_agent_for", lambda _: agent)
         session.env._plan_off_plan = {0}  # a previous course must not poison the replacement
         before = proposal_preview.source_state(session)
@@ -214,7 +215,7 @@ def test_async_forecast_uses_private_root_and_releases_lock_while_worker_is_busy
         task = asyncio.create_task(overrides.get_proposals_endpoint(session.id, 0))
         try:
             assert await asyncio.to_thread(entered.wait, 3)
-            async with pf_ch_control.command_lock(session):
+            async with session.command_lock:
                 session.env._elapsed_steps += 1
             assert not task.done()
             release.set()
@@ -238,7 +239,7 @@ def test_uc2_adviser_dla_play_waits_for_source_capture_lock(monkeypatch):
             task = asyncio.create_task(websockets._play_loop(s.id))
             await asyncio.sleep(0)
             assert not task.done() and not calls
-            pf_ch_control.request_stop(s)
+            dispatcher_driver.request_stop(s)
         try:
             await asyncio.wait_for(task, 3)
             assert not calls

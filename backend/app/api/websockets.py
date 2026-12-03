@@ -26,7 +26,7 @@ from app.core.marey_history import capture_marey_history_snapshot
 from app.core.serializer import serialize_env
 from app.core.ws_manager import ws_manager
 from app.core.play_manager import play_manager, PlayState
-from app.core.pf_ch_control import preflight_policy, is_specialist_policy
+from app.core.pf_ch_control import actor_transaction, preflight_policy, is_specialist_policy
 from app.policies.override_policy import OverridePolicy
 from app.policies.registry import create_driving_policy, create_runtime_policy, driving_policy_id
 from app.core.override_manager import override_manager
@@ -396,6 +396,12 @@ async def play(session_id: str, req: PlayRequest):
         comparison.validate_resume(session, req.comparison_token)
 
     preflight_policy(session.env, req.policy)
+    async with actor_transaction(session, req.policy):
+        return await _play_session(session_id, session, req, comparison)
+
+
+async def _play_session(session_id: str, session, req: PlayRequest, comparison):
+    """`play` once validated, inside its actor transaction."""
     previous = play_manager.get(session_id)
     pf_ch_switch = (not session.dispatcher and previous is not None and previous.policy != req.policy
                     and any(is_specialist_policy(policy) for policy in (previous.policy, req.policy)))
@@ -404,19 +410,6 @@ async def play(session_id: str, req: PlayRequest):
         await play_manager.stop(session_id)
     if not session.dispatcher and any(
             is_specialist_policy(policy) for policy in (req.policy, session.policy, getattr(previous, "policy", None))):
-        effective = previous.policy if previous and play_manager.is_playing(session_id) else req.policy
-        if session.policy != effective or pf_ch_switch:
-            from app.api.sessions import _invalidate_scenario_forecasts
-            session.policy = effective
-            _invalidate_scenario_forecasts(session_id)
-
-    preflight_policy(session.env, req.policy)
-    previous = play_manager.get(session_id)
-    pf_ch_switch = (previous is not None and previous.policy != req.policy
-                    and any(is_specialist_policy(policy) for policy in (previous.policy, req.policy)))
-    if pf_ch_switch:
-        await play_manager.stop(session_id)
-    if any(is_specialist_policy(policy) for policy in (req.policy, session.policy, getattr(previous, "policy", None))):
         effective = previous.policy if previous and play_manager.is_playing(session_id) else req.policy
         if session.policy != effective or pf_ch_switch:
             from app.api.sessions import _invalidate_scenario_forecasts
