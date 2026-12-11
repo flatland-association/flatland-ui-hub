@@ -1375,12 +1375,13 @@ def verify_director_plan(session_id: str):
 
     from flatland.envs.persistence import RailEnvPersister
 
-    from app.policies.goal_based_policies.infrastructure_graph import (
-        build_decision_point_graph,
-    )
     from app.policies.goal_based_policies.search import verify_plan
     from app.policies.goal_based_policies.stations import resolve_stations
-    from app.policies.goal_directed_policy import plan_info, plan_schedules
+    from app.policies.goal_directed_policy import (
+        director_graph,
+        plan_info,
+        plan_schedules,
+    )
 
     session = session_manager.get(session_id)
     if not session:
@@ -1397,7 +1398,8 @@ def verify_director_plan(session_id: str):
         fork, _ = RailEnvPersister.load_new(str(path))
     fork.reset(regenerate_rail=False, regenerate_schedule=False)
 
-    graph = build_decision_point_graph(fork)
+    # The planning graph, intermediate stops included: the schedules name them.
+    graph = director_graph(fork)
     verified = verify_plan(fork, graph, resolve_stations(fork), schedules)
     return {
         "session_id": session_id,
