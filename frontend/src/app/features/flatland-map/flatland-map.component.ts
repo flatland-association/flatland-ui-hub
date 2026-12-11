@@ -194,6 +194,10 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   private dragStartPanX = 0;
   private dragStartPanY = 0;
   private svgRef = viewChild<ElementRef<SVGSVGElement>>('svgRoot');
+  /** The option strip above the SVG and the conflict's sentence in it; both
+   *  only exist while the strip is shown. */
+  private readonly stripRef = viewChild<ElementRef<HTMLElement>>('optionStrip');
+  private readonly conflictNoteRef = viewChild<ElementRef<HTMLElement>>('conflictNote');
   /** The host box, which the HTML overlays are positioned against. */
   private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -440,23 +444,54 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     if (rect.width > 0 && rect.height > 0) {
       this.viewportAspect.set(rect.width / rect.height);
       this.viewportHeight.set(rect.height);
-      // Where the SVG sits inside the host, for overlays that are HTML siblings
-      // of it but carry SVG percentages. See `toHostPercent`.
-      const host = this.hostRef.nativeElement.getBoundingClientRect();
-      if (host.width > 0 && host.height > 0) {
-        this.svgInset.set({
-          top: rect.top - host.top,
-          left: rect.left - host.left,
-          height: rect.height,
-          width: rect.width,
-          hostHeight: host.height,
-          hostWidth: host.width,
-        });
-      }
+      this.updateSvgInset();
     }
   }
 
+  /** Where the SVG sits inside the host, for overlays that are HTML siblings
+   *  of it but carry SVG percentages. See `toHostPercent`. */
+  private updateSvgInset(): void {
+    const rect = this.svgEl?.getBoundingClientRect();
+    const host = this.hostRef.nativeElement.getBoundingClientRect();
+    if (!rect || !(rect.width > 0 && rect.height > 0 && host.width > 0 && host.height > 0)) return;
+    this.svgInset.set({
+      top: rect.top - host.top,
+      left: rect.left - host.left,
+      height: rect.height,
+      width: rect.width,
+      hostHeight: host.height,
+      hostWidth: host.width,
+    });
+  }
+
+  /** The conflict sentence's width as a share of its row, gap included. */
+  private updateConflictNoteWidth(): void {
+    const note = this.conflictNoteRef()?.nativeElement;
+    const row = note?.parentElement?.clientWidth ?? 0;
+    if (!note || row <= 0) return;
+    this.conflictNoteWidthPct.set(((note.offsetWidth + 4) / row) * 100);
+  }
+
   constructor() {
+    // The strip pushes the SVG down, which the SVG's own observer misses when
+    // the map has a fixed height: it moves without resizing. The sentence's
+    // width changes with its text, the language and the time unit, the row's
+    // with the panel. Observed rather than derived, so every cause counts.
+    effect((onCleanup) => {
+      const strip = this.stripRef()?.nativeElement;
+      const note = this.conflictNoteRef()?.nativeElement;
+      const update = () => {
+        this.updateSvgInset();
+        this.updateConflictNoteWidth();
+      };
+      untracked(update);
+      if (!strip || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(update);
+      observer.observe(strip);
+      if (note) observer.observe(note);
+      onCleanup(() => observer.disconnect());
+    });
+
     effect(() => {
       const agents = this.agents();
       const step = this.store.elapsedSteps();
@@ -954,7 +989,7 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     // bar 574–1227 px and label 1059–1269, so its opaque plate erased the bar's
     // last 168 px; at another zoom the bar ended at 845 and the label sat alone
     // at the edge, reading as a stray caption.
-    return box ? { ...lane, box, note: laneNotePlacement(box) } : null;
+    return box ? { ...lane, box, note: laneNotePlacement(box, this.conflictNoteWidthPct()) } : null;
   });
 
   /**
@@ -971,6 +1006,10 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     top: number; left: number; height: number; width: number;
     hostHeight: number; hostWidth: number;
   } | null>(null);
+
+  /** Measured width of the conflict sentence, in percent of its row. Undefined
+   *  until then, which `laneNotePlacement` answers with its estimate for a count. */
+  private readonly conflictNoteWidthPct = signal<number | undefined>(undefined);
 
   /** Below this the strip would cost more than it explains. */
   private readonly minHeightForLanes = 260;

@@ -1866,7 +1866,6 @@
     "contentionNear": "Conflit près de {{name}}",
     "contentionShortNear": "près de {{name}}",
     "contentionShortCell": "Cellule {{row}}, {{col}}",
-    "contentionShortIn": " · dans {{n}} pas",
     "contentionShortNow": " · maintenant",
     "welcomeTitle": "Bienvenue",
     "welcomeLead": "Configurer et démarrer une nouvelle session Flatland",

@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { UiConfigService } from '../../core/config/ui-config.service';
 import { SessionStore } from '../../core/session.store';
@@ -95,5 +96,75 @@ describe('FlatlandMapComponent — actions at the trains', () => {
     TestBed.inject(UiConfigService).apply({ hidden: ['control.mapTrainActions'] });
     expect(c.trainActionsShown()).toBeFalse();
     expect(c.trainOptions()).toBeNull();
+  });
+});
+
+/** Review of #253: the labels follow what is measured, not a fixed estimate. */
+describe('FlatlandMapComponent — conflict label and option strip', () => {
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 60));
+  const frame = (handles: number[]) => ({
+    kind: 'contention', handles, step: 9, position: null,
+    location: { name: 'WAL 2', kind: 'at' }, window: [[1, 11], [1, 13]],
+  });
+
+  async function setup() {
+    TestBed.configureTestingModule({
+      imports: [FlatlandMapComponent],
+      providers: [...provideTranslocoTesting(), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const store = TestBed.inject(SessionStore);
+    const fixture = TestBed.createComponent(FlatlandMapComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.cssText = 'display:block;width:400px;height:auto;position:relative';
+    document.body.appendChild(host);
+    const c = fixture.componentInstance;
+    const stub = c as unknown as Record<string, unknown>;
+    const strip = signal(false);
+    const lanes = signal<unknown[]>([]);
+    stub['showOptionLanes'] = strip;
+    stub['optionLanes'] = lanes;
+    stub['viewBox'] = () => '0 0 200 100';
+    (stub as { cellSize: number }).cellSize = 10;
+    store.session.set({ id: 's', width: 20, height: 10 } as never);
+    store.contentions.set([frame([1, 2, 3])] as never);
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) { fixture.detectChanges(); await wait(); }
+    };
+    await settle();
+    const svg = host.querySelector('svg.flatland-svg') as SVGElement;
+    svg.style.cssText = 'flex:none;width:400px;height:300px;min-height:0';
+    await settle();
+    const inset = () => (stub['svgInset'] as () => { top: number } | null)()!.top;
+    const actual = () => svg.getBoundingClientRect().top - host.getBoundingClientRect().top;
+    return { c, host, strip, lanes, settle, inset, actual };
+  }
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it('measures the SVG again when the strip appears and leaves', async () => {
+    const { strip, settle, inset, actual } = await setup();
+    const before = actual();
+    strip.set(true);
+    await settle();
+    expect(actual()).toBeGreaterThan(before);
+    expect(inset()).toBeCloseTo(actual(), 0);
+    strip.set(false);
+    await settle();
+    expect(actual()).toBeCloseTo(before, 0);
+    expect(inset()).toBeCloseTo(before, 0);
+  });
+
+  it('places the conflict sentence by its own width, so it stays in the row', async () => {
+    const { c, host, strip, settle } = await setup();
+    strip.set(true);
+    await settle();
+    // The bar ends at 70 % of a 400 px row: the estimate says "after".
+    expect(c.optionLaneContention()!.note.placement).not.toBe('after');
+    const note = host.querySelector('.option-lanes__note--conflict')!.getBoundingClientRect();
+    const row = host.querySelector('.option-lanes__row--conflict')!.getBoundingClientRect();
+    expect(note.right).toBeLessThanOrEqual(row.right + 1);
+    expect(note.left).toBeGreaterThanOrEqual(row.left - 1);
   });
 });
