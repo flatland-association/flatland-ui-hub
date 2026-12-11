@@ -41,7 +41,6 @@ class PPReplanAgent(ProposalAgent):
     )
     used_in = (
         "Contention strategies pp and priority (app/core/contention_strategies.py)",
-        "Timed reroute of one train against the others' forecast (plan_train_against)",
     )
 
     def propose(self, env: RailEnv) -> List[Proposal]:
