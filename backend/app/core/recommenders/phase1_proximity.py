@@ -19,7 +19,7 @@ class Phase1ProximityRecommender(InterventionRecommender):
     label = "Proximity (Phase 1)"
     description = (
         "Flags trains whose path crosses the malfunction's blocked cell before it "
-        "clears; suggests reroute (if a switch is reachable first) or hold."
+        "clears; suggests reroute (if a route to the target avoids every blocked cell) or hold."
     )
     family = "rule-based"
     deterministic = True
@@ -27,8 +27,9 @@ class Phase1ProximityRecommender(InterventionRecommender):
     observation = "RailEnv paths and ETAs"
     at_conflict = (
         "Does not plan. For a malfunction it lists the trains that reach the blocked cell "
-        "before it clears, and per train suggests a reroute when a switch comes first, "
-        "otherwise a hold."
+        "before it clears, and per train suggests a reroute when a complete route to its "
+        "target avoids every blocked cell, otherwise a hold. A switch before the block is "
+        "not enough."
     )
     provenance = "Own implementation (app/core/impact_analysis.py)."
     licence = "Own implementation"

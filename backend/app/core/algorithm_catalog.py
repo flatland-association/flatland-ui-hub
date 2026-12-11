@@ -38,6 +38,8 @@ class CatalogEntry:
     licence: str
     grounding: str
     used_in: Tuple[str, ...]
+    #: Policies only (`PolicySpec.specialist`), as `/policies` reports it.
+    specialist: bool = False
 
 
 def _from_seam(layer: str, algo, is_default: bool) -> CatalogEntry:
@@ -84,6 +86,7 @@ def algorithm_catalog() -> List[CatalogEntry]:
             licence=s.licence,
             grounding=s.grounding,
             used_in=tuple(s.used_in),
+            specialist=s.specialist,
         ))
     active_agent = active_proposal_agent().id
     for a in list_proposal_agents():
