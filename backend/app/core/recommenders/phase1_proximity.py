@@ -19,7 +19,23 @@ class Phase1ProximityRecommender(InterventionRecommender):
     label = "Proximity (Phase 1)"
     description = (
         "Flags trains whose path crosses the malfunction's blocked cell before it "
-        "clears; suggests reroute (if a switch is reachable first) or hold."
+        "clears; suggests reroute (if a route to the target avoids every blocked cell) or hold."
+    )
+    family = "rule-based"
+    deterministic = True
+    role = "operational"
+    observation = "RailEnv paths and ETAs"
+    at_conflict = (
+        "Does not plan. For a malfunction it lists the trains that reach the blocked cell "
+        "before it clears, and per train suggests a reroute when a complete route to its "
+        "target avoids every blocked cell, otherwise a hold. A switch before the block is "
+        "not enough."
+    )
+    provenance = "Own implementation (app/core/impact_analysis.py)."
+    licence = "Own implementation"
+    grounding = (
+        "Phase 1 of the tactical recommendation seam: who is affected comes first, "
+        "a coherent re-plan (PP) and learned recommenders are planned behind it."
     )
 
     def recommend(self, env: RailEnv) -> List[Dict[str, Any]]:

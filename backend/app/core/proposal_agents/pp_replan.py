@@ -18,7 +18,34 @@ from app.planners.replan import replan_from_state, replan_orders
 class PPReplanAgent(ProposalAgent):
     id = "pp_replan"
     label = "PP replan"
-    description = "Prioritized Planning from the current state, one proposal per distinct priority order."
+    description = (
+        "Prioritized Planning from the current state: the distinct feasible courses found "
+        "by trying a bounded set of priority orders."
+    )
+    family = "search-based"
+    deterministic = True
+    role = "operational"
+    observation = "RailEnv transition graph (row, col, heading)"
+    at_conflict = (
+        "The priority order is the decision: trains are planned one after another, each "
+        "around the cells already reserved by those before it. Up to four running trains "
+        "every order is tried, beyond that each train once in front; orders without a "
+        "feasible plan are dropped and equal courses are offered once. Trains standing "
+        "with a malfunction keep their cell reserved while they stand."
+    )
+    provenance = (
+        "AI4REALNET/flatland-blackbox PP solver, vendored unchanged in app/planners/blackbox/; "
+        "the live-episode glue (start from the current state, intermediate stops, "
+        "physical occupancy) is app/planners/replan.py."
+    )
+    licence = "MIT (flatland-blackbox)"
+    grounding = (
+        "The consortium's canonical CBS/PP solver; T3.4 token-based directives — "
+        "negotiate one order, not per-train commands."
+    )
+    used_in = (
+        "Contention strategies pp and priority (app/core/contention_strategies.py)",
+    )
 
     def propose(self, env: RailEnv) -> List[Proposal]:
         return [Proposal(priority=order, trainruns=trainruns) for order, trainruns in replan_orders(env)]
