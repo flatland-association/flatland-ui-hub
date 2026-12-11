@@ -711,10 +711,14 @@ def verify_plan(
     safety_params: SafetyParams = SafetyParams(),
 ) -> Dict[str, object]:
     """Ground truth for a plan: one full episode. Steps `env` to its end —
-    hand in a freshly built env, not one another rollout already used."""
+    hand in a freshly built env, not one another rollout already used.
+
+    The verdict covers every train of the env: one the plan leaves out (no
+    route for it) holds, so it is late and `all_arrived` is False."""
     connections = planned_connections(env, stations)
     result = run_schedules(
-        env, graph, schedules, watch_cells=station_watch_cells(stations)
+        env, graph, schedules, watch_cells=station_watch_cells(stations),
+        fleet=range(len(env.agents)),
     )
     report = evaluate_connections(
         connections, observed_times(stations, result.occupancy)

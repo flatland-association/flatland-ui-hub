@@ -261,3 +261,52 @@ def test_only_the_unroutable_trains_hold_on_olten():
     assert not planned & unroutable
     # Most of the network drives; only a handful of trains can't be routed.
     assert len(unroutable) <= 4
+
+
+# `/director/verify` on such plans (review of #253).
+
+def test_verify_replays_a_plan_through_intermediate_stops():
+    """The replay's graph lacked the stops the schedules name: KeyError."""
+    from fastapi.testclient import TestClient
+
+    from app.core.session_manager import session_manager
+    from app.main import app
+
+    client = TestClient(app)
+    created = client.post(
+        "/session", json={"scenario_preset_id": "ecml2026-scene1-level0"})
+    assert created.status_code == 200, created.text
+    sid = created.json()["id"]
+    try:
+        env = session_manager.get(sid).env
+        assert len(env.agents) == 6  # the preset, not the default network
+        GoalDirectedPolicy(env)
+        response = client.post(f"/session/{sid}/director/verify")
+        assert response.status_code == 200, response.text
+    finally:
+        client.delete(f"/session/{sid}")
+
+
+def test_verify_counts_the_trains_the_plan_leaves_out():
+    """A train without a route holds, so the fleet has not arrived, however
+    well the scheduled trains do."""
+    from app.policies.goal_based_policies.dataset import (
+        Layout, build_layout_env, plan_all_lines,
+    )
+    from app.policies.goal_based_policies.search import verify_plan
+
+    def verified(left_out):
+        env = build_layout_env(Layout(index=0, seed=2001, size=30, cities=2), 4)
+        graph = module.director_graph(env)
+        schedules = [s for s in plan_all_lines(env, graph) if s.handle == 0]
+        return verify_plan(env, graph, [], [] if left_out else schedules), env
+
+    alone, env = verified(left_out=False)
+    nobody, _ = verified(left_out=True)
+    assert alone["all_arrived"] is False
+    assert nobody["all_arrived"] is False
+    # Every train of the env is charged until the end of the episode.
+    expected = sum(
+        max(0, int(env._max_episode_steps) - int(a.latest_arrival)) for a in env.agents)
+    assert nobody["total_delay"] == expected > 0
+    assert 0 < alone["total_delay"] < expected

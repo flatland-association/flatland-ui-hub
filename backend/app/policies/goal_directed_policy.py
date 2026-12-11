@@ -48,11 +48,13 @@ from app.policies.goal_based_policies.schedule import (
     plan_line,
 )
 
-def _director_graph(env: RailEnv):
+
+def director_graph(env: RailEnv):
     """The decision-point graph the Director plans on, with every stop of
     every train's line as a node. Without the intermediate stops a leg to a
     waypoint that is neither a switch decision nor an origin/target cell has
-    nothing to route to (the ECML scene: no train routable at all)."""
+    nothing to route to (the ECML scene: no train routable at all).
+    Whoever replays the committed schedules needs the same nodes."""
     stops = {
         stop for handle in range(len(env.agents))
         for stop in line_stops(env, handle)
@@ -517,7 +519,7 @@ def director_replay_factory(env: RailEnv):
         player = _PLAYERS.get(env)
         if player is None:  # plan vanished since the check — hold safely
             return DirectorPlanReplayPolicy(
-                _director_graph(env), {})
+                director_graph(env), {})
         return DirectorPlanReplayPolicy(player.graph, player.snapshot())
 
     return factory
@@ -546,7 +548,7 @@ class GoalDirectedPolicy(Policy):
             _RESET_GEN[env] = gen
         elif env in _PLAYERS or env in _UNROUTABLE:
             return
-        graph = _director_graph(env)
+        graph = director_graph(env)
         schedules, info = self._plan(env, graph)
         if schedules is None:
             _PLAN_INFO[env] = info

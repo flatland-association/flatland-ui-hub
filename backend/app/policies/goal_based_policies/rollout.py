@@ -63,6 +63,7 @@ def run_schedules(
     schedules: Sequence[TrainSchedule],
     max_steps: Optional[int] = None,
     watch_cells: Optional[Iterable[Tuple[int, int]]] = None,
+    fleet: Optional[Iterable[int]] = None,
 ) -> RolloutResult:
     """Play the schedules to the end of the episode and label the outcome.
 
@@ -76,8 +77,13 @@ def run_schedules(
     by replaying, because dataset generation runs this tens of thousands of
     times. A train off the map (before departure, after arrival) has no
     position and is not recorded.
+
+    `fleet` names the trains the outcome is about, by default the scheduled
+    ones. A train in it without a schedule gets no action, so it never arrives
+    and counts as stranded.
     """
-    handles = [s.handle for s in schedules]
+    scheduled = [s.handle for s in schedules]
+    handles = scheduled if fleet is None else sorted({*scheduled, *fleet})
     player = SchedulePlayer(graph, env, schedules)
 
     limit = int(max_steps or getattr(env, "_max_episode_steps", 0) or 200)
@@ -91,7 +97,7 @@ def run_schedules(
 
     step = 0
     for step in range(1, limit + 1):
-        env.step(player.act_many(handles))
+        env.step(player.act_many(scheduled))
         for handle in handles:
             agent = env.agents[handle]
             if watched:
@@ -105,7 +111,7 @@ def run_schedules(
                         )
             if arrivals[handle] is None and agent.state == TrainState.DONE:
                 arrivals[handle] = step
-        if all(arrivals[h] is not None for h in handles):
+        if all(arrivals[h] is not None for h in scheduled):
             break
 
     delays: Dict[int, int] = {}
@@ -113,7 +119,9 @@ def run_schedules(
         latest = getattr(env.agents[handle], "latest_arrival", None)
         deadline = int(latest) if latest is not None else limit
         arrival = arrivals[handle]
-        reference = arrival if arrival is not None else step
+        # Without an arrival the episode ran out, also where the loop stopped
+        # early because only trains without a schedule were left.
+        reference = arrival if arrival is not None else limit
         delays[handle] = max(0, int(reference) - deadline)
 
     return RolloutResult(
