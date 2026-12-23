@@ -1,4 +1,5 @@
 """Real human consent, neutral observation and terminal-run measurement integrity."""
+import asyncio
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -241,7 +242,7 @@ def real_session(tmp_path, monkeypatch):
         return session, info
     yield create
     for session in created:
-        sessions.delete_session(session.id)
+        asyncio.run(sessions.delete_session(session.id))
 
 
 def test_real_proposal_approval_is_bound_idempotent_and_does_not_resume(real_session):

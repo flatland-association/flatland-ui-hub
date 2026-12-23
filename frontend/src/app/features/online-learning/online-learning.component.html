@@ -25,6 +25,9 @@
     } @else if (s.error) {
       <p class="olm-note olm-error">{{ s.error }}</p>
     }
+    @if (s.settings_error) {
+      <p class="olm-note olm-error" data-testid="online-settings-error">{{ 'online.settingsError' | transloco: { error: s.settings_error } }}</p>
+    }
 
     <div class="olm-controls">
       @if (!s.alive && s.available) {

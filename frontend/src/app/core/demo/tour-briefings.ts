@@ -1854,8 +1854,8 @@ const WALENSEE_ONLINE_LEARNING_EN: TourBriefing = {
       loop: 'learning',
       module: true,
       panelType: 'online-learning',
-      title: 'Follow the background learner',
-      hint: 'Online PPO learns continuously in the background. This experiment adds the Walensee scenario to its shared curriculum; check the learner status and its saved source settings in the Learning Monitor.',
+      title: 'Start the learner',
+      hint: 'Online PPO learns in the background once it is started. If the Learning Monitor shows it as not running, press “Start learning”: it then keeps running across experiments until it is stopped. The Walensee scenario is part of its shared curriculum. Check the learner status and its saved source settings here.',
     },
     {
       id: 'learn-update',
@@ -1892,9 +1892,9 @@ const WALENSEE_ONLINE_LEARNING_EN: TourBriefing = {
       mode: 'recommendation',
       wp: 'Online learning · Walensee',
       title: 'An AI that learns while you watch',
-      tagline: 'Online PPO learns continuously across the shared scenario curriculum. You can watch its tests, manage its data sources and drive with a stable version.',
+      tagline: 'Once started, Online PPO learns continuously across the shared scenario curriculum, which includes this scenario. You can watch its tests, manage its data sources and drive with a stable version.',
       whatHappens:
-        'Pfäffikon SZ–Chur along the Walensee, Ziegelbrücke to Walenstadt, with a single-track section between Mühlehorn and Tiefenwinkel. Three trains meet there. Online PPO runs continuously in a separate process, adds this experiment scenario to its shared training curriculum, and publishes a new stable version only after evaluation.',
+        'Pfäffikon SZ–Chur along the Walensee, Ziegelbrücke to Walenstadt, with a single-track section between Mühlehorn and Tiefenwinkel. Three trains meet there. Once started, Online PPO runs continuously in a separate process, trains on a shared curriculum that includes this scenario, and publishes a new stable version only after evaluation.',
       focusView:
         'In the middle the time-distance diagram (ZWL, Ziegelbrücke → Walenstadt), with the track diagram as the second tab. On the right the Learning Monitor (state, versions, tests) and the train detail.',
       yourRole:
@@ -1929,7 +1929,7 @@ const WALENSEE_ONLINE_LEARNING_DE: TourBriefing = {
       module: true,
       panelType: 'online-learning',
       title: 'Lerner starten',
-      hint: 'Online PPO lernt laufend im Hintergrund. Dieses Experiment ergänzt das Walensee-Szenario zum gemeinsamen Curriculum; im Learning Monitor siehst du den Status und kannst die gespeicherten Datenquellen einstellen.',
+      hint: 'Online PPO lernt im Hintergrund, sobald es gestartet ist. Zeigt der Learning Monitor, dass es nicht läuft, drück «Lernen starten»: Es läuft dann über alle Experimente weiter, bis es gestoppt wird. Das Walensee-Szenario gehört zu seinem gemeinsamen Curriculum. Hier siehst du den Status und kannst die gespeicherten Datenquellen einstellen.',
     },
     {
       id: 'learn-update',
@@ -1966,9 +1966,9 @@ const WALENSEE_ONLINE_LEARNING_DE: TourBriefing = {
       mode: 'recommendation',
       wp: 'Online-Lernen · Walensee',
       title: 'Eine KI, die beim Zuschauen lernt',
-      tagline: 'Online PPO lernt laufend mit dem gemeinsamen Szenario-Curriculum. Du kannst die Tests beobachten, Datenquellen einstellen und mit einer stabilen Version fahren.',
+      tagline: 'Einmal gestartet, lernt Online PPO laufend mit dem gemeinsamen Szenario-Curriculum, zu dem auch dieses Szenario gehört. Du kannst die Tests beobachten, Datenquellen einstellen und mit einer stabilen Version fahren.',
       whatHappens:
-        'Strecke Pfäffikon SZ–Chur am Walensee, Ziegelbrücke bis Walenstadt, mit einem Einspurabschnitt zwischen Mühlehorn und Tiefenwinkel. Dort treffen sich drei Züge. Online PPO läuft kontinuierlich in einem eigenen Prozess, nimmt dieses Experiment-Szenario in das gemeinsame Trainings-Curriculum auf und veröffentlicht eine neue stabile Version erst nach einer Evaluation.',
+        'Strecke Pfäffikon SZ–Chur am Walensee, Ziegelbrücke bis Walenstadt, mit einem Einspurabschnitt zwischen Mühlehorn und Tiefenwinkel. Dort treffen sich drei Züge. Einmal gestartet, läuft Online PPO kontinuierlich in einem eigenen Prozess, trainiert mit einem gemeinsamen Curriculum, zu dem dieses Szenario gehört, und veröffentlicht eine neue stabile Version erst nach einer Evaluation.',
       focusView:
         'In der Mitte das Zeit-Weg-Liniendiagramm (ZWL, Ziegelbrücke → Walenstadt), der Streckenspiegel als zweiter Tab. Rechts der Learning Monitor (Zustand, Versionen, Tests) und das Zug-Detail.',
       yourRole:

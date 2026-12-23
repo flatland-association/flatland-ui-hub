@@ -21,7 +21,7 @@ async def run(config: dict, max_pulses: int = 250) -> dict:
     info = create_session(SessionCreateRequest.model_validate(config))
     session = session_manager.get(info.id)
     if session.dispatcher is None or session.dispatcher.operator_type != "synthetic_dispatcher":
-        delete_session(info.id)
+        await delete_session(info.id)
         raise ValueError("Batch comparison requires a synthetic_dispatcher operator")
     try:
         for _ in range(max_pulses):
@@ -41,7 +41,7 @@ async def run(config: dict, max_pulses: int = 250) -> dict:
         session.dispatcher.abort_reason = f"{type(exc).__name__}: {exc}"
         return export_run(session)
     finally:
-        delete_session(info.id)
+        await delete_session(info.id)
 
 
 async def main(configs: list[dict], output: Path, max_pulses: int) -> bool:

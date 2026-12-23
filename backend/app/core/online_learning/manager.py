@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import logging
 import multiprocessing as mp
 import time
 import uuid
@@ -25,6 +26,8 @@ from .config import (
 )
 from .worker import INBOX_DIR, STATUS_FILE, worker_main
 
+log = logging.getLogger(__name__)
+
 PUBLISHED_POLICY_ID = "lab:" + PUBLISHED_NAME
 SETTINGS_FILE = "settings.json"
 
@@ -35,16 +38,37 @@ class OnlineLearningManager:
         self._proc: Optional[mp.Process] = None
         self._commands = None
         self._stop_requested = False
+        self._logged_settings_error: Optional[str] = None
+
+    @staticmethod
+    def default_settings() -> dict:
+        return {
+            "scenarios": OnlineConfig().scenarios,
+            "comparison_policies": list(DEFAULT_COMPARISON_POLICIES),
+            "learning_sources": dict(DEFAULT_LEARNING_SOURCES),
+        }
+
+    def settings_or_defaults(self) -> tuple[dict, Optional[str]]:
+        """The saved settings, or the defaults and the reason when the file is
+        unreadable. For the paths that only read them (status, the session and
+        override hooks): a broken settings file must not take those down. The
+        file is left as it is; only an explicit edit (update_settings) or
+        start reports the error to the caller."""
+        try:
+            settings = self.settings()
+        except RuntimeError as exc:
+            error = str(exc)
+            if error != self._logged_settings_error:  # status is polled: log each error once
+                log.warning("online learning: %s; using the defaults", error)
+                self._logged_settings_error = error
+            return self.default_settings(), error
+        self._logged_settings_error = None
+        return settings, None
 
     def settings(self) -> dict:
         path = self.root / SETTINGS_FILE
         if not path.exists():
-            defaults = OnlineConfig()
-            return {
-                "scenarios": defaults.scenarios,
-                "comparison_policies": list(DEFAULT_COMPARISON_POLICIES),
-                "learning_sources": dict(DEFAULT_LEARNING_SOURCES),
-            }
+            return self.default_settings()
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -90,8 +114,14 @@ class OnlineLearningManager:
             self._commands.put({"type": "settings", "settings": current})
         return current
 
-    def note_scenario(self, scenario: str) -> dict:
-        return self.update_settings(scenarios=[scenario])
+    def note_scenario(self, scenario: str) -> Optional[dict]:
+        """Best effort, called while a session is created: a failure is logged,
+        never raised, so it cannot fail the session."""
+        try:
+            return self.update_settings(scenarios=[scenario])
+        except (RuntimeError, ValueError, OSError) as exc:
+            log.warning("online learning: could not note scenario %r: %s", scenario, exc)
+            return None
 
     # ── control ────────────────────────────────────────────────────────
     @staticmethod
@@ -188,7 +218,9 @@ class OnlineLearningManager:
         data.setdefault("state", "idle")
         data["alive"] = alive
         data["available"] = self.available()
-        data["learning_settings"] = self.settings()
+        data["learning_settings"], error = self.settings_or_defaults()
+        if error:
+            data["settings_error"] = error
         return data
 
     def audit(self, limit: int = 200) -> list[dict]:
@@ -213,7 +245,7 @@ class OnlineLearningManager:
         the env for the learner. A no-op otherwise, so no mode changes."""
         if owner not in (None, "human") or getattr(session, "policy", None) != PUBLISHED_POLICY_ID:
             return False
-        if not self.settings()["learning_sources"]["user_interactions"]:
+        if not self.settings_or_defaults()[0]["learning_sources"]["user_interactions"]:
             return False
         if not self.is_alive():
             return False
@@ -231,7 +263,7 @@ class OnlineLearningManager:
         return True
 
     def note_feedback(self, record: dict) -> bool:
-        if not self.settings()["learning_sources"]["user_interactions"]:
+        if not self.settings_or_defaults()[0]["learning_sources"]["user_interactions"]:
             return False
         if not self.is_alive():
             return False

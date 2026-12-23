@@ -122,6 +122,8 @@ def online_settings(req: OnlineSettingsRequest) -> dict:
         )
     except ValueError as e:
         raise HTTPException(422, str(e))
+    except RuntimeError as e:  # the saved settings file is unreadable
+        raise HTTPException(409, str(e))
 
 
 @online_router.post("/lab/online/reset")

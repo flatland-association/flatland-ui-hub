@@ -2,6 +2,7 @@
 Override API: User can set/clear per-agent action overrides.
 """
 import copy
+import logging
 import math
 from types import SimpleNamespace
 
@@ -308,7 +309,8 @@ def set_override(session_id: str, handle: int, req: OverrideRequest):
         from app.core.online_learning.manager import manager as online_manager
         online_manager.note_override(session, handle, req.action, req.mode, req.owner)
     except Exception:
-        pass  # learning is best-effort; an override must never fail over it
+        # Learning is best-effort; an override must never fail over it.
+        logging.getLogger(__name__).warning("online learning: override not recorded", exc_info=True)
 
     # Keep current overrides for before/after impact estimate.
     before_overrides = dict(override_manager.get_all(session_id))

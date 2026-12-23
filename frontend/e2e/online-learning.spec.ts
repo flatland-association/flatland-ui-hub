@@ -134,3 +134,22 @@ test('Learning Monitor source settings persist and reset requires confirmation',
     });
   }
 });
+
+test('Learning Monitor says when the saved learning settings are unreadable', async ({ page, welcome, work }) => {
+  // The backend falls back to the defaults and reports why (manager.settings_or_defaults).
+  const error = 'online learning settings at lab/online/settings.json is invalid: unknown comparison policies: x';
+  await page.route('**/lab/online/status', (route) => route.fulfill({ json: {
+    state: 'idle', alive: false, available: true,
+    learning_settings: { scenarios: [], learning_sources: DEFAULT_SOURCES, comparison_policies: DEFAULT_COMPARISON_POLICIES },
+    settings_error: error,
+  } }));
+
+  await welcome.goto();
+  await welcome.openDoor('build');
+  const created = await welcome.pressStart('build · Learning Monitor settings error');
+  expect(created.ok(), 'build · Learning Monitor settings error: session created').toBe(true);
+  await work.expectStarted('build · Learning Monitor settings error');
+  await work.openPanel('online-learning');
+
+  await expect(page.getByTestId('online-settings-error')).toContainText(error);
+});

@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -17,12 +18,17 @@ from app.core.online_learning.manager import manager as online_learning_manager
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     if settings.online_learning_autostart:
-        online_learning_manager.autostart()
+        try:
+            online_learning_manager.autostart()
+        except Exception:
+            # The API comes up without the learner (e.g. an invalid settings
+            # file); /lab/online/status reports why.
+            logging.getLogger(__name__).exception("online learning: autostart failed")
     try:
         yield
     finally:
-        if settings.online_learning_autostart:
-            online_learning_manager.stop()
+        # Also a learner started by hand ("Start learning"); a no-op when none runs.
+        online_learning_manager.stop()
         # Trajectories still in memory (legs shorter than PERSIST_EVERY, unfinished episodes).
         from app.core.session_manager import session_manager
         from app.core.trajectory_recorder import close_all_trajectories
