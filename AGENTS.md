@@ -140,11 +140,12 @@ The full frontend rules are in
 
 ## How to work here
 
-- **`explore_db` is the working branch; `main` is the release line.** The
-  maintainer works and commits directly on `explore_db`, and opens an
-  `explore_db → main` PR when something is ready. Everyone else branches off
-  `explore_db` and opens PRs against it. Nobody merges `main` except the
-  maintainers. Commits use `type(scope): summary`, e.g. `feat(zwl): …`.
+- **`main` is the only working branch, and every change goes through a PR.**
+  Everyone, maintainers included, branches off `main` and opens a PR against
+  it; nobody commits on `main` directly. Only maintainers merge. A release is a
+  tag on `main` (e.g. `plan-b-r2`); studies and workshops run from a tag, not
+  from the moving `main`. Commits use `type(scope): summary`, e.g.
+  `feat(zwl): …`.
 - **Write the spec before the code** for anything larger than a fix, as a plan
   in `docs/plans/`. Issues stay short: a summary, acceptance criteria and a
   link to the plan.
