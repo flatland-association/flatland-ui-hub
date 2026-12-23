@@ -35,7 +35,7 @@ Tests come in tiers ([plan](../docs/plans/backend-test-tiers.md)):
 
 Mark a new test by what it does and how long it takes. CI prints the tests
 over their tier's budget (`PYTEST_TIER_BUDGET=1`). Slow and training tests run
-nightly on `explore_db` and `main`, not on PRs. If your change touches
+nightly on `main`, not on PRs. If your change touches
 training, data generation or the parallel planner, start CI by hand with
 `backend_tests: slow` (Actions → CI → Run workflow) before you merge.
 

@@ -1,4 +1,4 @@
-<!-- Target branch: explore_db (see CONTRIBUTING.md). -->
+<!-- Target branch: main (see CONTRIBUTING.md). -->
 
 ## What and why
 

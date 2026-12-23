@@ -51,10 +51,9 @@ No local install? Use a **Codespace** (the repo has a dev container) and a
 
 ## 3. Branches and pull requests
 
-- Branch off **`explore_db`** and open your PR **against `explore_db`**. That is
-  the working and integration branch. The maintainer commits on it directly and
-  opens an `explore_db → main` PR when a batch is ready, so don't target or
-  merge `main` yourself.
+- Branch off **`main`** and open your PR **against `main`**. It is the only
+  working branch, and every change, the maintainers' too, goes through a PR.
+  Only maintainers merge. Releases are tags on `main` (e.g. `plan-b-r2`).
 - One topic per PR. Keep unrelated reformatting out of it.
 - Commit messages follow `type(scope): summary`, e.g.
   `feat(zwl): route choice in the widget`, `fix(i18n): …`, `docs: …`.
