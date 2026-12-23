@@ -337,13 +337,13 @@ export const TOURS: Tour[] = [
   },
   {
     // Online learning on the Walensee corridor (docs/plans/online-ppo-learning.md):
-    // Online PPO learns continuously; creating this experiment adds the
-    // Walensee scenario to its shared curriculum.
+    // Online PPO learns continuously once started (opt-in); the Walensee
+    // scenario is in its default curriculum (online_learning/config.py).
     id: 'walensee-online-learning',
     group: 'learning',
     name: 'Walensee: an AI that learns while you watch',
     description:
-      'Online PPO keeps learning in the background across experiments. This tour adds the Walensee single-track scenario to its shared curriculum. Watch stable versions being evaluated, manage which data sources are enabled, then drive with the learned policy and see the trains pass in the time-distance diagram. About 10 min, no survey.',
+      'Once started, Online PPO keeps learning in the background across experiments, on a shared curriculum that includes the Walensee single-track scenario. Start it, watch stable versions being evaluated, manage which data sources are enabled, then drive with the learned policy and see the trains pass in the time-distance diagram. About 10 min, no survey.',
     modes: ['recommendation'],
     layout: 'preset-online-learning-zwl',
     infrastructureId: 'pf-ch-wn-wal-conflict',

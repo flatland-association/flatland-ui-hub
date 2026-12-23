@@ -27,8 +27,8 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
-        if settings.online_learning_autostart:
-            online_learning_manager.stop()
+        # Also a learner started by hand ("Start learning"); a no-op when none runs.
+        online_learning_manager.stop()
         # Trajectories still in memory (legs shorter than PERSIST_EVERY, unfinished episodes).
         from app.core.session_manager import session_manager
         from app.core.trajectory_recorder import close_all_trajectories

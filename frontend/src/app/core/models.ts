@@ -590,6 +590,8 @@ export interface OnlineLearningStatus {
     experience_samples?: Record<string, number>;
   };
   learning_settings?: OnlineLearningSettings;
+  /** Set when the saved settings file is unreadable: `learning_settings` are then the defaults. */
+  settings_error?: string;
   stable_eval?: OnlineEval;
   baseline_eval?: OnlineEval;
   baseline_policy?: string;

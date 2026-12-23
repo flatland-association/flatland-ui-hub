@@ -38,6 +38,7 @@ class OnlineLearningManager:
         self._proc: Optional[mp.Process] = None
         self._commands = None
         self._stop_requested = False
+        self._logged_settings_error: Optional[str] = None
 
     @staticmethod
     def default_settings() -> dict:
@@ -54,10 +55,15 @@ class OnlineLearningManager:
         file is left as it is; only an explicit edit (update_settings) or
         start reports the error to the caller."""
         try:
-            return self.settings(), None
+            settings = self.settings()
         except RuntimeError as exc:
-            log.warning("online learning: %s; using the defaults", exc)
-            return self.default_settings(), str(exc)
+            error = str(exc)
+            if error != self._logged_settings_error:  # status is polled: log each error once
+                log.warning("online learning: %s; using the defaults", error)
+                self._logged_settings_error = error
+            return self.default_settings(), error
+        self._logged_settings_error = None
+        return settings, None
 
     def settings(self) -> dict:
         path = self.root / SETTINGS_FILE

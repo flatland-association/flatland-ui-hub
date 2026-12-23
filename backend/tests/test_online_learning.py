@@ -725,3 +725,35 @@ def test_broken_settings_file_does_not_fail_session_or_status(broken_settings, m
         assert status.json()["settings_error"]
         edit = {"learning_sources": manager.default_settings()["learning_sources"]}
         assert client.post("/lab/online/settings", json=edit).status_code == 409
+
+
+def test_default_curriculum_includes_the_walensee_tour_scenario():
+    # Sessions add their scenario only while autostart is on; the tour's
+    # (`walensee-online-learning`, frontend tours.ts) must be there anyway.
+    assert "pf-ch-wn-wal-conflict" in OnlineConfig().scenarios
+
+
+def test_lifespan_stops_a_learner_started_by_hand(monkeypatch):
+    from app import main
+    from app.config import settings
+
+    calls = []
+    monkeypatch.setattr(settings, "online_learning_autostart", False)
+    monkeypatch.setattr(main.online_learning_manager, "autostart", lambda: calls.append("start"))
+    monkeypatch.setattr(main.online_learning_manager, "stop", lambda: calls.append("stop"))
+
+    with TestClient(main.app):
+        assert calls == []
+
+    assert calls == ["stop"]
+
+
+def test_a_broken_settings_file_is_logged_once_while_status_is_polled(broken_settings, caplog):
+    manager, path = broken_settings
+    with caplog.at_level("WARNING", logger="app.core.online_learning.manager"):
+        for _ in range(3):
+            manager.status()
+        assert len(caplog.records) == 1
+        path.write_text("{not json", encoding="utf-8")  # a different error is logged again
+        manager.status()
+        assert len(caplog.records) == 2
