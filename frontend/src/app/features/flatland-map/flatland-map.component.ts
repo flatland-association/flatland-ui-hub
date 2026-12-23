@@ -1,3 +1,4 @@
+import { DispatcherTargetDirective } from '../../core/dispatcher-target.directive';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { LanguageService } from '../../core/i18n/language.service';
 import {
@@ -124,7 +125,7 @@ interface DirectorPlanLine {
 @Component({
   selector: 'app-flatland-map',
   standalone: true,
-  imports: [TranslocoPipe, TimeKeyPipe],
+  imports: [DispatcherTargetDirective, TranslocoPipe, TimeKeyPipe],
   templateUrl: './flatland-map.component.html',
   styleUrl: './flatland-map.component.scss',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
@@ -882,6 +883,16 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     if (!this.store.layerVisibility().contentions) return [];
     const railCells = new Set(this.tiles().map((t) => `${t.r}_${t.c}`));
     return contentionWindowCells(this.store.contentions(), railCells, this.cellSize);
+  });
+
+  readonly selectedContentionCells = computed(() => {
+    const group = this.store.selectedContention();
+    if (!group) return [];
+    const cells = group.window?.length ? group.window : (group.location?.cell ?? group.position)
+      ? [group.location?.cell ?? group.position!]
+      : [];
+    const railCells = new Set(this.tiles().map((t) => `${t.r}_${t.c}`));
+    return contentionWindowCells([{ ...group, window: cells }], railCells, this.cellSize);
   });
 
   /**

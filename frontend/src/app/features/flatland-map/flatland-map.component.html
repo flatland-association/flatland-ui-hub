@@ -78,7 +78,8 @@
   }
 
   <svg
-    #svgRoot
+    #svgRoot dispatcherTarget="map"
+    data-testid="flatland-map" [attr.data-cell-size]="cellSize"
     class="flatland-svg"
     [attr.viewBox]="viewBox()"
     preserveAspectRatio="xMidYMid meet"
@@ -182,6 +183,17 @@
               [attr.y]="cell.y"
               [attr.width]="cellSize"
               [attr.height]="cellSize" />
+          }
+        </g>
+      }
+
+      @if (selectedContentionCells().length > 0) {
+        <g class="selected-contention" pointer-events="none">
+          <title>{{ 'zwd.extended.mapSelection' | transloco }}</title>
+          @for (cell of selectedContentionCells(); track cell.id) {
+            <rect class="selected-contention__cell"
+              [attr.x]="cell.x" [attr.y]="cell.y"
+              [attr.width]="cellSize" [attr.height]="cellSize" />
           }
         </g>
       }
@@ -473,6 +485,8 @@
             [attr.d]="line.d"
             [attr.stroke]="line.color"
             [style.stroke-dashoffset.px]="line.dashOffset"
+            [attr.data-testid]="'director-plan-path-' + line.id"
+            [attr.data-path-id]="line.id"
             class="director-plan-line"
             fill="none"
             pointer-events="none" />
@@ -500,6 +514,8 @@
            to differ" the same picture. Shape separates them, and the number stays
            readable because it sits in the mark's own colour on a light face. -->
       <g class="branch-mark"
+         [attr.data-testid]="'director-branch-mark-' + mark.handle"
+         [attr.data-handle]="mark.handle"
          [class.is-active]="mark.active"
          (mouseenter)="onBranchEnter(mark.handle)"
          (mouseleave)="onBranchLeave()">
@@ -529,7 +545,8 @@
 
     <!-- A hold has no alternative route to draw: the difference is waiting. -->
     @for (hold of directorHoldMarks(); track hold.handle) {
-      <g class="hold-mark">
+      <g class="hold-mark" [attr.data-testid]="'director-hold-mark-' + hold.handle"
+         [attr.data-handle]="hold.handle" [attr.data-steps]="hold.steps">
         <title>{{ 'map.holdMark' | timeKey | transloco: { train: hold.handle, n: hold.steps } }}</title>
         <circle
           class="hold-mark__dot"
@@ -548,6 +565,8 @@
       <g
         class="agent"
         [class.selected]="isSelected(a.handle)"
+        [attr.data-dispatcher-action]="store.dispatcherMark(a.handle)"
+        [attr.data-testid]="'map-agent-' + a.handle"
         [class.notification-hover]="isNotificationHovered(a.handle)"
               [class.notification-hover-single-agent]="isNotificationHovered(a.handle) && store.notificationHoverHandles().size === 1"
               [class.notification-hover-multi-agent]="isNotificationHovered(a.handle) && store.notificationHoverHandles().size !== 1"
@@ -557,6 +576,11 @@
           (mouseenter)="onAgentMouseEnter(a.handle)"
         (mouseleave)="onAgentMouseLeave()"
         (click)="toggleSelect(a.handle)">
+        @if (store.dispatcherMark(a.handle)) {
+          <circle class="dispatcher-action-ring" [attr.data-testid]="'dispatcher-action-ring-' + a.handle"
+            [attr.cx]="agentX(a)" [attr.cy]="agentY(a)" r="14" fill="none"
+            vector-effect="non-scaling-stroke" aria-hidden="true" />
+        }
         @if (trainLabelsOn()) {
           <!-- A larger, invisible click target (tour only): at corridor scale
                the dot below is a few pixels across. -->

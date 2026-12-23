@@ -47,7 +47,7 @@ describe('PF-CH RL session lifecycle on main', () => {
   });
 
   function open() {
-    store.newSession({ pinnedPolicy: 'pf_ch_rl', maxSteps: 320,
+    store.newSession({ policy: 'pf_ch_rl', maxSteps: 320,
       scenarioPresetId: 'pf-ch-corridor-stops', disturbanceIds: ['corridor-shift-incidents'] });
   }
 
@@ -70,7 +70,7 @@ describe('PF-CH RL session lifecycle on main', () => {
   });
 
   it('enables the pinned actor before backend session creation even with old settings', () => {
-    store.newSession({ pinnedPolicy: 'pf_ch_rl', policyControlIds: ['plan', 'deadlock_avoidance'] });
+    store.newSession({ policy: 'pf_ch_rl', policyControlIds: ['plan', 'deadlock_avoidance'] });
     expect(api.createSession).toHaveBeenCalledWith(jasmine.objectContaining({
       enabled_policy_ids: ['plan', 'deadlock_avoidance', 'pf_ch_rl'],
     }));
@@ -112,7 +112,7 @@ describe('PF-CH RL session lifecycle on main', () => {
 
   it('ignores stale websocket states from an outgoing session', () => {
     open();
-    ws.lastMessage.set({ type: 'state', session_id: 'old', state: { elapsed_steps: 90, agents: [] } as never });
+    ws.messages.next({ type: 'state', session_id: 'old', state: { elapsed_steps: 90, agents: [] } as never });
     TestBed.tick();
     expect(store.loading()).toBeTrue();
     expect(store.elapsedSteps()).toBe(0);
@@ -122,7 +122,7 @@ describe('PF-CH RL session lifecycle on main', () => {
     spyOn(api, 'play');
     open();
     accepted.next({ session_id: 'rl', policy: 'pf_ch_rl' });
-    ws.lastMessage.set({ type: 'state', session_id: 'rl', state: { elapsed_steps: 0, agents: [] } as never });
+    ws.messages.next({ type: 'state', session_id: 'rl', state: { elapsed_steps: 0, agents: [] } as never });
     TestBed.tick();
     store.play('pf_ch_rl');
     expect(api.play).not.toHaveBeenCalled();
@@ -133,7 +133,7 @@ describe('PF-CH RL session lifecycle on main', () => {
     store.session.set(session);
     store.setActivePolicy('pf_ch_rl');
     store.playing.set(true);
-    ws.lastMessage.set({ type: 'play_status', session_id: 'rl', playing: false });
+    ws.messages.next({ type: 'play_status', session_id: 'rl', playing: false });
     TestBed.tick();
     expect(store.playing()).toBeFalse();
   });
@@ -153,7 +153,7 @@ describe('PF-CH RL session lifecycle on main', () => {
     accepted.next({ session_id: 'rl', policy: 'pf_ch_rl' });
     const tour = tourById('pf-ch-rl-corridor')!;
     const opts = restartSessionOpts({ randomEnv: false, opts: {
-      pinnedPolicy: tour.backendPolicy, maxSteps: tour.maxEpisodeSteps,
+      policy: tour.policy, maxSteps: tour.maxEpisodeSteps,
       scenarioPresetId: tour.infrastructureId, disturbanceIds: tour.disturbanceIds,
     } }, {});
     store.newSession(opts);
@@ -209,9 +209,10 @@ describe('PF-CH RL session lifecycle on main', () => {
   it('adds an optional lightweight tour without replacing defaults or Plan B', () => {
     const tour = tourById('pf-ch-rl-corridor')!;
     expect(TOURS[0].id).toBe('three-modes-original');
-    expect(tour.backendPolicy).toBe('pf_ch_rl');
+    expect(tour.policy).toBe('pf_ch_rl');
     expect(tour.maxEpisodeSteps).toBe(320);
-    expect(tour.playSpeedLevel).toBe(4);
+    // Opens on the interactive default (level 4), so it sets no tempo of its own.
+    expect(tour.playSpeedLevel).toBeUndefined();
     expect(tour.studyLogging).toBeFalse();
     const types = LAYOUT_PRESETS.find(p => p.id === tour.layout)!.layout.columns.flatMap(c => c.panels.map(p => p.type));
     expect(types).toContain('view-tabs');
