@@ -144,6 +144,13 @@ const WALENSEE = {
 // names the same scenario across conditions. Placeholders until the six
 // study networks exist (docs/plans/experiment-workflow.md §2b, Q13).
 
+/** The guided studies' legs open at "Normal" (level 2), the tempo they were
+ *  designed and run at. Pinned on the leg, so a change of the interactive
+ *  default (`PLAY_SPEED_DEFAULT_LEVEL`, raised to 4 for online learning) does
+ *  not speed up a study: a Plan B scenario's `seconds_per_step` is the pace at
+ *  this level, and level 4 plays six times as fast. */
+const STUDY_LEG_SPEED = 2;
+
 /** Walensee, a train stops in the single-track section (today's guided experiment). */
 export const WAL_SINGLE_TRACK: ExperimentLeg = {
   id: 'wal-single-track',
@@ -151,6 +158,7 @@ export const WAL_SINGLE_TRACK: ExperimentLeg = {
   scenarioId: 'pf-ch-wn-wal-long-approach',
   disturbanceIds: ['interview-e1-breakdown-single-track'],
   seed: 42,
+  playSpeedLevel: STUDY_LEG_SPEED,
 };
 
 /** The guided experiment's own card, with this leg's situation. The briefing
@@ -170,6 +178,7 @@ export const WAL_FOLLOWER: ExperimentLeg = {
   scenarioId: 'pf-ch-wn-wal-long-approach',
   disturbanceIds: ['advanced-shift2-e1-breakdown-follower'],
   seed: 42,
+  playSpeedLevel: STUDY_LEG_SPEED,
   intro: { de: WAL_FOLLOWER_INTRO_DE },
 };
 
@@ -184,7 +193,7 @@ export const WAL_FOLLOWER: ExperimentLeg = {
 
 /** An experiment scenario as a leg: named by its `scenario.json` title. */
 function scenarioLeg(scenarioId: string): ExperimentLeg {
-  return { id: scenarioId, scenarioId, disturbanceIds: [], seed: 42 };
+  return { id: scenarioId, scenarioId, disturbanceIds: [], seed: 42, playSpeedLevel: STUDY_LEG_SPEED };
 }
 
 /** The practice scenario every Plan B participant starts with. */
