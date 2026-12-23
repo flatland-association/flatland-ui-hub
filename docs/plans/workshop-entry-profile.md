@@ -204,18 +204,121 @@ need to list the MARL lab tour.
 Not touched: the `ws-*` conditions, their briefings and layouts, the
 backend, and the do-not-touch list of brief §6.
 
-## 6. Open questions
+## 6. Measured: how `pf_ch_rl` drives the PF-CH scenarios (2026-11-29)
+
+Run headless with `python -m lab.marl.evaluate_pf_ch` (seed 42), against
+`pp-replan` (the PP planner, which the RL policy imitates) and
+`deadlock_avoidance` (a rule-based heuristic). "3/3" means trains arrived
+of trains; X means the mission was not completed (deadlock until the
+horizon). Local machine with torch 2.15; not yet checked in the UI.
+
+| Case | `pf_ch_rl` | `pp-replan` | `deadlock_avoidance` |
+|---|---|---|---|
+| Walensee, no incident / `strategy-e1-breakdown-weesen` / `interview-e1-breakdown-single-track` (the workshop runs) | 3/3, no lateness | 3/3, no lateness | 3/3, no lateness |
+| Walensee, the four other published incidents | 3/3 | 3/3 | 3/3, once 10 steps late |
+| WN↔WAL conflict, `e1-station-hold`, `w1-door-fault` | 3/3, no lateness | 3/3, no lateness | 3/3, 19 steps late |
+| Connections at Weesen, three incidents | 4/4 | 4/4 | 4/4 |
+| Walensee, **E1 delayed ≥ 10 steps** (at step 1, 10 or 18; inline `train_delay`) | **1/3 X** (four of four cases) | 3/3 | 3/3 |
+| Walensee, E2 or W1 delayed 8 to 25 steps | 3/3 | 3/3 | 3/3 |
+| Walensee, timetable shifted 10 to 20 steps for one train | 1/3 X in three of five cases | 3/3 | 3/3 |
+| Corridor (double track, 16 trains), no incident | 16/16 | 16/16 | 11/16 X |
+| Corridor with stops, `corridor-shift-incidents` (16 trains) | **16/16**, 32 steps late | **0/16 X** | 15/16 X |
+
+What it means:
+
+- On the published fixtures, `pf_ch_rl` drives exactly like the planner
+  (same step counts). It was trained on these fixtures, so this shows that it
+  reproduces them, not that it generalises.
+- One step outside them, it breaks: a delay of 10 steps or more on E1, or a
+  shifted timetable, ends in a deadlock with one train arrived. The planner
+  and the simple heuristic both manage.
+- On the dense corridor with incidents it is the other way round: the RL
+  policy completes the mission and the planner does not.
+- So the Walensee workshop runs cannot tell the policies apart, and the
+  workshop's "AI" could be either. That is fine for Part 2, which compares
+  interaction concepts, not algorithms.
+
+### 6.1 The Plan B scenarios (tutorial, `uc2-1` to `uc2-4`)
+
+Same evaluator, `uc2_rl` (the trained UC2 model) against the same two:
+
+| Scenario | `uc2_rl` | `pp-replan` | `deadlock_avoidance` |
+|---|---|---|---|
+| `tutorial` (2 trains, 40 steps) | 2/2, 9 late | 2/2, 9 late | **1/2 X**, 26 late |
+| `uc2-1` Mühlehorn–Tiefenwinkel | 3/3, 19 | 3/3, 19 | 3/3, 31 |
+| `uc2-2` Türstörung | 3/3, 24 | 3/3, 25 | 3/3, 24 |
+| `uc2-3` Verschobene Kreuzung an der Einspur | 3/3, 20 | **X, no valid plan** | 3/3, 39 |
+| `uc2-4` Blockierte Fahrbahn | 3/3, 30 | **X, no valid plan** | 3/3, 64 |
+
+On its own scenarios the learned model is the best of the three. Together
+with §6 that is the RL lesson in two pictures: excellent where it was trained,
+brittle one step beside it.
+
+### 6.2 What Plan B already taught us (from its plans)
+
+- **Plan B is a human–RL design.** The trains run on `deadlock_avoidance`;
+  the trained model is the adviser in the "KI" column of *Plan / KI /
+  Mensch*; the human decides whether to take its course
+  ([uc2-rl-proposal-agent.md](uc2-rl-proposal-agent.md)). It is the worked
+  example for Part 4.
+- **The human changes what the AI sees.** The adviser starts from states the
+  human and DLA produced, which it never saw in training. On `uc2-1` asked at
+  step 30 its course was 72 steps late against the planner's 19. After a
+  human stopped a train, the adviser first ignored that decision
+  ([uc2-rl-keep-human-decisions.md](uc2-rl-keep-human-decisions.md)), and
+  unusual commands needed their own recovery training
+  ([uc2-rl-user-command-recovery.md](uc2-rl-user-command-recovery.md)). This
+  is the answer to "what happens when a human interacts" seen from the AI.
+- **Generalisation is measured, not assumed.** On 50 unseen timetable
+  variants the model completed 48, the planner 50
+  ([uc2-rl-performance.md](uc2-rl-performance.md)).
+- **Experiment hygiene.** A scenario is a drawn `.pkl` that holds the whole
+  simulation, nothing on top at run time; a fixed random order per
+  participant; one questionnaire at the end; no scenario names or guide strip
+  for participants; a confirmation before "finish", because one mis-click
+  broke a run; no shift summary in an experiment; a codebook for all
+  questionnaires ([experiment-scenario-import.md](experiment-scenario-import.md),
+  [hide-scenario-bar.md](hide-scenario-bar.md),
+  [confirm-finish-scenario.md](confirm-finish-scenario.md),
+  [remove-shift-summary.md](remove-shift-summary.md),
+  [plan-b-small-changes.md](plan-b-small-changes.md)). This is the checklist
+  for the design canvas in Part 4.
+- **A path to a new scenario without code:** draw it in the Flatland
+  Environment Drawing Tool, export with `flatland-scenarios`'
+  `scenario_generator`, drop the folder in. Part 5 can show it.
+
+Caveats for workshop use: the Plan B scenario texts are German only (one
+language per `scenario.json`), the tutorial text refers to a video, and the
+scenarios are `experiment_only`, so they need their own workbench entry.
+
+## 7. Open questions
 
 1. **Director in the workbench?** Recommendation: no. It is not promised,
    adds a third concept to explain, and its directives make the 20-minute
    build harder. It stays on the framework slides.
-2. **Which learned policy?** `pf_ch_rl` is trained for the PF-CH demo
-   fixtures and may suit the Walensee line; `learned_ppo` is the general
-   Flatland 2026 agent. Both need torch on the installation (`show_in_ui`).
-   To check: does either run the Walensee scenario sensibly, and does the
-   workshop Space have torch?
-3. **A second, small scenario** for the workbench, so a group can contrast a
-   network where the learned policy does well with one where it does not?
+2. **Which learned policy?** `pf_ch_rl`: it drives the Walensee line
+   cleanly on every published incident (§6). It needs torch on the
+   installation (`show_in_ui`); still to check whether the workshop Space
+   has it.
+3. **Scenarios for the RL demo and the workbench.** Candidates, from §6:
+   - *Walensee, E1 +12 steps* (a new incident fixture, one `train_delay`):
+     the learned AI deadlocks, the planner does not. The RL demo in one
+     picture, and a workbench case where the human has to step in.
+   - *Corridor with stops and the shift incidents* (16 trains): the learned
+     AI completes, the planner fails. The counterpart; dense, about six
+     minutes at tempo "Normal".
+   - *WN↔WAL conflict with `w1-door-fault`*: planner and RL on time, the
+     heuristic 19 steps late. Short (under 75 steps), for the policy lever.
+   - *Connections at Weesen*: all policies complete; the interest is the
+     trade-off between punctuality and the connection, a Co-Learning case.
+     Not measured: whether the connection is kept (`served_calls` does not
+     cover it).
+   - *Plan B `tutorial` and `uc2-3`* (§6.1): short, already used with
+     people, and the learned adviser wins where the planner finds no plan.
+     Needs English texts.
+
+   A workbench set that covers the RL lesson: `tutorial` (start),
+   `uc2-3` (RL adviser better), Walensee E1 +12 (RL driver breaks).
 4. **"Who dispatches"** (synthetic dispatcher, digital shift partner) hidden
    under the profile? Recommendation: yes, it is a research lever beyond the
    workshop.
