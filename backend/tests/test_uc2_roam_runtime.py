@@ -74,13 +74,13 @@ def test_explicit_baseline_runtime_exactly_replays_evaluated_v3_actions_with_nat
 
 @pytest.mark.integration
 def test_async_worker_only_reads_owned_batch_and_finalization_stays_on_session_thread(monkeypatch):
-    from app.core import pf_ch_control
+    from app.core import dispatcher_driver
 
     async def exercise():
         async def silent_broadcast(*_args):
             pass
 
-        monkeypatch.setattr(pf_ch_control.ws_manager, "broadcast", silent_broadcast)
+        monkeypatch.setattr(dispatcher_driver.ws_manager, "broadcast", silent_broadcast)
         env = create_env(scenario_preset_id="uc2-3")
         policy = registry.create_runtime_policy("uc2_rl", env)
         main_thread = get_ident()
@@ -95,7 +95,7 @@ def test_async_worker_only_reads_owned_batch_and_finalization_stays_on_session_t
             return withdraw(*args)
 
         monkeypatch.setattr(check, "withdraw", checked_withdraw)
-        session = SimpleNamespace(id="uc2-pure-worker")
+        session = SimpleNamespace(id="uc2-pure-worker", command_busy=False, command_cancel=None)
         policy.obs_builder = None
         policy.roam_check = None
 
@@ -104,7 +104,7 @@ def test_async_worker_only_reads_owned_batch_and_finalization_stays_on_session_t
             return policy.infer_prepared(prepared)
 
         try:
-            proposals = await pf_ch_control.run_inference(session, pure_worker)
+            proposals = await dispatcher_driver.run_in_worker(session, pure_worker)
         finally:
             policy.obs_builder, policy.roam_check = builder, check
         assert env._elapsed_steps == 0
@@ -113,7 +113,7 @@ def test_async_worker_only_reads_owned_batch_and_finalization_stays_on_session_t
         finalized = policy.finalize_actions(proposals)
         assert calls == [main_thread]
         assert finalized == policy.act_many(env.get_agent_handles())
-        assert not session._pf_ch_busy
+        assert not session.command_busy
         clear_native_environment_caches()
 
     asyncio.run(exercise())

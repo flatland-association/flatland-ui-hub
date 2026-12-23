@@ -1,7 +1,10 @@
 {
   "/session": { "target": "http://localhost:8000", "secure": false, "changeOrigin": true },
   "/policies": { "target": "http://localhost:8000", "secure": false, "changeOrigin": true },
+  "/lab": { "target": "http://localhost:8000", "secure": false, "changeOrigin": true },
   "/health": { "target": "http://localhost:8000", "secure": false, "changeOrigin": true },
   "/operator": { "target": "http://localhost:8000", "secure": false, "changeOrigin": true },
+  "/dispatcher": { "target": "http://localhost:8000", "secure": false, "changeOrigin": true },
+  "/study": { "target": "http://localhost:8000", "secure": false, "changeOrigin": true },
   "/ws": { "target": "http://localhost:8000", "secure": false, "ws": true, "changeOrigin": true }
 }
