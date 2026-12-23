@@ -31,7 +31,7 @@ def test_a_hold_answers_with_its_step_and_no_route(client):
 
 def test_a_reroute_answers_with_the_route_and_start_it_was_given(client, monkeypatch):
     sid = _session(client)
-    monkeypatch.setattr(overrides, "_commit_override", lambda *a: None)  # the route itself is not under test
+    monkeypatch.setattr(overrides, "_commit_override", lambda *a, **k: None)  # the route itself is not under test
     reply = client.post(f"/session/{sid}/agent/1/override",
                         json={"action": overrides.REROUTE_ACTION, "via": [[2, 3], [2, 4]], "start": [2, 2, 1]})
     assert reply.status_code == 200

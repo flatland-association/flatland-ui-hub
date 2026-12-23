@@ -73,6 +73,21 @@ class UC2RLProposalAgent(ProposalAgent):
     label = "UC2 RL"
     respects_overrides = True
     description = "The trained UC2 model (one per infrastructure) runs every train on from the current state."
+    # Catalog text (algorithm_catalog): the same model as the uc2_rl policy.
+    family = "learned"
+    deterministic = True
+    role = "operational"
+    observation = "UC2ObservationBuilder (313 current-state features + 5 action masks)"
+    at_conflict = (
+        "Rolls the trained model forward from the current state, with the joint ROAM "
+        "movement check and the dispatcher's kept decisions per train, and offers the courses it reaches."
+    )
+    provenance = (
+        "The uc2_rl policy's model: verified native planner demonstrations, declared safe "
+        "corrections, user-command recovery and one scenario-blind UC2-track model."
+    )
+    licence = "MIT (ECML starter-kit network/observation code); bundled trained weights."
+    grounding = "Native Tutorial and UC2-1 to UC2-4 infrastructures only; outside them the agent is not available."
 
     def available(self, env: RailEnv) -> bool:
         from app.policies.learned import uc2_roam_bundle
