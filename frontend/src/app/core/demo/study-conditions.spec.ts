@@ -167,6 +167,16 @@ describe('study conditions', () => {
     }
   });
 
+  it('every leg pins its start tempo, and the studies open at "Normal" (level 2)', () => {
+    // Pinned on the leg, not taken from PLAY_SPEED_DEFAULT_LEVEL: raising the
+    // interactive default to 4 played Plan B six times as fast as designed.
+    for (const c of guided) {
+      for (const leg of c.legs!) {
+        expect(leg.playSpeedLevel).withContext(`${conditionId(c)}/${leg.id}`).toBe(2);
+      }
+    }
+  });
+
   it('a translated condition name exists in en.json', () => {
     for (const c of STUDY_CONDITIONS.filter((c) => c.labelKey)) {
       expect(hasKey(c.labelKey!)).withContext(conditionId(c)).toBeTrue();
