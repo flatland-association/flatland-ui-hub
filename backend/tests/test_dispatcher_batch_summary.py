@@ -38,7 +38,11 @@ def test_unattended_batch_does_not_invent_team_consent(monkeypatch):
     deleted = []
     monkeypatch.setattr(dispatcher_batch, "create_session", lambda _request: SimpleNamespace(id="team"))
     monkeypatch.setattr(dispatcher_batch.session_manager, "get", lambda _id: session)
-    monkeypatch.setattr(dispatcher_batch, "delete_session", deleted.append)
+
+    async def delete_session(session_id):  # async like the real one, so a missing await fails here
+        deleted.append(session_id)
+
+    monkeypatch.setattr(dispatcher_batch, "delete_session", delete_session)
     with pytest.raises(ValueError, match="synthetic_dispatcher"):
         asyncio.run(dispatcher_batch.run({}))
     assert deleted == ["team"]

@@ -667,3 +667,61 @@ def test_lab_checkpoint_published_during_a_session_can_drive_it(dirs):
     assert client.post(f"/session/{sid}/step", json={"policy": "lab:online-ppo", "n_steps": 2}).status_code == 200
     # Only lab checkpoints: a hidden built-in policy stays refused.
     assert client.post(f"/session/{sid}/policy", json={"policy": "do_nothing"}).status_code == 400
+
+
+# ── Opt-in and a broken settings file (pre-release review of #124) ─────────
+def test_online_learning_autostart_is_opt_in(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.delenv("ONLINE_LEARNING_AUTOSTART", raising=False)
+    assert Settings(_env_file=None).online_learning_autostart is False
+    monkeypatch.setenv("ONLINE_LEARNING_AUTOSTART", "1")
+    assert Settings(_env_file=None).online_learning_autostart is True
+
+
+@pytest.fixture
+def broken_settings(tmp_path):
+    from app.core.online_learning.manager import OnlineLearningManager
+
+    root = tmp_path / "online"
+    root.mkdir()
+    path = root / "settings.json"
+    path.write_text(json.dumps({"comparison_policies": ["no-such-policy"]}), encoding="utf-8")
+    return OnlineLearningManager(root), path
+
+
+def test_broken_settings_file_falls_back_for_readers_and_is_kept(broken_settings):
+    manager, path = broken_settings
+    before = path.read_text(encoding="utf-8")
+
+    status = manager.status()
+    assert status["learning_settings"] == manager.default_settings()
+    assert "no-such-policy" in status["settings_error"] or "invalid" in status["settings_error"]
+    assert manager.note_scenario("pf-ch-wn-wal-conflict") is None
+    assert manager.note_feedback({"session_id": "s", "feedback": "good"}) is False  # not running
+    assert path.read_text(encoding="utf-8") == before  # readers never overwrite it
+    with pytest.raises(RuntimeError):
+        manager.update_settings(comparison_policies=["shortest_path"])
+
+
+def test_broken_settings_file_does_not_fail_session_or_status(broken_settings, monkeypatch):
+    from app import main
+    from app.api import lab, sessions
+    from app.config import settings
+
+    manager, _ = broken_settings
+    monkeypatch.setattr(settings, "online_learning_autostart", True)
+    monkeypatch.setattr(sessions, "online_learning_manager", manager)
+    monkeypatch.setattr(lab, "online_manager", manager)
+    monkeypatch.setattr(main, "online_learning_manager", manager)
+    monkeypatch.setattr(manager, "available", staticmethod(lambda: True))  # reach start() without torch
+
+    with TestClient(main.app) as client:  # the lifespan's autostart fails and is logged
+        created = client.post("/session", json={"width": 25, "height": 25, "number_of_agents": 2, "seed": 7})
+        assert created.status_code == 200, created.text
+        client.delete(f"/session/{created.json()['id']}")
+        status = client.get("/lab/online/status")
+        assert status.status_code == 200
+        assert status.json()["settings_error"]
+        edit = {"learning_sources": manager.default_settings()["learning_sources"]}
+        assert client.post("/lab/online/settings", json=edit).status_code == 409

@@ -126,7 +126,7 @@ def _mk_plan(env: RailEnv) -> Policy:
 # must never touch torch (same rule as goal_directed_policy's dials).
 _LEARNED_PPO_CHECKPOINT = Path(__file__).parent / "learned" / "checkpoints" / "ecml2026_ppo.pt"
 # Offered only where both torch and the checkpoint are there. The Space image
-# has both (deploy/hf/Dockerfile); the plain root Dockerfile has no torch.
+# has both (deploy/hf/Dockerfile), and so do the root and backend Dockerfiles.
 _TORCH_AVAILABLE = importlib.util.find_spec("torch") is not None
 _LEARNED_PPO_AVAILABLE = _TORCH_AVAILABLE and _LEARNED_PPO_CHECKPOINT.is_file()
 

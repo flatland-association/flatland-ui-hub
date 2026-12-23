@@ -198,7 +198,7 @@ def test_real_delayed_decision_pause_two_readers_and_takeover():
         assert not any(r["status"] == "executed" for r in session.dispatcher.results.values())
         assert session.dispatcher.snapshot(session)["operator_type"] == "mixed"
     finally:
-        delete_session(session.id)
+        asyncio.run(delete_session(session.id))
 
 
 def test_direct_command_path_rejects_human_while_agent_owns_role():
@@ -208,7 +208,7 @@ def test_direct_command_path_rejects_human_while_agent_owns_role():
             hmi.post_contention_strategy(session.id, hmi.StrategyApplyRequest(strategy="keep"))
         assert exc.value.status_code == 409
     finally:
-        delete_session(session.id)
+        asyncio.run(delete_session(session.id))
 
 
 @pytest.mark.parametrize("action", ["stop", "reset", "delete"])
@@ -235,7 +235,7 @@ def test_real_lifecycle_invalidates_pending_commands(action):
         assert runtime.execute(session, decision, runtime.observation)["status"] == "cancelled"
     finally:
         if session_manager.get(session.id):
-            delete_session(session.id)
+            asyncio.run(delete_session(session.id))
 
 
 def test_director_without_objective_models_is_not_presented_as_working(monkeypatch):
@@ -311,7 +311,7 @@ def test_batch_repeat_matches_http_with_two_observers(profile, tmp_path, monkeyp
                 break
         browser = export_run(session)
     finally:
-        delete_session(session.id)
+        asyncio.run(delete_session(session.id))
 
     def normalize(value):
         if isinstance(value, dict):
@@ -341,5 +341,5 @@ def test_real_goal_switch_reaches_committed_controller_plan():
         assert plan_info(session.env)["weights"] == [5, 1, 1]
         assert [e["phase"] for e in session.dispatcher.events if e["kind"] == "directive_effective"] == ["initial", "switched"]
     finally:
-        delete_session(session.id)
+        asyncio.run(delete_session(session.id))
 

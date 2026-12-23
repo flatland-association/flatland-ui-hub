@@ -411,6 +411,7 @@ Acceptance criteria:
    accumulation, autostart/resume/reset, and the off-policy guard; frontend
    tests cover source controls and reset confirmation.
 
+
 ## Addendum 2026-10-23: global learning settings and comparison policies
 
 Learning source settings are also available in a dedicated **Learning** tab in
@@ -435,3 +436,25 @@ Acceptance criteria:
    recommendations displayed to the user in a session.
 4. Learning-source labels and help text plainly explain the data used, and
    clearly state that PPO always learns from its own on-policy actions.
+
+## Addendum 2026-12-23: autostart is opt-in
+
+Reversing "starts automatically" from the addendum of 2026-10-23, before
+`explore_db` was released into `main` (#124). Every image now installs torch,
+so the always-on learner trained on every container and study machine, and
+`lab:online-ppo` could change during a study. The pf-ch port already named the
+autostart as a memory risk (`pf-ch-rl-main-integration.md`, "OOM review and
+limits").
+
+- `ONLINE_LEARNING_AUTOSTART` defaults to off (`backend/app/config.py`). Set it
+  to `1` on a deployment that should learn continuously; everything else in the
+  addendum above applies unchanged when it is on.
+- A broken `backend/lab/online/settings.json` no longer stops the API or fails
+  session creation. Startup logs the error and runs without the learner.
+  `/lab/online/status` falls back to the defaults and reports the reason in
+  `settings_error`. Editing the settings answers 409 until the file is fixed.
+  Paths that only read the file never overwrite it.
+
+Follow-ups, not yet done: bound and validate the noted scenario list and keep
+the evaluation set fixed, and put access control on the `/lab/online/*`
+endpoints of a public deployment.
