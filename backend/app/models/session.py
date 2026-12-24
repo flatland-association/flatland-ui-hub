@@ -1,8 +1,41 @@
-from typing import Any, List, Optional
-from pydantic import BaseModel, Field
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+from app.core.dispatcher import PROFILES, DispatcherConfig
+
+
+class RunRef(BaseModel):
+    """The run a session belongs to, so the server knows its folder before the
+    first call (docs/plans/experiment-logging-frontend-and-replay.md §4.2).
+    Absent for a free session, which is a run of one."""
+
+    kind: Literal["condition", "tour"]
+    id: str = Field(min_length=1, max_length=120, description="condition id or tour id")
+    run_id: str = Field(min_length=1, max_length=120)
+    run_started_at: int | None = Field(default=None, description="run start, epoch ms (browser clock)")
 
 
 class SessionCreateRequest(BaseModel):
+    operator_type: Literal["human", "synthetic_dispatcher", "human_dispatcher_team"] = "human"
+    interaction_mode: Literal["recommendation", "co-learning", "director"] = "recommendation"
+    dispatcher: DispatcherConfig | None = None
+
+    @model_validator(mode="after")
+    def operator_condition(self):
+        if self.operator_type in ("synthetic_dispatcher", "human_dispatcher_team"):
+            if self.run is not None:
+                raise ValueError("Dispatcher runs require a separate staffing condition, not a human study condition or tour")
+            self.dispatcher = self.dispatcher or DispatcherConfig()
+            neutral_team = self.operator_type == "human_dispatcher_team" and self.interaction_mode == "co-learning"
+            if neutral_team and self.dispatcher.profile != "baseline":
+                raise ValueError("Co-Learning partners only observe neutrally; select the baseline profile")
+            if not neutral_team and self.interaction_mode not in PROFILES[self.dispatcher.profile]["modes"]:
+                raise ValueError("This dispatcher profile is incompatible with the selected mode")
+        elif self.dispatcher is not None:
+            raise ValueError("A dispatcher configuration requires a dispatcher staffing condition")
+        return self
+
     width: int = Field(default=50, ge=25, le=200, description="grid width")
     height: int = Field(default=20, ge=20, le=150, description="grid height")
     number_of_agents: int = Field(default=3, ge=1, le=50)
@@ -22,6 +55,9 @@ class SessionCreateRequest(BaseModel):
 
     enabled_policy_ids: list[str] | None = None
     enabled_scenario_policy_ids: list[str] | None = None
+    # The proposal agent for the KI column (app.core.proposal_agents), e.g. 'uc2_rl'
+    # for the user-study conditions; None keeps the default ('pp_replan').
+    proposal_agent: str | None = Field(default=None, max_length=64)
     infrastructure_scene: dict[str, Any] | None = None
     # Load a prebuilt scenario preset (e.g. an ECML 2026 scene). When set, the
     # env is loaded from file and all generation params above are ignored.
@@ -29,9 +65,13 @@ class SessionCreateRequest(BaseModel):
     # Scripted disturbances to apply, by id. Only valid together with a preset
     # that ships them; any subset may be chosen, including none.
     disturbance_ids: list[str] | None = None
+    # The run this session is a leg (or reset) of; decides its study folder.
+    run: RunRef | None = None
 
 
 class SessionInfo(BaseModel):
+    operator_type: str = "human"
+    dispatcher: dict | None = None
     id: str
     width: int
     height: int

@@ -253,6 +253,7 @@ const ALL_MODES: WidgetModeBehaviour = {
  * docs/plans/widget-catalog.md (no live preview; shown as spec cards).
  */
 export const WIDGET_CATALOG: WidgetMeta[] = [
+
   // ── Event ────────────────────────────────────────────────────────────────
   {
     type: 'situation-summary',
@@ -561,7 +562,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     catalogId: 'B1b',
     type: 'proposal-compare',
-    title: 'Plan / KI / Mensch',
+    title: 'Handlungsoptionen',
     dataSource: 'simulation',
     kind: 'prediction',
     granularity: 'detail',
@@ -587,7 +588,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
     // Absorbs the former B2 "Conflict-aware Marey" entry (2026-09-22 decision,
     // zwl-improvements-briefing.md §5.2) — one build, not two gallery cards.
     catalogId: 'B4',
-    type: 'zug-weg-diagramm',
+    type: 'zug-weg-diagramm', // the ZWL; value kept for saved designs and the study data (#173)
     title: 'Time-distance diagram',
     dataSource: 'simulation',
     kind: 'prediction',
@@ -612,7 +613,49 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
     },
     defaultZone: 'center',
     minHeight: 260,
-    spec: 'docs/plans/widget-b4-zug-weg-diagramm.md',
+    spec: 'docs/plans/widget-b4-zwl.md',
+  },
+  {
+    type: 'zwl-origin',
+    title: 'ZWL origin',
+    dataSource: 'simulation',
+    kind: 'prediction',
+    granularity: 'overview-detail',
+    writes: 'simulation',
+    status: 'first-cut',
+    description: 'Dispatch-oriented time-distance view with a schematic corridor, train selection and forecast conflicts.',
+    promise: 'Read the timetable, actual movement and forecast together along a named corridor.',
+    grounding: 'Time-distance diagrams in railway dispatching practice. Reuses the existing ZWL and its Flatland forecasts; the corridor is schematic, not a signalling diagram.',
+    availableModes: 'all',
+    perMode: {
+      recommendation: 'Read the diagram; optional train actions mark the policy choice.',
+      'co-learning': 'Read the same diagram; optional train actions are neutral.',
+      director: 'Read-only supervision; train action pills are suppressed.',
+    },
+    defaultZone: 'center',
+    minHeight: 400,
+    spec: 'docs/plans/widget-b4-zwl.md',
+  },
+  {
+    type: 'zwl-origin-extended',
+    title: 'ZWL origin extended',
+    dataSource: 'simulation',
+    kind: 'prediction',
+    granularity: 'overview-detail',
+    writes: 'simulation',
+    status: 'first-cut',
+    description: 'Time-distance view with selectable forecast conflict details and a link to the separate map.',
+    promise: 'Inspect the trains and available measures of a predicted conflict and locate it on the map.',
+    grounding: 'Railway dispatch time-distance diagrams. Reuses the existing ZWL, map and Flatland contention forecast; new presentation only.',
+    availableModes: 'all',
+    perMode: {
+      recommendation: 'Inspect conflicts; optional train actions mark the policy choice.',
+      'co-learning': 'Inspect conflicts; optional train actions are neutral.',
+      director: 'Read-only supervision; train action pills are suppressed.',
+    },
+    defaultZone: 'center',
+    minHeight: 500,
+    spec: 'docs/plans/widget-b4-zwl.md',
   },
   {
     catalogId: 'B6',
@@ -1003,26 +1046,27 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   },
   {
     catalogId: 'D1',
-    type: '',
-    title: 'Autonomy Dial / Allocation Panel',
-    dataSource: 'none',
+    type: 'autonomy-map',
+    title: 'Autonomy Map (Allocation Panel)',
+    dataSource: 'simulation',
     kind: 'control',
     granularity: 'overview',
-    writes: 'simulation',
-    status: 'planned',
-    description: 'Shows current allocation {loop-stage → human/ai/shared}; Director autonomy dial.',
-    promise: 'See — and later adjust — who owns which stage of the loop right now.',
+    writes: 'none',
+    status: 'first-cut',
+    description:
+      'Per decision type (conflict, routine running, objective, train fixed by hand) who decides now: I decide · AI suggests, I confirm · AI decides after a warning · AI decides. Derived from the mode and the auto-pause setting — the rule the code applies. Fixed trains and the decision record by owner beside it. The runtime dial is not built yet; the panel says so.',
+    promise: 'See, per kind of decision, who decides right now — and which trains you fixed by hand.',
     grounding:
-      'T3.4 (adjustable autonomy). Display-only first (derived from mode), runtime dial later (framework §5a).',
+      'T3.4 (adjustable autonomy); levels of automation (Parasuraman, Sheridan & Wickens 2000). Display-only first; runtime dial later (framework §5a). Spec: widget-autonomy-map.md.',
     availableModes: 'all',
     perMode: {
-      recommendation: 'Display: human owns actuation, AI advises.',
-      'co-learning': 'Display: human owns actuation + reflection, AI offers neutral options.',
-      director: 'The dial: autonomous-recommendation → supervised → override-only → simulation-only.',
+      recommendation: 'Conflicts: AI decides after a warning (countdown) with auto-pause on, otherwise AI decides and you may override.',
+      'co-learning': 'Conflicts: you decide (trains held) with auto-pause on, otherwise AI decides and you may override.',
+      director: 'Conflicts and running: AI decides; the objective is yours.',
     },
     defaultZone: 'left',
-    minHeight: 140,
-    spec: 'docs/plans/widget-catalog.md',
+    minHeight: 180,
+    spec: 'docs/plans/widget-autonomy-map.md',
   },
 
   // ── Capitalization ───────────────────────────────────────────────────────
@@ -1327,6 +1371,29 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
     defaultZone: 'right',
     minHeight: 180,
     spec: 'docs/plans/widget-staged-dispositions.md',
+  },
+  {
+    type: 'optimization-monitor',
+    title: 'Optimization Monitor',
+    dataSource: 'simulation',
+    kind: 'trust',
+    granularity: 'overview',
+    writes: 'none',
+    status: 'first-cut',
+    description:
+      'Status of the autonomous plan — planning, searched plan, fallback plan, no route or no plan yet — since which step, trains with no branch left, how far ahead the plan looks, and a fixed list of model limits. Never says "optimal": the planner searches, it does not prove.',
+    promise: 'See whether the AI has a real plan, since when, where it is stuck and where its model ends.',
+    grounding:
+      'Supervising an automatic planner in a control room; calibrated trust (Q2). Reads /director/activity and /director/progress, no new algorithm. Spec: widget-optimization-monitor.md.',
+    availableModes: ['director'],
+    perMode: {
+      recommendation: null,
+      'co-learning': null,
+      director: 'Status card for the autonomous plan; stuck trains are selectable.',
+    },
+    defaultZone: 'right',
+    minHeight: 180,
+    spec: 'docs/plans/widget-optimization-monitor.md',
   },
   {
     catalogId: 'D2',

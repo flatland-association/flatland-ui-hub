@@ -28,7 +28,7 @@
               {{ 'lanes.conflict' | transloco: { n: conflict.trains } }}
             }
             @if (conflict.inSteps > 0) {
-              {{ 'lanes.inSteps' | transloco: { s: conflict.inSteps } }}
+              {{ 'lanes.inSteps' | timeKey | transloco: { s: conflict.inSteps } }}
             }
           </span>
         </div>
@@ -78,11 +78,14 @@
   }
 
   <svg
-    #svgRoot
+    #svgRoot dispatcherTarget="map"
+    data-testid="flatland-map" [attr.data-cell-size]="cellSize"
     class="flatland-svg"
     [attr.viewBox]="viewBox()"
     preserveAspectRatio="xMidYMid meet"
+    [class.route-mode]="routeMode()"
     (mousedown)="onMouseDown($event)"
+    (click)="onSvgClick($event)"
     (mousemove)="onMouseMove($event)"
     (mouseup)="onMouseUp()"
     (mouseleave)="onMouseLeave()"
@@ -184,6 +187,17 @@
         </g>
       }
 
+      @if (selectedContentionCells().length > 0) {
+        <g class="selected-contention" pointer-events="none">
+          <title>{{ 'zwd.extended.mapSelection' | transloco }}</title>
+          @for (cell of selectedContentionCells(); track cell.id) {
+            <rect class="selected-contention__cell"
+              [attr.x]="cell.x" [attr.y]="cell.y"
+              [attr.width]="cellSize" [attr.height]="cellSize" />
+          }
+        </g>
+      }
+
       <!-- Segment-exact future trajectory overlay.
            Rendered above rail tiles so switch branches can be highlighted
            without tinting the whole switch tile. -->
@@ -237,7 +251,7 @@
         </g>
       }
 
-    <!-- Zug-Weg route (chosen in the widget or via a station's popover): the
+    <!-- ZWL section (chosen in the widget or via a station's popover): the
          cells of the section the diagram draws, tinted under the trains. -->
     @for (c of routeCells(); track c.key) {
       <rect class="zwd-route-cell" [attr.x]="c.x" [attr.y]="c.y" [attr.width]="cellSize" [attr.height]="cellSize"></rect>
@@ -399,37 +413,39 @@
         </g>
       }
 
-      @for (layer of decisionLayers(); track trackByLayer($index, layer)) {
-        <g class="decision-pills" opacity="0.9">
-          @for (pill of layer.options; track trackByPill($index, pill); let i = $index) {
-            <g
-              class="pill"
-              [class.override]="pill.isOverride"
-              (click)="onPillClick(layer.handle, pill.action, pill.isOverride)">
-              <rect
-                [attr.x]="layer.pillsX"
-                [attr.y]="layer.pillsY + i * 16"
-                width="56"
-                height="14"
-                rx="8"
-                ry="8"
-                [style.fill]="pill.isOverride ? 'var(--app-severity-error)' : 'var(--app-surface)'"
-                [attr.stroke]="layer.color"
-                stroke-width="1.5"
-                class="pill-bg" />
-              <text
-                [attr.x]="layer.pillsX + 28"
-                [attr.y]="layer.pillsY + i * 16 + 10"
-                text-anchor="middle"
-                font-size="9"
-                font-weight="600"
-                [style.fill]="pill.isOverride ? 'var(--app-on-fill)' : 'var(--app-text)'"
-                class="pill-text">
-                {{ pill.label }}
-              </text>
-            </g>
-          }
-        </g>
+      @if (trainActionsShown()) {
+        @for (layer of decisionLayers(); track trackByLayer($index, layer)) {
+          <g class="decision-pills" opacity="0.9">
+            @for (pill of layer.options; track trackByPill($index, pill); let i = $index) {
+              <g
+                class="pill"
+                [class.override]="pill.isOverride"
+                (click)="onPillClick(layer.handle, pill.action, pill.isOverride)">
+                <rect
+                  [attr.x]="layer.pillsX"
+                  [attr.y]="layer.pillsY + i * 16"
+                  width="56"
+                  height="14"
+                  rx="8"
+                  ry="8"
+                  [style.fill]="pill.isOverride ? 'var(--app-severity-error)' : 'var(--app-surface)'"
+                  [attr.stroke]="layer.color"
+                  stroke-width="1.5"
+                  class="pill-bg" />
+                <text
+                  [attr.x]="layer.pillsX + 28"
+                  [attr.y]="layer.pillsY + i * 16 + 10"
+                  text-anchor="middle"
+                  font-size="9"
+                  font-weight="600"
+                  [style.fill]="pill.isOverride ? 'var(--app-on-fill)' : 'var(--app-text)'"
+                  class="pill-text">
+                  {{ pill.label }}
+                </text>
+              </g>
+            }
+          </g>
+        }
       }
     }
 
@@ -469,10 +485,21 @@
             [attr.d]="line.d"
             [attr.stroke]="line.color"
             [style.stroke-dashoffset.px]="line.dashOffset"
+            [attr.data-testid]="'director-plan-path-' + line.id"
+            [attr.data-path-id]="line.id"
             class="director-plan-line"
             fill="none"
             pointer-events="none" />
         }
+      </g>
+    }
+
+    <!-- The route the operator draws after «Umleiten» (docs/plans/set-route-on-map.md):
+         in the train's plan colour, dashed while the button is down. -->
+    @if (drawnRoute(); as route) {
+      <g class="route-draw" pointer-events="none">
+        <path [attr.d]="route.d" class="route-draw-casing" fill="none" />
+        <path [attr.d]="route.d" [attr.stroke]="route.color" class="route-draw-line" [class.is-drawing]="!route.done" fill="none" />
       </g>
     }
 
@@ -487,6 +514,8 @@
            to differ" the same picture. Shape separates them, and the number stays
            readable because it sits in the mark's own colour on a light face. -->
       <g class="branch-mark"
+         [attr.data-testid]="'director-branch-mark-' + mark.handle"
+         [attr.data-handle]="mark.handle"
          [class.is-active]="mark.active"
          (mouseenter)="onBranchEnter(mark.handle)"
          (mouseleave)="onBranchLeave()">
@@ -516,8 +545,9 @@
 
     <!-- A hold has no alternative route to draw: the difference is waiting. -->
     @for (hold of directorHoldMarks(); track hold.handle) {
-      <g class="hold-mark">
-        <title>{{ 'map.holdMark' | transloco: { train: hold.handle, n: hold.steps } }}</title>
+      <g class="hold-mark" [attr.data-testid]="'director-hold-mark-' + hold.handle"
+         [attr.data-handle]="hold.handle" [attr.data-steps]="hold.steps">
+        <title>{{ 'map.holdMark' | timeKey | transloco: { train: hold.handle, n: hold.steps } }}</title>
         <circle
           class="hold-mark__dot"
           [attr.cx]="hold.x"
@@ -535,6 +565,8 @@
       <g
         class="agent"
         [class.selected]="isSelected(a.handle)"
+        [attr.data-dispatcher-action]="store.dispatcherMark(a.handle)"
+        [attr.data-testid]="'map-agent-' + a.handle"
         [class.notification-hover]="isNotificationHovered(a.handle)"
               [class.notification-hover-single-agent]="isNotificationHovered(a.handle) && store.notificationHoverHandles().size === 1"
               [class.notification-hover-multi-agent]="isNotificationHovered(a.handle) && store.notificationHoverHandles().size !== 1"
@@ -544,6 +576,11 @@
           (mouseenter)="onAgentMouseEnter(a.handle)"
         (mouseleave)="onAgentMouseLeave()"
         (click)="toggleSelect(a.handle)">
+        @if (store.dispatcherMark(a.handle)) {
+          <circle class="dispatcher-action-ring" [attr.data-testid]="'dispatcher-action-ring-' + a.handle"
+            [attr.cx]="agentX(a)" [attr.cy]="agentY(a)" r="14" fill="none"
+            vector-effect="non-scaling-stroke" aria-hidden="true" />
+        }
         @if (trainLabelsOn()) {
           <!-- A larger, invisible click target (tour only): at corridor scale
                the dot below is a few pixels across. -->
@@ -632,7 +669,7 @@
                 [attr.y]="agentY(a) - 24"
                 text-anchor="middle">{{ delta }}</text>
             }
-            <title>{{ 'map.released' | transloco: { name: identity.nameFor(a.handle), rank: rank } }}{{ combinedActionDelta(a.handle) ? ('map.predicted' | transloco: { delta: combinedActionDeltaLabel(a.handle) }) : '' }}</title>
+            <title>{{ 'map.released' | transloco: { name: identity.nameFor(a.handle), rank: rank } }}{{ combinedActionDelta(a.handle) ? ('map.predicted' | timeKey | transloco: { delta: combinedActionDeltaLabel(a.handle) }) : '' }}</title>
           </g>
         }
 
@@ -708,6 +745,9 @@
       [style.left.%]="t.left"
       [style.top.%]="t.top">
       <span class="map-train-options__name">{{ 'map.compareInPanel' | transloco: { name: t.name } }}</span>
+      <button type="button" class="map-train-options__close" data-log="map.closeTrainOptions"
+              [attr.aria-label]="'map.closeTrainOptions' | transloco" [title]="'map.closeTrainOptions' | transloco"
+              (click)="closeTrainOptions(t.handle); $event.stopPropagation()">×</button>
       @for (c of trainOptionChoices; track c.option) {
         <button
           type="button"
@@ -722,8 +762,8 @@
     </div>
   }
 
-  <!-- "Zug-Weg from here / to here" at a clicked station (step 4 of
-       docs/plans/zug-weg-route-selection.md). -->
+  <!-- "Time-distance from here / to here" at a clicked station (step 4 of
+       docs/plans/zwl-route-selection.md). -->
   @if (routePopoverView(); as p) {
     <div class="map-route-popover" role="group" [attr.aria-label]="'map.zugWeg.title' | transloco: { name: p.label }"
          [style.left.%]="p.left" [style.top.%]="p.top">
@@ -757,9 +797,9 @@
       [style.top.%]="l.top"
       [style.--lane]="l.lane"
       [style.border-color]="l.color"
-      [attr.aria-label]="'map.selectTrain' | transloco: { name: l.name + (l.delay ? ' ' + l.delay : '') }"
+      [attr.aria-label]="'map.selectTrain' | transloco: { name: l.name + (l.delayText ? ' ' + l.delayText : '') }"
       (click)="toggleSelect(l.handle)">
-      {{ l.name }}@if (l.delay) {<span class="map-train-label__delay">{{ l.delay }}</span>}
+      {{ l.name }}@if (l.delay) {<span class="map-train-label__delay" [title]="l.delayText">{{ l.delay }}</span>}
     </button>
   }
 
@@ -808,7 +848,7 @@
       </span>
       <span class="map-contention-label__detail">
         @if (label.inSteps > 0) {
-          {{ 'map.contentionDetail' | transloco: { trains: label.trains, n: label.inSteps } }}
+          {{ 'map.contentionDetail' | timeKey | transloco: { trains: label.trains, n: label.inSteps } }}
         } @else {
           {{ 'map.contentionDetailNow' | transloco: { trains: label.trains } }}
         }
@@ -817,6 +857,7 @@
     }
   }
 
+  @if (!uiConfig.isHidden('control.mapPan')) {
   <!-- Map Navigation Overlay (unten links) -->
   <div class="map-nav-overlay">
     <button class="nav-btn nav-up" (click)="panStep(0, 1)" [attr.title]="'map.panUp' | transloco">↑</button>
@@ -825,14 +866,18 @@
     <button class="nav-btn nav-right" (click)="panStep(-1, 0)" [attr.title]="'map.panRight' | transloco">→</button>
     <button class="nav-btn nav-down" (click)="panStep(0, -1)" [attr.title]="'map.panDown' | transloco">↓</button>
   </div>
+  }
 
+  @if (!uiConfig.isHidden('control.mapZoom')) {
   <!-- Zoom controls -->
   <div class="map-zoom-overlay">
     <button class="nav-btn" (click)="zoomIn()" [attr.title]="'map.zoomIn' | transloco">+</button>
     <span class="zoom-value">{{ zoomPercent() }}%</span>
     <button class="nav-btn" (click)="zoomOut()" [attr.title]="'map.zoomOut' | transloco">−</button>
   </div>
+  }
 
+  @if (!uiConfig.isHidden('control.mapOpacity')) {
   <!-- Rail opacity control -->
   <div class="map-opacity-overlay">
     <label class="opacity-label" [attr.title]="'map.opacity' | transloco">
@@ -846,6 +891,7 @@
       <span class="opacity-value">{{ opacityPercent() }}%</span>
     </label>
   </div>
+  }
 } @else {
   <div class="welcome-card">
     <sbb-title level="2" visual-level="3">{{ 'map.welcomeTitle' | transloco }}</sbb-title>

@@ -14,6 +14,12 @@
  * renders. It only loads later.
  */
 let preload: Promise<void> | undefined;
+let settled = false;
+
+/** True once every chunk has arrived or failed: nothing left to wait for. */
+export function deferredPanelsSettled(): boolean {
+  return settled;
+}
 
 export function preloadDeferredPanels(): Promise<void> {
   preload ??= Promise.all([
@@ -40,7 +46,7 @@ export function preloadDeferredPanels(): Promise<void> {
     import('../features/proposal-compare/proposal-compare.component'),
     import('../features/reflection-prompt/reflection-prompt.component'),
     import('../features/risk-uncertainty/risk-uncertainty-panel.component'),
-    import('../features/zug-weg-diagramm/zug-weg-diagramm.component'),
+    import('../features/zwl/zwl.component'),
     import('../features/director-divergence/director-divergence.component'),
     import('../features/decision-log/decision-log-panel.component'),
     import('../features/ai-track-record/ai-track-record.component'),
@@ -48,6 +54,8 @@ export function preloadDeferredPanels(): Promise<void> {
     import('../features/track-occupancy/track-occupancy.component'),
     import('../features/connection-watch/connection-watch.component'),
     import('../features/staged-dispositions/staged-dispositions.component'),
+    import('../features/optimization-monitor/optimization-monitor.component'),
+    import('../features/autonomy-map/autonomy-map.component'),
     import('../features/online-learning/online-learning.component'),
     import('../features/flatland-map/flatland-map.component'),
     import('../features/situation-summary/situation-summary.component'),
@@ -56,6 +64,7 @@ export function preloadDeferredPanels(): Promise<void> {
     import('../features/combined-actions-package/problem-overview.component'),
     import('../features/agent-inspector/agent-inspector.component'),
     import('../shared/layout/panels/goal-achievement-panel/goal-achievement-panel.component'),
+    import('../features/dispatcher-activity-overlay/dispatcher-activity-overlay.component'),
     import('../features/tour-debrief/tour-debrief.component'),
     import('../features/help-about/help-about.component'),
     import('../features/survey/survey.component'),
@@ -64,6 +73,8 @@ export function preloadDeferredPanels(): Promise<void> {
     // A chunk that fails to load (e.g. a redeploy replaced it) must not stop
     // a session from starting: the `@defer` block retries on its own.
     (err) => console.warn('Preloading the panel chunks failed', err),
-  );
+  ).then(() => {
+    settled = true;
+  });
   return preload;
 }

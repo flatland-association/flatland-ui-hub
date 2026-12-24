@@ -31,7 +31,8 @@ export interface TourCase {
 }
 
 export const INTRO_TOUR_CASES: TourCase[] = [
-  ...INTRO_TOURS.map((tour) => ({ name: `tour ${tour.id} · scripted`, tour, variant: 'scripted' as const })),
+  // Dispatcher tours have nothing to walk through: dispatcher.spec.ts covers them.
+  ...INTRO_TOURS.filter((t) => !t.dispatcherDemo).map((tour) => ({ name: `tour ${tour.id} · scripted`, tour, variant: 'scripted' as const })),
   // One live variant: the first Introduction tour that has one.
   ...INTRO_TOURS.filter((t) => t.live)
     .slice(0, 1)
@@ -60,11 +61,20 @@ export interface ConditionCase {
  * choice there). One without runs on every preset with a plan, once with no
  * disturbances and once with all of them ticked.
  */
-export const CONDITION_CASES: ConditionCase[] = STUDY_CONDITIONS.flatMap((condition) => {
+const conditionName = (c: StudyCondition) => c.id ?? c.layoutId;
+
+/**
+ * The ten Plan B participant conditions (`plan-b-p01` … `plan-b-p10`) share
+ * one layout and differ only in the order of their legs, so the first stands
+ * for all of them.
+ */
+const CONDITIONS_UNDER_TEST = STUDY_CONDITIONS.filter((c) => !/^plan-b-p(?!01$)\d+$/.test(c.id ?? ''));
+
+export const CONDITION_CASES: ConditionCase[] = CONDITIONS_UNDER_TEST.flatMap((condition) => {
   if (condition.scenarioId) {
     return [
       {
-        name: `experiment ${condition.layoutId} · ${condition.scenarioId} · fixed disturbances`,
+        name: `experiment ${conditionName(condition)} · ${condition.scenarioId} · fixed disturbances`,
         condition,
         scenarioId: condition.scenarioId,
         tick: [],
@@ -76,7 +86,7 @@ export const CONDITION_CASES: ConditionCase[] = STUDY_CONDITIONS.flatMap((condit
     .filter((p) => p.has_plan)
     .flatMap((preset) => [
       {
-        name: `experiment ${condition.layoutId} · ${preset.id} · no disturbances`,
+        name: `experiment ${conditionName(condition)} · ${preset.id} · no disturbances`,
         condition,
         scenarioId: preset.id,
         tick: [],
@@ -85,7 +95,7 @@ export const CONDITION_CASES: ConditionCase[] = STUDY_CONDITIONS.flatMap((condit
       ...(preset.disturbanceIds.length
         ? [
             {
-              name: `experiment ${condition.layoutId} · ${preset.id} · all disturbances`,
+              name: `experiment ${conditionName(condition)} · ${preset.id} · all disturbances`,
               condition,
               scenarioId: preset.id,
               tick: preset.disturbanceIds,
@@ -97,7 +107,9 @@ export const CONDITION_CASES: ConditionCase[] = STUDY_CONDITIONS.flatMap((condit
 });
 
 // ── Build door ──────────────────────────────────────────────────────────────
-export const BUILD_NETWORKS = ['guided-demo', 'random', ...scenarioPresets().map((p) => p.id)];
+// Experiment-only presets (the UC2 scenarios) are not offered on the Build
+// door's network list; their tours cover them.
+export const BUILD_NETWORKS = ['guided-demo', 'random', ...scenarioPresets().filter((p) => !p.experimentOnly).map((p) => p.id)];
 
 export interface BuildCase {
   name: string;
@@ -135,3 +147,21 @@ export const LAYOUT_CASES: BuildCase[] = LAYOUT_PRESETS.map((preset) => {
   const mode = presetMode(preset.id);
   return { name: `build · layout ${preset.id} · ${mode} · guided-demo`, mode, network: 'guided-demo', layout: preset.id };
 });
+
+/** Synthetic operators stay separate from the human-study setup matrix. */
+export const DISPATCHER_CASES = [
+  { profile: 'baseline', takeover: false },
+  { profile: 'delayed', takeover: false },
+  { profile: 'delayed', takeover: true },
+] as const;
+
+export const PREPARED_DISPATCHER_DEMOS = ['recommendation', 'director'] as const;
+
+/** Team consent paths share the same authored Recommendation condition. */
+export const DISPATCHER_TEAM_DECISIONS = ['approve', 'decline', 'takeover'] as const;
+
+/** The same complete corridor condition with separate operator staffing. */
+export const PREPARED_DISPATCHER_SHIFTS = [
+  { recipe: 'shift', operator: 'synthetic_dispatcher' },
+  { recipe: 'shift-team', operator: 'human_dispatcher_team' },
+] as const;

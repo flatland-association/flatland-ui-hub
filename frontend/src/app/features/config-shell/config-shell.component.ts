@@ -1,8 +1,10 @@
-import { Component, CUSTOM_ELEMENTS_SCHEMA, Input, inject } from '@angular/core';
+import { Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, Input, inject, viewChild } from '@angular/core';
+import type { SbbMenuElement } from '@sbb-esta/lyne-elements/menu.js';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { LanguageService } from '../../core/i18n/language.service';
 import { BrandThemeService } from '../../core/theme/brand-theme.service';
 import { ColorSchemeService } from '../../core/theme/color-scheme.service';
+import { UiConfigService } from '../../core/config/ui-config.service';
 
 export type ConfigArea =
   | 'dispatcher'
@@ -64,6 +66,32 @@ const AREA_LINKS: AreaLink[] = [
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class ConfigShellComponent {
+  private readonly menu = viewChild<ElementRef<SbbMenuElement>>('menu');
+  private closeAfterOpening = false;
+
+  /** Lyne accepts action clicks during entrance, but ignores close() until
+   *  opening finishes. Keep Settings from appearing under a stranded menu. */
+  requestMenuClose(): void {
+    const menu = this.menu()?.nativeElement;
+    if (!menu) return;
+    if (menu.isOpen) {
+      this.closeAfterOpening = false;
+      menu.close();
+    } else if (menu.trigger?.getAttribute('aria-expanded') === 'true') {
+      this.closeAfterOpening = true;
+    }
+  }
+
+  onMenuOpened(): void {
+    if (!this.closeAfterOpening) return;
+    this.closeAfterOpening = false;
+    this.menu()?.nativeElement.close();
+  }
+
+  onMenuClosed(): void {
+    this.closeAfterOpening = false;
+  }
+
   /** App language. The switch lives in this shared menu so every surface offers it,
    *  but only in-scope copy follows it — internal tools stay English by design
    *  (docs/plans/i18n-strategy.md). */
@@ -74,6 +102,7 @@ export class ConfigShellComponent {
   readonly brandTheme = inject(BrandThemeService);
   /** Light / dark / auto — a per-browser preference like the theme above. */
   readonly colorScheme = inject(ColorSchemeService);
+  private readonly uiConfig = inject(UiConfigService);
 
   /** Which surface is active — drives the brand subtitle and is excluded from Areas. */
   @Input({ required: true }) active!: ConfigArea;
@@ -96,6 +125,14 @@ export class ConfigShellComponent {
   }
 
   get areaLinks(): AreaLink[] {
+    // A deployment can drop the Areas section entirely
+    // (docs/plans/configurable-ui-plan.md §1.1 item 10) — a study participant
+    // reaching the Layout Designer could undo the condition's layout, and this
+    // menu is on every surface and on the welcome screen, so the restriction
+    // has to come from the deployment config rather than from a preset. An
+    // empty list is the existing way to say "no Areas": the template already
+    // drops the heading with it.
+    if (this.uiConfig.isHidden('control.menuAreas')) return [];
     return AREA_LINKS.filter((a) => a.id !== this.active && !this.skipAreas.includes(a.id));
   }
 }

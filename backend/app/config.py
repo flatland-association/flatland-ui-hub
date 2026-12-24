@@ -5,12 +5,15 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     model_config = ConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
 
-    log_level: str = "info"
     cors_origins: str = "http://localhost:4200"
     # Directory of the built frontend. Empty = `backend/static`.
     frontend_dist: str = ""
     # Starts the global PPO learner with the API and resumes its stable checkpoint.
-    online_learning_autostart: bool = True
+    # Opt-in (ONLINE_LEARNING_AUTOSTART=1): with torch installed, which every
+    # image is, it otherwise trains on every container and study machine, and
+    # `lab:online-ppo` can change while a study runs
+    # (docs/plans/online-ppo-learning.md, addendum 2026-12-23).
+    online_learning_autostart: bool = False
 
     # ── Study record sink (docs/plans/interaction-logging-plan.md §4.6, P4) ──
     # The frontend mirrors each session record here as one JSON file. Off by
@@ -26,6 +29,17 @@ class Settings(BaseSettings):
     study_admin_token: str = ""
     study_record_max_bytes: int = 5_000_000
     study_records_max_files: int = 5_000
+    # ── Server call log (docs/experiment-logging.md, "Backend calls") ──────
+    # Switched on by the logging configuration, not here. Route templates to
+    # leave out, comma-separated (e.g. "/session/{session_id}/state").
+    study_call_log_exclude: str = ""
+    # Per-session log files kept open at once (least recently used close first).
+    study_call_log_open_files: int = 64
+    # ── flatland-rl trajectories (docs/experiment-logging.md) ──────────────
+    # One Trajectory per session in its study folder; never on the public Space.
+    study_trajectories_enabled: bool = False
+    # A pkl snapshot every N steps (plus one after each scripted disturbance).
+    study_snapshot_interval: int = 10
 
     # ── Encoder caps (goal_based_policies/dataset.py) ─────────────────────
     # The graph and schedule tensors the Director's value function is fed. The

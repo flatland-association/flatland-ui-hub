@@ -122,11 +122,21 @@ our session + overrides + what-if APIs — mostly there.
   the "convenience endpoint" above should wrap/mirror this rather than diverge
   from its restore/simulate/action-space vocabulary.
 
+### ZWL origin — first-cut variant
+
+`zwl-origin-extended` adds selectable forecast conflict details and a link to
+the separately configured map. Variant comparison remains deferred.
+
+The separately selectable `zwl-origin` variant reuses B4's data and interaction
+logic, with a schematic corridor, explicitly labelled forecast conflicts and
+additional timetable/actual/forecast guidance. It does not claim to implement
+signalling or additional forecast models. See `widget-b4-zwl.md`.
+
 ### B2. Conflict-aware Marey (ribbons + predicted lines) — [UIX 6/6]
-> **Absorbed into B4 "Zug-Weg-Diagramm" (2026-09-23, first-cut).** Conflict
+> **Absorbed into B4 "ZWL" (2026-09-23, first-cut).** Conflict
 > ribbons ship there, on the station axis; this entry is kept for history and no
 > longer has its own card in `widget-catalog.ts`. Spec:
-> [`widget-b4-zug-weg-diagramm.md`](widget-b4-zug-weg-diagramm.md).
+> [`widget-b4-zwl.md`](widget-b4-zwl.md).
 
 `kind` **Prediction/Context** · overview→detail. Marey with conflict ribbons,
 predicted trajectories, plan-vs-actual. Strongest cross-model UIX bet; central
@@ -243,6 +253,8 @@ human/ai/shared}) as a visible panel; in Director, a dial from
 autonomous-recommendation → supervised → override-only → simulation-only.
 First step: **display only** (derived from mode) — already valuable as the
 "who owns what right now" mirror; runtime adjustment later (seam §5a).
+- **Status:** display half first-cut as `autonomy-map` (per decision type, derived
+  from mode + auto-pause setting). Spec: [`widget-autonomy-map.md`](widget-autonomy-map.md).
 - **Effort:** S (display) → L (true runtime reallocation).
 - **Contributes:** Q4 (core), Q3 (control-before-responsibility made visible),
   Q1.
@@ -314,9 +326,17 @@ else:
     Spec: [`widget-connection-watch.md`](widget-connection-watch.md).
   - `staged-dispositions` — stage, state expectation, release, compare.
     Spec: [`widget-staged-dispositions.md`](widget-staged-dispositions.md).
+- **Optimization Monitor** (`optimization-monitor`, first cut) — Director status
+  card for the autonomous plan: searched / fallback / none, since when, stuck
+  trains, horizon, model limits.
+  Spec: [`widget-optimization-monitor.md`](widget-optimization-monitor.md).
 
 ## Suggested first wave
 **A1 (Risk & Uncertainty)** + **A2 (Decision log)** + **D1 (allocation display)**
 — together they materialise Trust, make accountability measurable, and surface
 the allocation seam, at ~S+M+M effort. **B1** is the strongest second wave
 (Co-Learning §3.3 + A3S pattern), with **C1** as its Assessment complement.
+
+Synthetic dispatcher activity: overlay on existing controls in Recommendation
+and Director; no widget registration.
+See [spec](synthetic-dispatcher.md) and [usage](../dispatcher-agents.md).

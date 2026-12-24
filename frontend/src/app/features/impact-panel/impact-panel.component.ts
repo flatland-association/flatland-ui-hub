@@ -12,6 +12,8 @@ import { TourContextService } from '../../core/demo/tour-context.service';
 import { ActionInt, REROUTE_ACTION } from '../../core/models';
 import { LearningRecord } from '../../core/learning-store.service';
 import { matchingRule, measureOf } from '../../core/demo/rule-match';
+import { ClickLogService } from '../../core/interaction-log/click-log.service';
+import { TimeKeyPipe } from '../../core/time-unit/time-unit.service';
 
 /**
  * Impact analysis panel (Phase 1): when a train malfunctions, shows which other
@@ -24,7 +26,7 @@ import { matchingRule, measureOf } from '../../core/demo/rule-match';
 @Component({
   selector: 'app-impact-panel',
   standalone: true,
-  imports: [TranslocoPipe, CommonModule],
+  imports: [TranslocoPipe, CommonModule, TimeKeyPipe],
   templateUrl: './impact-panel.component.html',
   styleUrl: './impact-panel.component.scss',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
@@ -38,6 +40,7 @@ export class ImpactPanelComponent implements OnDestroy {
   }
 
   store = inject(SessionStore);
+  private readonly clickLog = inject(ClickLogService);
   private readonly i18n = inject(LanguageService);
   /** Acting goes through the dispatch seam; `owner` still distinguishes a human
    *  click from the countdown's auto-decide. */
@@ -184,11 +187,14 @@ export class ImpactPanelComponent implements OnDestroy {
    *      'countdown' → gentle global pause + auto-apply countdown (Recommendation)
    *      'hold'      → localized hold of affected trains, world keeps running (Co-Learning)
    *      'none'      → AI handles it, no decision moment (Director)
+   *    A briefing can ask for 'hold' in Recommendation (`TourBriefing.decisionMoment`,
+   *    Plan B round 2's control group).
    *  - reflectAfterDecision: nudge the reflection panel once the last decision lands.
    */
   readonly modeBehavior = computed<{ decisionMoment: 'countdown' | 'hold' | 'none'; reflectAfterDecision: boolean }>(() => {
     switch (this.store.interactionMode()) {
-      case 'recommendation': return { decisionMoment: 'countdown', reflectAfterDecision: false };
+      case 'recommendation':
+        return { decisionMoment: this.tour.decisionMoment() === 'hold' ? 'hold' : 'countdown', reflectAfterDecision: false };
       case 'co-learning':    return { decisionMoment: 'hold', reflectAfterDecision: true };
       case 'director':       return { decisionMoment: 'none', reflectAfterDecision: false };
     }
@@ -256,7 +262,7 @@ export class ImpactPanelComponent implements OnDestroy {
         const strategy = this.modeBehavior().decisionMoment;
         const engage = newConflict && this.store.demoActive() && this.store.playing()
           && strategy !== 'none'
-          && this.store.autoPauseOnConflict();
+          && this.store.autoPauseOnConflict() && !this.store.dispatcher();
 
         if (engage) {
           // A tour with the playable sandbox keeps the episode as it is at the
@@ -329,6 +335,9 @@ export class ImpactPanelComponent implements OnDestroy {
     this._stopCountdown();
     this.countdownRemaining.set(this.store.decisionCountdownSeconds());
     this._tickHandle = setInterval(() => {
+      // Behind the finish dialog the time stands still: a decision made for the
+      // participant would play the simulation on (docs/plans/confirm-finish-scenario.md §4.3).
+      if (this.store.finishConfirmOpen()) return;
       const rem = (this.countdownRemaining() ?? 0) - 1;
       if (rem <= 0) {
         this._autoDecide();
@@ -461,6 +470,7 @@ export class ImpactPanelComponent implements OnDestroy {
 
   /** Apply a chosen option for a train. Stops the countdown (human decided). */
   applyOption(item: ImpactItem, action: 'hold' | 'reroute' | 'proceed'): void {
+    this.clickLog.object({ kind: 'option', handle: item.handle, option: action });
     this.store.selectedHandle.set(item.handle);
     if (!this._apply(item, action)) {
       // Reroute requested but no branch action available → surface the train in

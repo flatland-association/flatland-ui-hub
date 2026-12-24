@@ -51,10 +51,13 @@ def normalize_learning_sources(value: dict | None = None) -> dict[str, bool]:
 class OnlineConfig:
     # where the learner starts: "scratch", "ecml" or "lab:<name>"
     init: str = "scratch"
-    # background episodes (preset ids or gen:WxH:trains:seed, seed "*" = new network)
+    # background episodes (preset ids or gen:WxH:trains:seed, seed "*" = new network).
+    # `pf-ch-wn-wal-conflict` is the Walensee online-learning tour's scenario:
+    # sessions add theirs only while autostart is on, so the tour's must be here.
     scenarios: list[str] = field(default_factory=lambda: [
         "gen:30x30:3:*",
         "pf-ch-wn-wal-long-approach",
+        "pf-ch-wn-wal-conflict",
     ])
     # the policies asked at every step, besides the learner itself
     active_policies: list[str] = field(default_factory=lambda: list(DEFAULT_ACTIVE_POLICIES))

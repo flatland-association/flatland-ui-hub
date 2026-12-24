@@ -1,7 +1,8 @@
 """End-to-end tests for GET /{session_id}/hmi/contentions.
 
 The endpoint is the backend half of widget E1's "packages from live
-conflicts": it runs a no-override forecast branch and returns the
+conflicts": it runs a forecast branch (committed reroutes, no other
+overrides) and returns the
 multi-agent contentions ahead, grouped, most-urgent first, plus the
 forecast budget (`horizonSteps`) the panel states on screen. These tests
 pin the contract the Combined Actions panel depends on:
@@ -231,12 +232,12 @@ def test_contention_cache_released_when_the_session_goes():
 def test_contention_cache_dropped_when_the_driving_policy_changes():
     """A policy switch invalidates the forecast, even within the same step.
 
-    The cache keys on (session_id, step) alone, and the forecast's baseline is
+    The cache keys on (session_id, step, reroutes), and the forecast's baseline is
     whatever drives the session (`_rollout_baseline`). Switching policy without
     stepping would otherwise serve a prediction made under the old one — the
     same reason `_invalidate_scenario_forecasts` exists for the scenario cache.
-    Override changes deliberately do *not* invalidate it: the predicted course
-    ignores operator overrides by design.
+    Other override changes deliberately do *not* invalidate it: the predicted
+    course ignores operator stops by design (reroutes are in the key).
     """
     from app.core.contention_cache import contention_cache
 
@@ -250,7 +251,7 @@ def test_contention_cache_dropped_when_the_driving_policy_changes():
 
 
 def test_forecast_trajectories_only_on_request():
-    """The Zug-Weg-Diagramm's forecast lines ride on the contentions branch."""
+    """The ZWL's forecast lines ride on the contentions branch."""
     import warnings
     warnings.filterwarnings("ignore")
     from app.api.hmi import get_contentions
@@ -296,7 +297,7 @@ def test_a_group_without_a_window_does_not_take_the_forecast_down():
 
 def test_a_network_contention_is_named_from_its_geography():
     """Olten has no scene, only a curated geography; the conflict label reads
-    its names, as the Zug-Weg-Diagramm does, instead of "cell 23, 12"."""
+    its names, as the ZWL does, instead of "cell 23, 12"."""
     from app.api.hmi import get_contentions
     from app.core.session_manager import session_manager
 
@@ -315,3 +316,35 @@ def test_near_names_a_close_place_but_not_a_far_one():
     assert near == {"kind": "near", "name": "Olten", "cell": [10, 14]}
     far = _location_for([(10, 40)], labels)
     assert far["kind"] == "cell" and far["name"] is None
+
+
+def test_the_forecast_follows_a_drawn_route():
+    """The Plan B tutorial: BA sent over the loop at (1,12) while AB runs.
+    The live run takes the loop and both trains pass; the forecast (the ZWL's
+    lines and the conflict areas) used to leave the drawn route out, so BA
+    drove at AB on row 2 and both stood in a "blocked" conflict
+    (docs/plans/plan-b-round2-feedback.md item 9)."""
+    from app.core.session_manager import session_manager
+
+    sid = client.post("/session", json={"scenario_preset_id": "tutorial"}).json()["id"]
+    session = session_manager.get(sid)
+    _drive(sid, 2, session.policy)
+    before = client.get(f"/session/{sid}/hmi/contentions", params={"trajectories": "true"}).json()
+    assert not any((p["row"], p["col"]) == (1, 12) for p in before["trajectories"].get("1", []))
+
+    r = client.post(f"/session/{sid}/proposals/apply",
+                    json={"variant": "human", "handle": 1, "option": "reroute", "via": [[1, 12]]})
+    assert r.status_code == 200, r.text
+    same_step = client.get(f"/session/{sid}/hmi/contentions", params={"trajectories": "true"}).json()
+    assert any((p["row"], p["col"]) == (1, 12) for p in same_step["trajectories"]["1"]), \
+        "a route committed within the step is forecast at once"
+
+    _drive(sid, 4, session.policy)  # both trains on the track, heading for each other
+    body = client.get(f"/session/{sid}/hmi/contentions", params={"trajectories": "true"}).json()
+    assert body["groups"] == []
+    assert any((p["row"], p["col"]) == (1, 12) for p in body["trajectories"]["1"])
+    assert body["trajectories"]["0"][-1]["col"] > 7, "AB does not stand at (2,7)"
+
+    client.delete(f"/session/{sid}/agent/1/override")
+    dropped = client.get(f"/session/{sid}/hmi/contentions", params={"trajectories": "true"}).json()
+    assert dropped["groups"], "without the route the forecast meets the head-on block again"

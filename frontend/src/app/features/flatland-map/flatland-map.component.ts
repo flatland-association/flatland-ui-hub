@@ -1,9 +1,11 @@
+import { DispatcherTargetDirective } from '../../core/dispatcher-target.directive';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { LanguageService } from '../../core/i18n/language.service';
 import {
-  Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, computed, effect, inject, signal, untracked, viewChild, HostListener, AfterViewInit, OnDestroy
+  Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, computed, effect, inject, signal, untracked, viewChild, HostListener, AfterViewInit, OnDestroy, DestroyRef
 } from '@angular/core';
 import { SessionStore } from '../../core/session.store';
+import { UiConfigService } from '../../core/config/ui-config.service';
 import { TourContextService } from '../../core/demo/tour-context.service';
 import { ProposalChoiceService } from '../../core/proposals/proposal-choice.service';
 import { ProposalOption } from '../../core/events/event-types';
@@ -30,6 +32,11 @@ import { MotionTween, Point } from '../../core/motion/motion-tween';
 import { StepCadence } from '../../core/motion/step-cadence';
 import { SmoothMotionService } from '../../core/motion/smooth-motion.service';
 import { CurrentDelayService } from '../../core/timetable/current-delay.service';
+import { ClickLogService } from '../../core/interaction-log/click-log.service';
+import { UiStateRegistry } from '../../core/interaction-log/ui-state-registry.service';
+import { ClickLocator } from '../../core/replay/click-locator';
+import { extendRoute, RouteNode, viaCells } from '../../core/routing/route-drawing';
+import { TimeKeyPipe } from '../../core/time-unit/time-unit.service';
 
 
 interface DirectionalMarker {
@@ -118,13 +125,14 @@ interface DirectorPlanLine {
 @Component({
   selector: 'app-flatland-map',
   standalone: true,
-  imports: [TranslocoPipe],
+  imports: [DispatcherTargetDirective, TranslocoPipe, TimeKeyPipe],
   templateUrl: './flatland-map.component.html',
   styleUrl: './flatland-map.component.scss',
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   store = inject(SessionStore);
+  readonly uiConfig = inject(UiConfigService);
   /** Shared train naming (core/train-identity.service.ts), so the map speaks the
    *  same vocabulary as the timetable, the ZWL and the action packages. */
   readonly identity = inject(TrainIdentityService);
@@ -163,6 +171,22 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   // Pan-State (offset relativ zur initial bbox)
   panX = signal(0);
   panY = signal(0);
+  private readonly _uiState = inject(UiStateRegistry).register('map.viewport', { zoom: this.zoom, panX: this.panX, panY: this.panY }, inject(DestroyRef));
+  /** A replayed click on a train goes to the train as drawn now, one on the grid to its cell's
+   *  centre (inverse of `onSvgClick`); nothing outside the map. */
+  private readonly _clickLocator = inject(ClickLocator).register((click) => {
+    const svg = this.svgRef()?.nativeElement;
+    const ctm = svg?.getScreenCTM();
+    const box = svg?.getBoundingClientRect();
+    if (!ctm || !box?.width) return null;
+    const obj = click.object;
+    const train = obj?.kind === 'agent' ? this.store.agents().find((a) => a.handle === obj['handle'])?.position : null;
+    const cell = train ? { row: Number(train[0]), col: Number(train[1]) } : click.at && 'row' in click.at ? click.at : null;
+    if (!cell) return null;
+    const p = new DOMPoint(cell.col * this.cellSize + this.cellSize / 2, cell.row * this.cellSize + this.cellSize / 2).matrixTransform(ctm);
+    const inside = p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom;
+    return inside ? { x: p.x, y: p.y } : null;
+  }, inject(DestroyRef));
 
   // Drag-State (intern)
   private isDragging = false;
@@ -195,12 +219,12 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   private motionFrame: number | null = null;
   private lastMotionStep: number | null = null;
   private readonly proposalChoice = inject(ProposalChoiceService);
+  private readonly clickLog = inject(ClickLogService);
 
   /** The options the strip at the selected train offers — the proposals panel's. */
   readonly trainOptionChoices: { option: ProposalOption; label: string }[] = [
     // Translation keys, shared with the proposals panel the strip points to.
     { option: 'hold', label: 'proposals.option.hold' },
-    { option: 'hold_until_clear', label: 'proposals.option.holdUntilClear' },
     { option: 'proceed', label: 'proposals.option.proceed' },
     { option: 'reroute', label: 'proposals.option.reroute' },
   ];
@@ -218,8 +242,9 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
    */
   readonly trainOptions = computed(() => {
     if (!this.tourContext.assessmentOnly()) return null;
+    if (!this.trainActionsShown()) return null;
     const handle = this.store.selectedHandle();
-    if (handle == null) return null;
+    if (handle == null || handle === this.trainOptionsClosedFor()) return null;
     const agent = this.agents().find((a) => a.handle === handle);
     if (!agent?.position) return null;
     const [x, y, w, h] = this.viewBox().split(' ').map(Number);
@@ -229,6 +254,28 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     if (left < 0 || left > 100 || top < 0 || top > 100) return null;
     return { handle, name: this.identity.nameFor(handle), left, top };
   });
+
+  /** Whether the map offers actions at the trains: the option strip and the
+   *  decision pills. Plan B round 2's Recommendation screen hides both
+   *  (`control.mapTrainActions`, docs/plans/plan-b-round2-recommendation.md,
+   *  item 3); the decision line and marker stay, as information. */
+  readonly trainActionsShown = computed(() => !this.uiConfig.isHidden('control.mapTrainActions'));
+
+  /** The train whose option strip the operator closed with its "×". The train
+   *  stays selected (the Handlungsoptionen keep showing it); the strip comes
+   *  back on the next click on a train (docs/plans/plan-b-small-changes.md, item 6). */
+  readonly trainOptionsClosedFor = signal<number | null>(null);
+
+  private readonly reopenTrainOptions = effect(() => {
+    const handle = this.store.selectedHandle();
+    untracked(() => {
+      if (handle !== this.trainOptionsClosedFor()) this.trainOptionsClosedFor.set(null);
+    });
+  });
+
+  closeTrainOptions(handle: number): void {
+    this.trainOptionsClosedFor.set(handle);
+  }
 
   /** Tour only (`mapTrainLabels`): named, larger targets for the trains. */
   readonly trainLabelsOn = computed(() => this.tourContext.mapTrainLabels());
@@ -243,16 +290,20 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     const [x, y, w, h] = this.viewBox().split(' ').map(Number);
     if (!(w > 0 && h > 0)) return [];
     const selected = this.store.selectedHandle();
-    const out: { handle: number; name: string; delay: string; left: number; top: number; color: string; selected: boolean; lane: number }[] = [];
+    const out: { handle: number; name: string; delay: string; delayText: string; left: number; top: number; color: string; selected: boolean; lane: number }[] = [];
     for (const a of this.agents()) {
       if (!a.position) continue;
       const left = ((this.agentX(a) - x) / w) * 100;
       const top = ((this.agentY(a) - y) / h) * 100;
       if (left < 0 || left > 100 || top < 0 || top > 100) continue;
+      const delay = this.delaysNow.label(a.handle);
       out.push({
         handle: a.handle,
         name: this.identity.nameFor(a.handle),
-        delay: this.delaysNow.label(a.handle),
+        // The plate shows "+5"; its tooltip and screen-reader name say the
+        // unit, which the map has no axis for (F-6).
+        delay,
+        delayText: delay ? this.i18n.t('zwd.delaySteps', { n: delay }) : '',
         left,
         top,
         color: this.agentColor(a.handle),
@@ -299,6 +350,7 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   });
 
   chooseTrainOption(handle: number, option: ProposalOption): void {
+    this.clickLog.object({ kind: 'option', handle, option });
     this.proposalChoice.choose(handle, option);
   }
 
@@ -796,6 +848,16 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     if (!this.store.layerVisibility().contentions) return [];
     const railCells = new Set(this.tiles().map((t) => `${t.r}_${t.c}`));
     return contentionWindowCells(this.store.contentions(), railCells, this.cellSize);
+  });
+
+  readonly selectedContentionCells = computed(() => {
+    const group = this.store.selectedContention();
+    if (!group) return [];
+    const cells = group.window?.length ? group.window : (group.location?.cell ?? group.position)
+      ? [group.location?.cell ?? group.position!]
+      : [];
+    const railCells = new Set(this.tiles().map((t) => `${t.r}_${t.c}`));
+    return contentionWindowCells([{ ...group, window: cells }], railCells, this.cellSize);
   });
 
   /**
@@ -1566,9 +1628,9 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     this.store.clearAgentHoverAgents();
   }
 
-  // ── Zug-Weg route from the map (docs/plans/zug-weg-route-selection.md, step 4)
+  // ── ZWL section from the map (docs/plans/zwl-route-selection.md, step 4)
 
-  /** The station whose "Zug-Weg from here / to here" popover is open. */
+  /** The station whose "Time-distance from here / to here" popover is open. */
   readonly routePopover = signal<{ row: number; col: number; label: string } | null>(null);
 
   /** How the route refers to a station cell: its geography code where the
@@ -1581,6 +1643,8 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
 
   onStationClick(s: { row: number; col: number; label: string }, event: Event): void {
     event.stopPropagation();
+    this.clickLog.object({ kind: 'station', id: s.label });
+    this.clickLog.at({ row: s.row, col: s.col });
     const open = this.routePopover();
     this.routePopover.set(open && open.row === s.row && open.col === s.col ? null : s);
   }
@@ -1595,7 +1659,7 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     const top = ((this.stationY(p) - y) / h) * 100;
     if (left < 0 || left > 100 || top < 0 || top > 100) return null;
     const ref = this.stationRef(p.row, p.col);
-    const r = this.store.zugWegRoute();
+    const r = this.store.zwlRoute();
     const mine = r && r.sessionId === this.store.session()?.id ? r : null;
     return { ...p, left, top, isFrom: mine?.from === ref, isTo: mine?.to === ref };
   });
@@ -1603,19 +1667,19 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   setRouteEndHere(end: 'from' | 'to'): void {
     const p = this.routePopover();
     if (!p) return;
-    this.store.setZugWegEnd(end, this.stationRef(p.row, p.col));
+    this.store.setZwlEnd(end, this.stationRef(p.row, p.col));
     this.routePopover.set(null);
   }
 
   /** Cells of the chosen route, to tint on the map; its two ends ringed. */
   readonly routeCells = computed(() => {
-    const axis = this.store.zugWegRouteAxis();
+    const axis = this.store.zwlRouteAxis();
     if (!axis || axis === 'none') return [];
     return axis.cells.map(([row, col]) => ({ key: `${row},${col}`, x: col * this.cellSize, y: row * this.cellSize }));
   });
 
   isRouteEnd(s: { row: number; col: number }): boolean {
-    const r = this.store.zugWegRouteComplete();
+    const r = this.store.zwlRouteComplete();
     if (!r) return false;
     const ref = this.stationRef(s.row, s.col);
     return ref === r.from || ref === r.to;
@@ -1860,11 +1924,84 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
     };
   }
 
+  // ========== Route drawing (Fahrweg einstellen, docs/plans/set-route-on-map.md) ==========
+
+  /** «Umleiten» picked for a train: a drag from that train draws its route instead of panning. */
+  readonly routeMode = computed(() => this.store.routeDrawing() != null);
+  private drawingRoute = false;
+  private suppressAgentClick = false;
+
+  /** The drawn route as a line in the train's plan colour; dashed while the button is down. */
+  readonly drawnRoute = computed(() => {
+    const drawing = this.store.routeDrawing();
+    if (!drawing || drawing.nodes.length < 2) return null;
+    const half = this.cellSize / 2;
+    const d = drawing.nodes
+      .map(([r, c], i) => `${i ? 'L' : 'M'}${c * this.cellSize + half},${r * this.cellSize + half}`)
+      .join(' ');
+    return { d, color: this.agentColors.getPlanColor(drawing.handle), done: drawing.via != null };
+  });
+
+  private cellAt(event: MouseEvent): { row: number; col: number } | null {
+    const ctm = this.svgRef()?.nativeElement.getScreenCTM();
+    if (!ctm) return null;
+    const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(ctm.inverse());
+    return { row: Math.floor(p.y / this.cellSize), col: Math.floor(p.x / this.cellSize) };
+  }
+
+  /** The routed train's cell and heading, or its origin's while it waits off the map. */
+  private routeStart(handle: number): RouteNode | null {
+    const a = this.store.agents().find((x) => x.handle === handle);
+    const pos = a?.position ?? a?.initial_position;
+    const heading = a?.position ? a?.direction : a?.initial_direction;
+    return pos && heading != null ? [Number(pos[0]), Number(pos[1]), Number(heading)] : null;
+  }
+
+  /** Mouse down on the routed train starts the drawing; true if it did. */
+  private startRouteDrawing(event: MouseEvent): boolean {
+    const drawing = this.store.routeDrawing();
+    const cell = this.cellAt(event);
+    if (!drawing || !cell) return false;
+    const start = this.routeStart(drawing.handle);
+    if (!start || start[0] !== cell.row || start[1] !== cell.col) return false;
+    this.drawingRoute = true;
+    this.store.routeDrawing.set({ handle: drawing.handle, nodes: [start], via: null });
+    event.preventDefault();
+    return true;
+  }
+
+  private extendRouteDrawing(event: MouseEvent): void {
+    const drawing = this.store.routeDrawing();
+    const cell = this.cellAt(event);
+    if (!drawing || !cell) return;
+    const nodes = extendRoute(this.store.railGrid(), drawing.nodes, cell.row, cell.col);
+    if (nodes !== drawing.nodes) this.store.routeDrawing.set({ ...drawing, nodes });
+  }
+
+  /** Mouse up: the switches passed become the via cells, and the panel asks for the course. */
+  private finishRouteDrawing(): void {
+    this.drawingRoute = false;
+    this.suppressAgentClick = true;
+    setTimeout(() => (this.suppressAgentClick = false));
+    const drawing = this.store.routeDrawing();
+    if (!drawing) return;
+    const via = viaCells(this.store.railGrid(), drawing.nodes);
+    this.store.routeDrawing.set(via.length ? { ...drawing, via } : { ...drawing, nodes: [], via: null });
+  }
+
+  @HostListener('document:keydown.escape')
+  onRouteDrawingEscape(): void {
+    if (!this.store.routeDrawing()) return;
+    this.drawingRoute = false;
+    this.proposalChoice.cancelRouteDrawing();
+  }
+
   // ========== Pan Handlers ==========
 
   onMouseDown(event: MouseEvent) {
     // Nur Linke Maustaste, und nicht auf interaktiven Elementen
     if (event.button !== 0) return;
+    if (this.routeMode() && this.startRouteDrawing(event)) return;
     const target = event.target as Element;
     if (target.closest('.agent') || target.closest('.pill')) {
       return;
@@ -1881,6 +2018,10 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   }
 
   onMouseMove(event: MouseEvent) {
+    if (this.drawingRoute) {
+      this.extendRouteDrawing(event);
+      return;
+    }
     if (!this.isDragging) return;
     const dx = event.clientX - this.dragStartX;
     const dy = event.clientY - this.dragStartY;
@@ -1921,6 +2062,7 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   }
 
   onMouseUp() {
+    if (this.drawingRoute) this.finishRouteDrawing();
     if (this.isDragging) {
       this.isDragging = false;
       if (this.svgEl) {
@@ -2023,6 +2165,7 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   }
 
   onRailTileClick(t: any, ev: MouseEvent): void {
+    this.clickLog.object({ kind: 'cell', row: t.r, col: t.c });
     if (!this.isTrajectoryCellInfoEnabled()) return;
     const cell = this.trajectoryCellForTile(t.r, t.c);
     if (!cell) return;
@@ -2324,7 +2467,25 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
 
 
   toggleSelect(handle: number) {
-    this.store.toggleAgentSelection(handle);
+    // The click that ends drawing a route on the train is not a selection.
+    if (this.suppressAgentClick) {
+      this.suppressAgentClick = false;
+      return;
+    }
+    this.clickLog.object({ kind: 'agent', handle });
+    // A click on the train whose strip was closed with "×" brings the strip
+    // back and keeps the train selected, instead of deselecting it (F-7).
+    const reopen = handle === this.trainOptionsClosedFor() && this.store.selectedHandle() === handle;
+    this.trainOptionsClosedFor.set(null);
+    if (!reopen) this.store.toggleAgentSelection(handle);
+  }
+
+  /** Where on the grid a click landed, also on empty track or background (click log, Q32). */
+  onSvgClick(ev: MouseEvent): void {
+    const ctm = this.svgRef()?.nativeElement.getScreenCTM();
+    if (!ctm) return;
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(ctm.inverse());
+    this.clickLog.at({ row: Math.floor(p.y / this.cellSize), col: Math.floor(p.x / this.cellSize) });
   }
 
   // The decision pills are a *control layer* on an Event widget: the map answers
@@ -2332,6 +2493,7 @@ export class FlatlandMapComponent implements AfterViewInit, OnDestroy {
   // visibility toggle (layerVisibility().nextDecisions); widget-catalog.ts now
   // declares it too, so the write is stated rather than incidental.
   onPillClick(handle: number, action: number, _isOverride: boolean) {
+    this.clickLog.object({ kind: 'pill', handle, action: String(action) });
     this.trainActions.toggle(handle, action, 'map');
   }
 

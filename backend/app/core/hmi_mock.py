@@ -38,6 +38,12 @@ _RECOMMENDATION_TEMPLATES = [
 ]
 
 
+def _arrived(agent) -> bool:
+    """Whether a train has reached its target (Flatland's `TrainState.DONE`)."""
+    from flatland.envs.step_utils.states import TrainState
+    return getattr(agent, "state", None) == TrainState.DONE
+
+
 def _seeded(session_id: str, step: int, salt: str = "") -> int:
     h = hashlib.md5(f"{session_id}|{step}|{salt}".encode()).hexdigest()
     return int(h[:8], 16)
@@ -73,19 +79,35 @@ def generate_notifications(session_id: str, step: int) -> List[AppNotification]:
     if env is None:
         return out
 
-    # 1) Episode finished
+    # 1) Episode finished. Flatland ends the episode when every train has
+    # arrived, and also when its time runs out with trains still on the way;
+    # only the first may say that all trains arrived.
     dones = getattr(env, "dones", {}) or {}
     if dones.get("__all__"):
-        out.append(AppNotification(
-            id=f"n_{step}_done",
-            kind="info",
-            title="Episode finished",
-            message="All agents have reached their target.",
-            timestamp=step,
-            relatedElement=None,
-            code="episode.finished",
-            params={},
-        ))
+        agents = list(getattr(env, "agents", []) or [])
+        not_arrived = sum(1 for a in agents if not _arrived(a))
+        if not_arrived == 0:
+            out.append(AppNotification(
+                id=f"n_{step}_done",
+                kind="info",
+                title="Episode finished",
+                message="All agents have reached their target.",
+                timestamp=step,
+                relatedElement=None,
+                code="episode.finished",
+                params={},
+            ))
+        else:
+            out.append(AppNotification(
+                id=f"n_{step}_done",
+                kind="info",
+                title="Episode finished",
+                message=f"Time is up: {not_arrived} of {len(agents)} trains have not arrived.",
+                timestamp=step,
+                relatedElement=None,
+                code="episode.timeUp",
+                params={"notArrived": not_arrived, "total": len(agents)},
+            ))
 
     overrides = override_manager.get_all(session_id)
 
@@ -116,18 +138,33 @@ def generate_notifications(session_id: str, step: int) -> List[AppNotification]:
         # 3) Override active
         if h in overrides:
             action = overrides[h]
-            label = {1: "LEFT", 2: "FORWARD", 3: "RIGHT", 5: "REROUTE"}.get(int(action), str(action))
-            direction = {1: "left", 2: "forward", 3: "right", 5: "reroute"}.get(int(action), str(action))
-            out.append(AppNotification(
-                id=f"n_{step}_ov_{h}",
-                kind="warning",
-                title="Override active",
-                message=f"Train {h}: operator override {label} pending.",
-                timestamp=step,
-                relatedElement=RelatedElement(kind="train", id=aid),
-                code="train.overridePending",
-                params={"train": h, "direction": direction},
-            ))
+            # 4 is Flatland's STOP_MOVING, the stop override (#150: was shown as "4").
+            label = {1: "LEFT", 2: "FORWARD", 3: "RIGHT", 4: "STOP", 5: "REROUTE"}.get(int(action), str(action))
+            direction = {1: "left", 2: "forward", 3: "right", 4: "stop", 5: "reroute"}.get(int(action), str(action))
+            if override_manager.is_system(session_id, h):
+                # The automatic hold of an affected train, not the operator's
+                # (plan-b-log-findings.md §4.4).
+                out.append(AppNotification(
+                    id=f"n_{step}_ov_{h}",
+                    kind="warning",
+                    title="Held by the system",
+                    message=f"Train {h}: held by the system until a decision is taken.",
+                    timestamp=step,
+                    relatedElement=RelatedElement(kind="train", id=aid),
+                    code="train.systemHold",
+                    params={"train": h},
+                ))
+            else:
+                out.append(AppNotification(
+                    id=f"n_{step}_ov_{h}",
+                    kind="warning",
+                    title="Override active",
+                    message=f"Train {h}: operator override {label} pending.",
+                    timestamp=step,
+                    relatedElement=RelatedElement(kind="train", id=aid),
+                    code="train.overridePending",
+                    params={"train": h, "direction": direction},
+                ))
 
         # 4) Decision pending (<=5 cells)
         try:

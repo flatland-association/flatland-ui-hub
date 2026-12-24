@@ -1,11 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { Component, CUSTOM_ELEMENTS_SCHEMA, HostBinding, Input, computed, effect, inject, signal } from '@angular/core';
+import { Component, CUSTOM_ELEMENTS_SCHEMA, HostBinding, Input, computed, effect, inject, signal, DestroyRef } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { SessionStore } from '../../core/session.store';
 import { ApiService } from '../../core/api.service';
 import { EventBusService } from '../../core/events/event-bus.service';
 import { KpiWeights, ScenarioOption } from '../../core/events/event-types';
 import { PolicyName } from '../../core/models';
+import { UiStateRegistry } from '../../core/interaction-log/ui-state-registry.service';
 
 @Component({
   selector: 'app-scenario-panel',
@@ -34,6 +35,7 @@ export class ScenarioPanelComponent {
    *  the Director Weights panel is the directive lever, so the scenario
    *  compare is opened on demand. */
   readonly collapsed = signal<boolean>(true);
+  private readonly _uiState = inject(UiStateRegistry).register('panel.scenario.collapsed', this.collapsed, inject(DestroyRef));
   toggleCollapsed(): void { this.collapsed.update((v) => !v); }
 
   /**
@@ -123,12 +125,7 @@ export class ScenarioPanelComponent {
 
       // Pull scenarios on: new session, or when Play just stopped
       // (= user paused → wants fresh forecast for current state).
-      if (sessionChanged || stoppedPlaying) {
-        this.api.getScenarios(sess.id, this.store.kpiPriorities()).subscribe({
-          next: (scenarios) => this.store.scenarios.set(scenarios),
-          error: () => {},
-        });
-      }
+      if (sessionChanged || stoppedPlaying) this.loadScenarios(sess.id);
 
       lastSessionId = sid;
       lastPlaying = playing;
@@ -139,9 +136,16 @@ export class ScenarioPanelComponent {
    *  external triggers (multi-step done, reset, override, …). */
   refreshScenarios(): void {
     const sess = this.store.session();
-    if (!sess) return;
-    this.api.getScenarios(sess.id, this.store.kpiPriorities()).subscribe({
-      next: (scenarios) => this.store.scenarios.set(scenarios),
+    if (sess) this.loadScenarios(sess.id);
+  }
+
+  /** Rollouts take seconds: an answer for a session replaced meanwhile (a
+   *  tour restart) must not show its scenarios in the new one. */
+  private loadScenarios(sessionId: string): void {
+    this.api.getScenarios(sessionId, this.store.kpiPriorities()).subscribe({
+      next: (scenarios) => {
+        if (this.store.session()?.id === sessionId) this.store.scenarios.set(scenarios);
+      },
       error: () => {},
     });
   }
@@ -176,10 +180,7 @@ export class ScenarioPanelComponent {
         // Backend has cleared the scenario cache; force a reload so the
         // panel + Marey re-render with the NEW baseline (the chosen
         // policy now carries the 'Current' badge).
-        this.api.getScenarios(sess.id, this.store.kpiPriorities()).subscribe({
-          next: (scenarios) => this.store.scenarios.set(scenarios),
-          error: () => {},
-        });
+        this.loadScenarios(sess.id);
         // Also clear any hover-preview so the Marey snaps back to baseline.
         this.store.previewScenarioId.set(null);
         this.confirming.set(null);

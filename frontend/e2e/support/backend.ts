@@ -5,8 +5,8 @@
 // way start-demo.sh does (same origin, so the app talks to that backend only).
 // Work a test leaves behind cannot slow another worker's tests, and a failure
 // can name the backend error behind it (`backendErrors`).
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -32,6 +32,8 @@ export class WorkerBackend {
   private partial = '';
   /** The spec file the running process has served. */
   file: string | null = null;
+  /** The throwaway `MARL_LAB_CHECKPOINTS_DIR` of the running process. */
+  private checkpointsDir: string | null = null;
 
   constructor(readonly port: number) {
     this.url = `http://127.0.0.1:${port}`;
@@ -44,6 +46,8 @@ export class WorkerBackend {
           `(a backend left over from an aborted run: \`lsof -i :${this.port}\`).`,
       );
     }
+    const labDirs = marlLabDirs(this.port);
+    this.checkpointsDir = labDirs.MARL_LAB_CHECKPOINTS_DIR;
     const proc = spawn(
       PYTHON,
       ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(this.port), '--no-access-log'],
@@ -57,7 +61,7 @@ export class WorkerBackend {
           PYTHONUNBUFFERED: '1',
           // The MARL lab tour trains models and logs interventions: into a
           // throwaway dir, never into the checkout's backend/lab.
-          ...marlLabDirs(this.port),
+          ...labDirs,
         },
         // Own process group, so stop() also ends the forked Director workers.
         detached: true,
@@ -94,6 +98,28 @@ export class WorkerBackend {
     clearTimeout(timer);
     // uvicorn exits before forked children that are still planning.
     killGroup(proc.pid, 'SIGKILL');
+  }
+
+  /**
+   * Publishes an untrained `lab:online-ppo` into this backend's lab directory,
+   * as a fresh online-learning run does. The running backend lists it without
+   * a restart. Undo with `removeOnlinePpo()`.
+   */
+  publishUntrainedOnlinePpo(): void {
+    execFileSync(
+      PYTHON,
+      ['-c', 'from app.core.online_learning.learner import publish_untrained_checkpoint; publish_untrained_checkpoint()'],
+      { cwd: BACKEND_DIR, env: { ...process.env, MARL_LAB_CHECKPOINTS_DIR: this.labCheckpoints() }, stdio: 'pipe' },
+    );
+  }
+
+  removeOnlinePpo(): void {
+    for (const file of ['online-ppo.pt', 'online-ppo.json']) rmSync(join(this.labCheckpoints(), file), { force: true });
+  }
+
+  private labCheckpoints(): string {
+    if (!this.checkpointsDir) throw new Error(`E2E backend on :${this.port} is not running`);
+    return this.checkpointsDir;
   }
 
   async restart(): Promise<void> {

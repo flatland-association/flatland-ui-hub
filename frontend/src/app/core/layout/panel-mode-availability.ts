@@ -1,3 +1,4 @@
+import { UiConfigService } from '../config/ui-config.service';
 import { InteractionMode } from '../events/event-types';
 
 /**
@@ -26,14 +27,19 @@ export const PANEL_MODE_AVAILABILITY: Record<string, InteractionMode[]> = {
   // Variant of the reflection for the interview tour (guided questions).
   'reflection-prompt': ['co-learning'],
   // The Plan / KI / Mensch cut of widget B1: neutral options, no ranking, the
-  // human's own course beside them — the §3.3 framing.
-  'proposal-compare': ['co-learning'],
+  // human's own course beside them — the §3.3 framing. Also Recommendation:
+  // Plan B round 2's control group takes or leaves the KI course there, with the
+  // human's own option hidden by its layout (widget.proposal-compare.human;
+  // #201 D-5, docs/plans/plan-b-round2-recommendation.md).
+  'proposal-compare': ['co-learning', 'recommendation'],
   // Superseded in Director by the A/B/C strategy window. Offered in no mode
   // (empty ≠ absent), kept wired so re-enabling it is a config flip.
   // Staging with an expectation is a human decision surface; in Director the AI acts.
   'staged-dispositions': ['recommendation', 'co-learning'],
   // Connections are an objective in Director, not a list to watch.
   'connection-watch': ['recommendation', 'co-learning'],
+  // Reports on the autonomous plan, which only drives the run in Director.
+  'optimization-monitor': ['director'],
   'goal-achievement': [],
   'director-directive': ['director'],
   // B6 "Was ändert sich": the divergence payload exists only in Director.
@@ -87,4 +93,13 @@ export const PANEL_MODE_AVAILABILITY: Record<string, InteractionMode[]> = {
 export function isPanelAvailableInMode(type: string, mode: InteractionMode): boolean {
   const modes = PANEL_MODE_AVAILABILITY[type];
   return modes === undefined || modes.includes(mode);
+}
+
+/**
+ * `isPanelAvailableInMode` ANDed with the deployment config's `widget.<type>`
+ * hide list (docs/plans/configurable-ui-plan.md §4.4) — two independent
+ * gates, neither aware of the other (§4.6).
+ */
+export function isPanelAvailable(type: string, mode: InteractionMode, uiConfig: UiConfigService): boolean {
+  return isPanelAvailableInMode(type, mode) && !uiConfig.isHidden(`widget.${type}`);
 }

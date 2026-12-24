@@ -92,6 +92,20 @@ def ai_choices(session_id: str, session, evaluation_policy_id: Optional[str] = N
             for agent in session.env.agents
         }
     env = session.env
+    from app.policies.learned import pf_ch_bundle, uc2_bundle
+    # UC2 ROAM certifies all trains as one joint batch, so it cannot be asked
+    # train by train on the lab's shared forecast.
+    if uc2_bundle.POLICY_ID in (policy_id, session_policy_id):
+        return {
+            int(agent.handle): {"available": False, "reason": "joint-policy"}
+            for agent in env.agents
+        }
+    if (pf_ch_bundle.POLICY_ID in (policy_id, session_policy_id)
+            and pf_ch_bundle.compatibility_error(env) is not None):
+        return {
+            int(agent.handle): {"available": False, "reason": "incompatible-scenario"}
+            for agent in env.agents
+        }
     now = int(getattr(env, "_elapsed_steps", 0) or 0)
     committed = dict(override_manager.get_all(session_id))
     key = (session_id, now, session_policy_id, policy_id, tuple(sorted(committed.items())))
@@ -357,7 +371,7 @@ def _counterfactual_action_values(env, policy, handle: int, base_actions: dict,
     if observation is None:
         return {"state_value": None, "values": {}, "advantages": {}}
 
-    mask = observation[36:41]
+    mask = observation[-5:]
     state_value = round(policy.value_estimate(env, handle), 4)
     values: dict[str, float | None] = {str(action): None for action in range(5)}
     advantages: dict[str, float | None] = {str(action): None for action in range(5)}
@@ -501,9 +515,13 @@ def record_choice(session_id: str, session, strategy: str, offered: Optional[dic
     offered (ids, metrics, the AI's pick) and whether it kept the AI's course."""
     if not is_learned(_policy_id(session)) or session_id.startswith("branch-"):
         return
+    from app.core.dispatcher import ORIGIN
+    runtime = getattr(session, "dispatcher", None)
     try:
         env = session.env
         line = {
+            "command_origin": ORIGIN.get(),
+            "operator_type": runtime.snapshot(session)["operator_type"] if runtime else "human",
             "t": time.time(),
             "session_id": session_id,
             "step": int(getattr(env, "_elapsed_steps", 0) or 0),

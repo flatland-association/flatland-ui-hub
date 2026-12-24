@@ -11,7 +11,18 @@
 #   ./start-demo.sh 8080         # a different port
 #   ./start-demo.sh 8000 --lan   # also reachable from the same network
 #   ./start-demo.sh 8000 "" --rebuild   # force a frontend rebuild
+#
+#   UI_CONFIG=path/to/plan-b.json ./start-demo.sh
+#       serve with a restricted UI (docs/plans/configurable-ui-plan.md §4.1):
+#       the file replaces the shipped, empty ui-config.json, so switching
+#       condition is a copy and a restart, no rebuild. An environment variable
+#       rather than a flag, because the arguments above are positional.
 set -euo pipefail
+
+# Keep native math/build pools small; explicit caller settings still win.
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
+export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
+export NG_BUILD_MAX_WORKERS="${NG_BUILD_MAX_WORKERS:-2}"
 
 cd "$(dirname "$0")"
 
@@ -66,17 +77,22 @@ if ! "$VENV/bin/python" -c "import flatland" >/dev/null 2>&1; then
   exit 1
 fi
 
-# torch is only needed by the goal-directed planner's models. Without it the
+# Torch is needed by the trained PF-CH actor and the Director's models. Without it the
 # Director still runs, but on the model-free fallback: no per-axis utilities, so
 # the A/B/C strategy tiles come back without numbers. Same range as
 # requirements-dev.txt (and so CI): pip takes the newest torch with a wheel for
 # this Python - on an Intel Mac that is 2.2.2, which still loads the models.
 # A failed install is not fatal: the demo then runs model-free.
-MODEL_FREE_HINT="  the Director will run model-free and the strategy tiles will show no forecast"
+MODEL_FREE_HINT="  PF-CH RL is unavailable; the Director uses its model-free fallback"
 if ! "$VENV/bin/python" -c "import torch" >/dev/null 2>&1; then
-  if [ -f "$BACKEND/models/goal_directed/evaluator.ckpt" ]; then
-    echo "→ installing torch (needed by the Director planner's models)"
-    if ! "$VENV/bin/python" -m pip install --quiet "${PYPI[@]}" "torch>=2.2.0"; then
+  if [ -f "$BACKEND/models/goal_directed/evaluator.ckpt" ] || [ -f "$BACKEND/app/policies/learned/checkpoints/pf_ch_demo_ppo.pt" ]; then
+    echo "→ installing torch for inference"
+    TORCH_SOURCE=("${PYPI[@]}")
+    # Linux's default PyPI wheel also pulls CUDA libraries; these demos use CPU.
+    if [ "$(uname -s)" = "Linux" ]; then
+      TORCH_SOURCE=(--index-url https://download.pytorch.org/whl/cpu)
+    fi
+    if ! "$VENV/bin/python" -m pip install --quiet "${TORCH_SOURCE[@]}" "torch>=2.2.0"; then
       echo "! installing torch failed —"
       echo "$MODEL_FREE_HINT"
     fi
@@ -95,9 +111,33 @@ if [ "$REBUILD" = "--rebuild" ] || [ ! -f "$BACKEND/static/index.html" ]; then
   fi
   echo "→ building the frontend"
   (cd "$FRONTEND" && npx ng build --configuration development >/dev/null)
+  # Stamp the build with the commit it was built from, so a session record
+  # names the code a participant used (docs/experiment-logging.md, "Code
+  # version"). `-dirty`: the checkout had uncommitted changes, so the commit
+  # alone does not describe the code. Written into the build output only;
+  # the committed frontend/public/build-info.json keeps saying `dev`.
+  if COMMIT="$(git rev-parse --short HEAD 2>/dev/null)"; then
+    if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+      COMMIT="$COMMIT-dirty"
+      echo "! uncommitted changes: this build is stamped $COMMIT, records will not name the exact code"
+    fi
+    printf '{\n  "commit": "%s",\n  "branch": "%s",\n  "builtAt": "%s"\n}\n' \
+      "$COMMIT" "$(git rev-parse --abbrev-ref HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$DIST/build-info.json"
+  fi
   echo "→ deploying to $BACKEND/static"
   mkdir -p "$BACKEND/static"
   cp -R "$DIST/." "$BACKEND/static/"
+fi
+
+# A restricted UI for this deployment. Copied after staging, and on every
+# start, so it survives a rebuild and can be swapped without one.
+if [ -n "${UI_CONFIG:-}" ]; then
+  if [ ! -f "$UI_CONFIG" ]; then
+    echo "! UI_CONFIG=$UI_CONFIG not found" >&2
+    exit 1
+  fi
+  echo "→ serving the restricted UI from $UI_CONFIG"
+  cp "$UI_CONFIG" "$BACKEND/static/ui-config.json"
 fi
 
 # ── run ─────────────────────────────────────────────────────────────────────

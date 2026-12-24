@@ -1,12 +1,12 @@
 @if (embedded) {
   <div class="dl-panel dl-panel--embedded">
+    <!-- The shell already shows the title, so the head is the open/close toggle. -->
     <div class="dl-panel-head dl-panel-head--embedded">
-      <span class="panel-title" [attr.title]="'log.titleTooltip' | transloco">
-        {{ 'panels.decisionLog' | transloco }}
-      </span>
-      <span class="dl-count" [class.zero]="entries().length === 0">{{ entries().length }}</span>
+      <ng-container [ngTemplateOutlet]="dlToggle" [ngTemplateOutletContext]="{ withCount: true }"></ng-container>
+      <ng-container [ngTemplateOutlet]="dlOpen"></ng-container>
     </div>
     <ng-container [ngTemplateOutlet]="dlContent"></ng-container>
+    <ng-container [ngTemplateOutlet]="dlReflection"></ng-container>
   </div>
 } @else {
   <sbb-expansion-panel class="lyne-feature-panel dl-panel-lyne-panel dl-panel" color="white" size="s" expanded>
@@ -17,23 +17,52 @@
       <span class="dl-count" [class.zero]="entries().length === 0">{{ entries().length }}</span>
     </sbb-expansion-panel-header>
     <sbb-expansion-panel-content class="lyne-panel-content">
+      <ng-container [ngTemplateOutlet]="dlToggle" [ngTemplateOutletContext]="{ withCount: false }"></ng-container>
+      <ng-container [ngTemplateOutlet]="dlOpen"></ng-container>
       <ng-container [ngTemplateOutlet]="dlContent"></ng-container>
+      <ng-container [ngTemplateOutlet]="dlReflection"></ng-container>
     </sbb-expansion-panel-content>
   </sbb-expansion-panel>
 }
+
+<!-- Opens and closes the entries; a log can start collapsed (collapsedByDefault). -->
+<ng-template #dlToggle let-withCount="withCount">
+  <button
+    type="button"
+    class="dl-toggle panel-title"
+    [attr.aria-expanded]="!collapsed()"
+    [attr.title]="'log.titleTooltip' | transloco"
+    [attr.data-log]="collapsed() ? 'log.showEntries' : 'log.hideEntries'"
+    (click)="toggleCollapsed()"
+  >
+    <span class="dl-toggle-icon" aria-hidden="true">{{ collapsed() ? '▸' : '▾' }}</span>
+    {{ (collapsed() ? 'log.showEntries' : 'log.hideEntries') | transloco }}
+    @if (withCount) {
+      <span class="dl-count" [class.zero]="entries().length === 0">{{ entries().length }}</span>
+    }
+  </button>
+</ng-template>
+
+<!-- Open reflections, next to the toggle and not inside it (no button in a
+     button): their count, and a way to see them (reflection-inline.md §4.3). -->
+<ng-template #dlOpen>
+  @if (openCount() > 0) {
+    <span class="dl-open-count">{{ 'log.openCount' | transloco: { n: openCount() } }}</span>
+    <button type="button" class="dl-show-open" data-log="log.showOpenReflections" (click)="showOpenReflections()">
+      {{ 'log.showOpenReflections' | transloco }}
+    </button>
+  }
+</ng-template>
 
 <ng-template #dlContent>
   @if (!collapsed()) {
     <!-- Summary readout: override rate + mean decision time directly readable. -->
     <div class="dl-summary">
       <span class="dl-sum-cell">
-        <span class="dl-sum-num">{{ humanCount() }}</span><span class="dl-sum-lbl">{{ 'log.human' | transloco }}</span>
+        <span class="dl-sum-num">{{ summary().human }}</span><span class="dl-sum-lbl">{{ 'log.human' | transloco }}</span>
       </span>
       <span class="dl-sum-cell">
-        <span class="dl-sum-num">{{ aiCount() }}</span><span class="dl-sum-lbl">{{ 'log.ai' | transloco }}</span>
-      </span>
-      <span class="dl-sum-cell">
-        <span class="dl-sum-num">{{ systemCount() }}</span><span class="dl-sum-lbl">{{ 'log.system' | transloco }}</span>
+        <span class="dl-sum-num">{{ summary().ai }}</span><span class="dl-sum-lbl">{{ 'log.ai' | transloco }}</span>
       </span>
       <span class="dl-sum-cell">
         <span class="dl-sum-num">{{ overrideRate() === null ? '—' : overrideRate() + '%' }}</span>
@@ -56,7 +85,7 @@
     } @else {
       <ul class="dl-list">
         @for (e of entries(); track e.seq) {
-          <li class="dl-entry" [class.dl-system]="e.accountableOwner === 'system'">
+          <li class="dl-entry" [class.dl-system]="e.accountableOwner === 'system'" [class.dl-entry--missing]="highlightOpen() && isOpen(e)">
             <span class="dl-seq">#{{ e.seq }}</span>
             <span class="dl-dot" [style.background]="agentColor(e.handle)"></span>
             <span class="dl-handle">{{ trainName(e.handle) }}</span>
@@ -73,18 +102,65 @@
             @if (e.aiSuggestion) {
               <span class="dl-ai-sugg" [attr.title]="'log.aiSuggestionTitle' | transloco">↳ {{ e.aiSuggestion }}</span>
             }
+            @if (decidedFor(e) && !isOpen(e)) {
+              <button type="button" class="dl-view" [attr.aria-expanded]="viewedSeq() === e.seq"
+                      [attr.data-log]="viewedSeq() === e.seq ? 'log.hideDecision' : 'log.viewDecision'" (click)="toggleView(e)">
+                {{ (viewedSeq() === e.seq ? 'log.hideDecision' : 'log.viewDecision') | transloco }}
+              </button>
+            }
+            @if (isOpen(e)) {
+              <button type="button" class="dl-reflect" data-log="log.reflectionOpen" (click)="reopenReflection(e)">
+                {{ 'log.reflectionOpen' | transloco }}
+              </button>
+            } @else if (isReflected(e)) {
+              <span class="dl-reflected" [attr.title]="'log.reflectionDone' | transloco" [attr.aria-label]="'log.reflectionDone' | transloco">✓</span>
+            }
           </li>
         }
       </ul>
     }
 
-    <div class="dl-actions">
-      <button type="button" class="dl-btn" (click)="exportJson()" [disabled]="entries().length === 0">
-        {{ 'log.exportJson' | transloco }}
-      </button>
-      <button type="button" class="dl-btn dl-btn--ghost" (click)="clear()" [disabled]="entries().length === 0">
-        {{ 'log.clear' | transloco }}
-      </button>
-    </div>
+    @if (!uiConfig.isHidden('widget.decision-log.actions')) {
+      <div class="dl-actions">
+        <button type="button" class="dl-btn" (click)="exportJson()" [disabled]="entries().length === 0">
+          {{ 'log.exportJson' | transloco }}
+        </button>
+        <button type="button" class="dl-btn dl-btn--ghost" (click)="clear()" [disabled]="entries().length === 0">
+          {{ 'log.clear' | transloco }}
+        </button>
+      </div>
+    }
+  }
+</ng-template>
+
+<!-- The shown reflection, below the entries and also while they are hidden:
+     the toggle is for the list. The run goes on meanwhile
+     (docs/plans/reflection-inline.md §4.2, D20). -->
+<ng-template #dlReflection>
+  @if (viewed(); as v) {
+    <!-- A past decision opened with «Ansehen», in the reflection's place and
+         read-only (reflection-inline.md §4.8, D29). -->
+    <section class="dl-reflection dl-reflection--viewed">
+      <section class="dl-decided" [attr.aria-label]="'log.decidedAt' | timeKey | transloco: { n: v.step }">
+        <span class="dl-decided-label">{{ 'log.decidedAt' | timeKey | transloco: { n: v.step } }}</span>
+        <app-proposal-compare [embedded]="true" [decided]="v.decided" />
+      </section>
+    </section>
+  } @else if (reflectionShown()) {
+    <section class="dl-reflection">
+      <span class="dl-reflection-eyebrow">
+        <span class="dl-reflection-mark" aria-hidden="true"></span>
+        {{ 'tourUi.reason.eyebrow' | transloco }}
+      </span>
+      @if (decidedOptions(); as decided) {
+        <!-- The decision as it was taken, for reference only: no options to
+             pick, nothing to take (reflection-inline.md §4.8, D26, D27). -->
+        <section class="dl-decided" [attr.aria-label]="'log.decidedAt' | timeKey | transloco: { n: decidedStep() }">
+          <span class="dl-decided-label">{{ 'log.decidedAt' | timeKey | transloco: { n: decidedStep() } }}</span>
+          <app-proposal-compare [embedded]="true" [decided]="decided" />
+        </section>
+      }
+      <app-reflection-prompt />
+    </section>
   }
 </ng-template>

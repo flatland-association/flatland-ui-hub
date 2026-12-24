@@ -15,6 +15,18 @@
       <app-panel-plugin-host [panel]="panel"></app-panel-plugin-host>
     </div>
   </div>
+} @else if (headerHidden()) {
+  <div
+    class="layout-panel-shell layout-panel-shell--headerless"
+    [class.layout-panel-shell--colearning]="colearningModule()"
+    [class.layout-panel-shell--guide-focus]="isGuideFocus()"
+    [attr.data-panel-type]="panel.type"
+    [attr.data-panel-zone]="panel.zone"
+  >
+    <div class="layout-panel-shell__body layout-panel-shell__body--scroll">
+      <app-panel-plugin-host [panel]="panel"></app-panel-plugin-host>
+    </div>
+  </div>
 } @else {
   <sbb-expansion-panel
     class="layout-panel-shell layout-panel-shell--expansion"
@@ -27,7 +39,7 @@
     [attr.data-testid]="'panel-' + panel.type"
     [attr.expanded]="expandedAttribute"
   >
-    <sbb-expansion-panel-header [attr.data-testid]="'panel-header-' + panel.type" (click)="toggleExpanded()">
+    <sbb-expansion-panel-header [attr.data-testid]="'panel-header-' + panel.type" [attr.data-log]="i18n.panelTitleKey(panel)" (click)="toggleExpanded()">
       <div class="layout-panel-shell__header">
         <span class="layout-panel-shell__title" [attr.title]="moduleHint()">{{ i18n.panelTitle(panel) }}</span>
 
