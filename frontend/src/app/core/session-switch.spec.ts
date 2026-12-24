@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideTranslocoTesting } from '../testing/transloco-testing';
 import { SessionInfo } from './models';
 import { SessionStore } from './session.store';
+import { preloadDeferredPanels } from './deferred-panels-preload';
 
 /**
  * A session that is left while it plays is paused on the server: a guided
@@ -13,6 +14,9 @@ import { SessionStore } from './session.store';
 describe('SessionStore — leaving a playing session', () => {
   let store: SessionStore;
   let http: HttpTestingController;
+
+  // `createSession` posts at once when the panel chunks are there.
+  beforeAll(() => preloadDeferredPanels());
 
   beforeEach(() => {
     TestBed.configureTestingModule({
