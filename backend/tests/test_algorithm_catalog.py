@@ -1,4 +1,5 @@
 """The Algorithm Gallery's catalog covers every seam (docs/plans/algorithm-catalog-all-seams.md)."""
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.algorithm_catalog import FAMILIES, LAYERS, ROLES, algorithm_catalog
@@ -6,6 +7,8 @@ from app.core.proposal_agents.registry import list_proposal_agents
 from app.core.recommenders.registry import list_recommenders
 from app.main import app
 from app.policies.registry import policy_ids
+
+pytestmark = pytest.mark.integration
 
 
 def test_every_registered_algorithm_appears_once():
@@ -41,3 +44,13 @@ def test_policies_endpoint_still_lists_only_policies():
     catalog = client.get("/policies/catalog").json()
     assert {(c["layer"], c["id"]) for c in catalog} >= {("proposal-agent", "pp_replan"), ("recommender", "proximity")}
     assert sum(1 for c in catalog if c["layer"] == "policy" and c["is_default"]) == 1
+
+
+def test_both_endpoints_describe_the_policies_alike():
+    """Every field `/policies` serves, the specialist flag included."""
+    client = TestClient(app)
+    catalog = {c["id"]: c for c in client.get("/policies/catalog").json() if c["layer"] == "policy"}
+    policies = client.get("/policies").json()
+    assert any(p["specialist"] for p in policies)
+    for p in policies:
+        assert {k: catalog[p["id"]][k] for k in p} == p
