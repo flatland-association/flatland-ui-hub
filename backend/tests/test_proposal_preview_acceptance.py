@@ -11,7 +11,7 @@ from flatland.envs.rail_trainrun_data_structures import TrainrunWaypoint, Waypoi
 import pytest
 
 from app.api import overrides, websockets
-from app.core import pf_ch_control, proposal_preview
+from app.core import dispatcher_driver, proposal_preview
 from app.core.override_manager import override_manager
 from app.core.play_manager import play_manager
 from app.core.proposal_agents.uc2_rl import UC2RLProposalAgent, rollout_trainruns
@@ -123,7 +123,7 @@ def test_done_before_fork_is_not_stranded_and_ranking_is_completion_then_nonnega
 
     already_done = {"arrived": True, "arrival_step": None}
     assert overrides._variant_metrics(result({0: already_done}), {}, 10, 40) == {
-        "not_arrived": 0, "lateness": 0, "time_in_network": 0}
+        "not_arrived": 0, "lateness": 0, "time_in_network": 0, "stops_missed": 0}
     late = result({0: {"arrived": True, "arrival_step": 5000}})
     stranded = result({0: {"arrived": False, "arrival_step": None}})
     assert overrides.proposal_rank(late, {0: 0}, 0, 5000) < overrides.proposal_rank(stranded, {}, 0, 5000)
@@ -215,7 +215,7 @@ def test_async_forecast_uses_private_root_and_releases_lock_while_worker_is_busy
         task = asyncio.create_task(overrides.get_proposals_endpoint(session.id, 0))
         try:
             assert await asyncio.to_thread(entered.wait, 3)
-            async with pf_ch_control.command_lock(session):
+            async with session.command_lock:
                 session.env._elapsed_steps += 1
             assert not task.done()
             release.set()
@@ -235,11 +235,11 @@ def test_uc2_adviser_dla_play_waits_for_source_capture_lock(monkeypatch):
         calls = []
         s, state, _ = _session(monkeypatch, "shortest_path", lambda *_: calls.append("inference"))
         s.proposal_agent_id = "uc2_rl"
-        async with pf_ch_control.command_lock(s):
+        async with s.command_lock:
             task = asyncio.create_task(websockets._play_loop(s.id))
             await asyncio.sleep(0)
             assert not task.done() and not calls
-            pf_ch_control.request_stop(s)
+            dispatcher_driver.request_stop(s)
         try:
             await asyncio.wait_for(task, 3)
             assert not calls
@@ -265,7 +265,7 @@ def test_running_plan_driver_reloads_another_accepted_course_even_when_policy_id
             return "plan", actor
 
         def physics(_sid, _session, actions, **_kwargs):
-            assert pf_ch_control.command_lock(s).locked()
+            assert s.command_lock.locked()
             driven.append(actions[0])
             s.env._elapsed_steps += 1
             if s.env._elapsed_steps == 2:
@@ -273,7 +273,7 @@ def test_running_plan_driver_reloads_another_accepted_course_even_when_policy_id
             return {}, {}, {}, {}
 
         async def accept_between_steps(_state):
-            async with pf_ch_control.command_lock(s):
+            async with s.command_lock:
                 s.env._trainrun_plan = second
 
         monkeypatch.setattr(websockets, "create_driving_policy", build)

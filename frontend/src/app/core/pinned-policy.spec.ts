@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideTranslocoTesting } from '../testing/transloco-testing';
-import { PolicyInfo, SessionInfo } from './models';
+import { SessionInfo } from './models';
 import { SessionStore } from './session.store';
 
 /**
@@ -26,12 +26,8 @@ describe('SessionStore — a pinned policy on a planned scenario', () => {
   const open = (pinnedPolicy?: 'deadlock_avoidance') => {
     store.setActivePolicy('deadlock_avoidance');
     store.newSession({ scenarioPresetId: 'planned', policyControlIds: ['deadlock_avoidance'], pinnedPolicy });
-    if (pinnedPolicy) {
-      // A pinned session first learns from the catalog whether its policy is a specialist.
-      http.expectOne((r) => r.url.endsWith('/policies')).flush([
-        { id: 'deadlock_avoidance', show_in_ui: true, is_default: true },
-      ] as PolicyInfo[]);
-    }
+    // A study condition's pin opens at once: only a tour's `policy` waits for
+    // the catalog (it may be a specialist).
     http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/session')).flush({
       id: 'planned-1', width: 1, height: 1, num_agents: 1, has_plan: true, active_policy: 'plan',
     } as SessionInfo);
