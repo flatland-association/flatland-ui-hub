@@ -28,7 +28,7 @@ def held(monkeypatch):
     # Model selection is deterministic here; execution/mission proof and
     # splice/adoption are the real native implementations, not mocked gates.
     env = build_layout_env(Layout(index=0, seed=2001, size=30, cities=2), 1)
-    graph = director._director_graph(env)
+    graph = director.director_graph(env)
     schedules = dataset.plan_all_lines(env, graph)
     player = SchedulePlayer(graph, env, schedules)
     env.step(player.act_many())

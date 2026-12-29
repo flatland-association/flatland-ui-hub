@@ -16,7 +16,7 @@ pytestmark = pytest.mark.integration
 def mission(monkeypatch):
     monkeypatch.setattr(director, "_load_models", lambda: None)
     env = build_layout_env(Layout(index=0, seed=2001, size=30, cities=2), 1)
-    graph = director._director_graph(env)
+    graph = director.director_graph(env)
     schedules = dataset.plan_all_lines(env, graph)
     assert schedules
     return env, graph, schedules

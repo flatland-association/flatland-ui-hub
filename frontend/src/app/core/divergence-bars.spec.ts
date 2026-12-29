@@ -235,3 +235,12 @@ describe('projectX', () => {
     expect(projectX(1010, { x: 0, y: 0, w: 1000, h: 300 })).toBeNull();
   });
 });
+
+describe('laneNotePlacement with a measured width', () => {
+  it('puts a long sentence before the bar when the count estimate would clip it', () => {
+    // A 400 px row, the bar ending at 70 %: 120 px are left for about 200.
+    const bar = { left: 55, width: 15 };
+    expect(laneNotePlacement(bar).placement).toBe('after');
+    expect(laneNotePlacement(bar, 51)).toEqual({ placement: 'before', left: 55 });
+  });
+});

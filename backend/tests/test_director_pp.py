@@ -221,14 +221,14 @@ def test_native_strict_pp_completes_all_sixteen_services_and_forty_eight_calls()
     from app.core.session_manager import session_manager
     from app.planners.director_pp import candidate_schedules
     from app.planners.plan_validation import validate_schedules
-    from app.policies.goal_directed_policy import _director_graph
+    from app.policies.goal_directed_policy import director_graph
 
     session = session_manager.create(
         scenario_preset_id="pf-ch-corridor-stops", seed=42,
         max_episode_steps=320, malfunction_rate=0,
     )
     try:
-        graph = _director_graph(session.env)
+        graph = director_graph(session.env)
         candidates = candidate_schedules(session.env, graph, max_orders=1)
         assert candidates, "strict PP must preserve a representable full mission"
         result = validate_schedules(session.env, graph, candidates[0][1])
