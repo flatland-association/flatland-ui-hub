@@ -22,7 +22,7 @@ export function deferredPanelsSettled(): boolean {
 }
 
 export function preloadDeferredPanels(): Promise<void> {
-  preload ??= Promise.all([
+  preload ??= Promise.allSettled([
     import('../features/notifications-panel/notifications-panel.component'),
     import('../features/triaged-events/triaged-events.component'),
     import('../features/agents-panel/agents-panel.component'),
@@ -68,12 +68,13 @@ export function preloadDeferredPanels(): Promise<void> {
     import('../features/tour-debrief/tour-debrief.component'),
     import('../features/help-about/help-about.component'),
     import('../features/survey/survey.component'),
-  ]).then(
-    () => undefined,
-    // A chunk that fails to load (e.g. a redeploy replaced it) must not stop
-    // a session from starting: the `@defer` block retries on its own.
-    (err) => console.warn('Preloading the panel chunks failed', err),
-  ).then(() => {
+  ]).then((results) => {
+    // Waits for every chunk, also after one failed. A chunk that fails to load
+    // (e.g. a redeploy replaced it) must not stop a session from starting: the
+    // `@defer` block loads its own.
+    for (const r of results) {
+      if (r.status === 'rejected') console.warn('Preloading a panel chunk failed', r.reason);
+    }
     settled = true;
   });
   return preload;
