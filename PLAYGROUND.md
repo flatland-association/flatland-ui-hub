@@ -5,10 +5,10 @@
 > here changes the backend contract — all features are frontend-first unless
 > noted.
 
-To see the raw diff of the development branch against the released one:
+To see the raw diff of `main` against a release (a tag such as `plan-b-r2`):
 
 ```bash
-git diff main...explore_db
+git diff plan-b-r2...main
 ```
 
 ---

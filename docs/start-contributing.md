@@ -6,7 +6,7 @@ by hand or with an AI coding tool. The rules themselves are in
 
 > **Short on time?** Clone, run `scripts/setup-dev.sh`, open the repo in your
 > tool, and ask it to *"read AGENTS.md and CONTRIBUTING.md, then …"*. Before
-> opening a PR against `explore_db`, run the four checks in step 5.
+> opening a PR against `main`, run the four checks in step 5.
 >
 > **Nothing installed locally?** See
 > [Without a local install](#without-a-local-install): use a Codespace, a
@@ -34,7 +34,6 @@ You need Python 3.10 – 3.12 (3.12 recommended), Node.js 22.22.3+ and git.
 ```bash
 git clone https://github.com/flatland-association/flatland-ui-hub.git
 cd flatland-ui-hub
-git checkout explore_db
 scripts/setup-dev.sh
 ```
 
@@ -68,7 +67,7 @@ app and tests.
 
 1. Fork the repo on GitHub.
 2. On your fork, click **Code → Codespaces → Create codespace on
-   `explore_db`**.
+   `main`**.
 3. Wait for the setup to finish. The dev container runs `scripts/setup-dev.sh`
    on first start, which takes about 5–10 minutes.
 4. Run the two servers in two terminals:
@@ -199,7 +198,7 @@ git commit -m "feat(scope): what it does"
 git push -u origin feat/my-change
 ```
 
-Open the PR **against `explore_db`**. If you have no write access, fork first
+Open the PR **against `main`**. If you have no write access, fork first
 and push to your fork. The PR template holds the checklist. Fill in *How it was
 built*: which tool helped and what you checked yourself. Attach a screenshot
 for visible changes, under *What and why*. If it helps, add a table there that

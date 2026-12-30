@@ -18,4 +18,4 @@ file only repeats the rules that code review must never miss:
   Modules or Tailwind.
 - **Modes.** Mode semantics stay in the `InteractionMode` union, with no
   parallel flags.
-- **PRs** target `explore_db` ([`CONTRIBUTING.md`](../CONTRIBUTING.md)).
+- **PRs** target `main`; no direct commits ([`CONTRIBUTING.md`](../CONTRIBUTING.md)).

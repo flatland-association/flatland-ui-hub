@@ -51,8 +51,8 @@ STUDY_SINK_ENABLED=1 STUDY_ADMIN_TOKEN=<a long random string> UI_CONFIG=frontend
 ```
 
 A Space: set `STUDY_SINK_ENABLED=1` and `STUDY_ADMIN_TOKEN` as Space secrets.
-Use a Space of its own. The playground Space is redeployed on every push to
-`explore_db`, and a restart wipes the stored records.
+Use a Space of its own, built from a release tag. The playground Space is
+redeployed on every merge to `main`, and a restart wipes the stored records.
 
 Check:
 

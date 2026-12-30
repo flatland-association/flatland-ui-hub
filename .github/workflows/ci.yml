@@ -19,18 +19,18 @@
 #
 # Backend tests come in tiers (docs/plans/backend-test-tiers.md): every push
 # and PR runs unit + integration (`pytest`). The slow and full-scale training
-# tests run nightly on explore_db and main, as the line of defence after a
-# merge, or when started by hand (Actions → CI → Run workflow → backend_tests).
+# tests run nightly on main, as the line of defence after a merge, or when
+# started by hand (Actions → CI → Run workflow → backend_tests).
 # The nightly result is the badge in README.md.
 name: CI
 
 on:
   push:
-    branches: [main, explore_db]
+    branches: [main]
   pull_request:
-    # explore_db is the integration branch contributors open PRs against
-    # (CONTRIBUTING.md); main is merged from it by the maintainers.
-    branches: [main, explore_db]
+    # main is the only working branch; every change reaches it through a PR
+    # (CONTRIBUTING.md).
+    branches: [main]
   workflow_dispatch:
     inputs:
       backend_tests:
@@ -39,8 +39,7 @@ on:
         options: [commit, slow, full]
         default: commit
   schedule:
-    # Nightly. GitHub runs schedules on the default branch only, so the
-    # backend jobs check out explore_db and main explicitly (matrix below).
+    # Nightly, on the default branch (main): GitHub runs schedules nowhere else.
     - cron: '0 2 * * *'
 
 jobs:
@@ -88,18 +87,11 @@ jobs:
           npm run test:dispatcher
 
   backend:
-    # On push and PR the matrix holds one empty ref, i.e. the event's own
-    # commit, and the job keeps its plain name `backend` for branch protection.
-    name: ${{ matrix.ref && format('backend ({0})', matrix.ref) || 'backend' }}
+    # The plain name `backend` is what branch protection requires.
+    name: backend
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: ${{ fromJSON(github.event_name == 'schedule' && '["explore_db", "main"]' || '[""]') }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.ref }}
 
       - uses: actions/setup-python@v7
         with:
@@ -123,18 +115,12 @@ jobs:
         run: pytest -q
 
   backend-slow:
-    name: ${{ matrix.ref && format('backend-slow ({0})', matrix.ref) || 'backend-slow' }}
+    name: backend-slow
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.backend_tests != 'commit')
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: ${{ fromJSON(github.event_name == 'schedule' && '["explore_db", "main"]' || '[""]') }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.ref }}
 
       - uses: actions/setup-python@v7
         with:
